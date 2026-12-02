@@ -1,0 +1,40 @@
+<!doctype html>
+<!--
+  Device bench (spike, not in the build): how much CPU the phone's receive path costs, and how long PBKDF2 takes, on
+  the phone itself rather than a laptop. It runs the shipped code (src/audio/mic.ts decimator, src/core/tracker,
+  src/audio/modem.ts with ggwave) over synthetic audio: an 800 Hz tone at 0.05 plus noise at 0.01, 48 kHz.
+
+  Run steps:
+  1. Laptop: npm run dev (the dev server serves this page; npm run build leaves it out).
+  2. Phone: connect it by USB and forward port 5173 as docs/phone-testing.md says, then open
+     http://localhost:5173/spikes/cpu-bench.html in Chrome. Plug the phone in, close other apps, keep the screen on.
+  3. Tap Run and leave the phone alone until the status says Done (about a minute; longer on a slow phone).
+  4. Tap Save CSV: it downloads cpu-bench-<time>.csv and copies the same text. Send the file; no screenshot needed.
+  5. Repeat on each phone (the cheapest first). The numbers go in docs/spikes.md and choose the PBKDF2 count.
+
+  Columns: test, setting, run, ms (wall time of the whole run), per_unit (ms per second of audio, or ms per 100,000
+  PBKDF2 iterations), then the device line. Wall time on the main thread is an upper bound on CPU time.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spike: device bench</title>
+</head>
+<body style="font-family: system-ui, sans-serif; margin: 1rem; line-height: 1.4">
+  <h1>Device bench</h1>
+  <p>Tracker and ggwave cost per second of audio, and PBKDF2 time per 100,000 iterations.</p>
+  <p>
+    <label>Seconds of audio <input id="secs" type="number" value="20" min="5" max="120" style="min-height: 44px" /></label>
+    <label>Runs <input id="runs" type="number" value="3" min="1" max="9" style="min-height: 44px" /></label>
+  </p>
+  <p>
+    <button id="run" style="min-height: 44px; min-width: 88px">Run</button>
+    <button id="save" style="min-height: 44px; min-width: 88px" disabled>Save CSV</button>
+  </p>
+  <p id="status" role="status">Loading ggwave...</p>
+  <pre id="out" style="white-space: pre-wrap; font-size: 0.85rem"></pre>
+  <script src="/vendor/ggwave/ggwave.js"></script>
+  <script type="module" src="./cpu-bench.ts"></script>
+</body>
+</html>
