@@ -1,6 +1,8 @@
 # STRATUM
 
-A citizen toolkit for the Hollow, built around one loop: **hear** what is really happening, **prove** it, **pass it on** without the network, and **share fairly** what there is.
+A phone that hears a power cut coming, and reaches your family by sound when the network is cut.
+
+STRATUM is a citizen toolkit for the Hollow, built around one loop: **hear** what is really happening, **prove** it, **pass it on** without the network, and **share fairly** what there is.
 
 - Live: https://stratum-nine-swart.vercel.app (the home page starts with **Judge mode**: 90 seconds, no microphone, works muted)
 - Code, seeds and limits: https://github.com/royalgillz/stratum (MIT)
@@ -200,7 +202,8 @@ The full list is in `docs/limits.md`. The ones that matter most:
 - The ledger digest (13) is sent by the District 7 page as one sound packet carrying its first 6 bytes, and the phone's inbox shows it; this is tested in a browser and passed on the phone (Nov 20, STRATUM rule). District 7 tallies the reports it hears by type and place, with the number of different senders (unconfirmed below three, and one phone can pose as several); this is tested with the phone's reports. Heard case reports (9) are counted, not turned into an outbreak estimate: that needs a clinic list and the people on both lists.
 - The STRATUM rule needs to be adopted, or applied by levels to the loads they control. The Directorate holds the breakers.
 - Android only. No iPhone was tested. English only.
-- Sending is audible: people nearby hear that a message was sent, and a decoder can read its type (OK, NEED) and send time, but not who sent it or its contents. The family words are stored on the phone, so anyone holding it unlocked can send as the family until **Leave family** deletes them.
+- Sending is audible: people nearby hear that a message was sent, and a decoder can read its type (OK, NEED) and send time, but not who sent it or its contents. The family words are stored on the phone, so anyone holding it unlocked can send as the family until **Leave family** deletes them. What a listener, a forger or a seized phone can and cannot give away: `docs/threat-model.md`.
+- Listening needs the page on screen: with the screen off, Android silences a background web page's microphone and Chrome freezes hidden pages after about a minute (not yet tested on the Fold 7). A phone that is off misses what was sent meanwhile.
 - Offline install works only after one visit with network; an update arrives on the next visit with network, and a page whose network takes more than 3 s opens the saved copy. Tested on a Galaxy Z Fold 7: installed to the home screen, then opened and listened in Airplane mode.
 
 ## How it was built
@@ -216,7 +219,7 @@ Built by one person, design first: then specs, then tests, then code, with every
 
 ## What is next
 
-Every gap we know of, in one list:
+Every gap we know of, in one list (the plan for them: `ROADMAP.md`):
 
 - An on-device cough counter is experimental and not shipped: on the phone it counted about 2 of 10 coughs, even at close range.
 - No iPhone was tested.
@@ -227,6 +230,7 @@ Every gap we know of, in one list:
 - District 7's air score uses scripted fan stops and an assumed share of listening phones: fan stops caused by power cuts, CO2 rising after a stop, and a measured share of phones are not modelled.
 - The fan-stop alert's checks with talk and noise near the phone (run sheet Part I steps 6 and 7) were not reported.
 - Vibrate with the screen off, through notifications or an app wrapper: a web page can buzz only while it is on screen, and the motor's strength is set by the phone's own settings.
+- Catch-up by sound: a phone that was off asks once when it returns, and neighbours or the gateway replay what they heard for its family in the last 24 hours.
 - Stairwell relays: cheap battery nodes so a message can cross levels.
 - A real surface sniffer, instead of simulated crews' readings.
 - A field test of the packets in a real tunnel.
