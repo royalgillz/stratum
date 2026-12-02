@@ -65,6 +65,9 @@ or `assumption: true`.
 | Fan stop test: span, set aside over R, low share, low share of all | 3, 3, 70, 20 | s, dB, %, % | air | | true | Alert 2.0 s after a sudden stop, inside the 5 s mark of spike T4; talk after the stop is set aside |
 | Fan reading gap | 2 | s | air | | true | A longer gap between readings breaks every run; hidden tabs read at 1 Hz |
 | Fan recover hold | 5 | s | air | | true | Longer than most unbroken speech |
+| Microphone silence: level, length | under 2^-15 (one 16-bit step), 2 | -, s | phone (audio) | https://developer.android.com/media/platform/sharing-audio-input | true | Android gives an app in the background silence from the microphone (source). A real microphone's own noise always reaches one 16-bit step; 2 s of samples below it is read as a silenced microphone and the phone shows PAUSED. Shorter runs are passed on as a dropout |
+| Listening log size | 20 | gaps | phone | | true | The last 20 times listening stopped and resumed, kept on the phone |
+| Microphone block to the main thread | 2048 | samples | phone (audio) | | true | About 43 ms at 48 kHz: 23 messages a second instead of 375 for 128-sample blocks. The tracker and decoder get the same samples in the same order |
 | Witness baseline window | 48 | readings | witness | | true | Per (kind, where) stream. Tune on GECCO |
 | Witness minimum baseline | 24 | readings | witness | | true | No judgement before this many are admitted |
 | Witness residual threshold | 4 | scale units | witness | | true | Exceeding when abs(x - median) / scale >= 4 |

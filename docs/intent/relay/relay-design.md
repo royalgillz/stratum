@@ -37,14 +37,14 @@ A back-off slot is 3 s, so a relay in a later slot hears an earlier relay's whol
 
 ## Grid alerts (problem 1)
 
-A verified GRID_ALERT is relayed only when the latest tracker reading agrees (state LIVE with tier AMBER or RED) or hears no hum (state NO_HUM). It is not relayed while CALIBRATING, on a LIVE reading without a tier (the readings skipped after a gap), or at GREEN. The rule is checked once, at the first hearing, and applies to no other packet.
+A verified GRID_ALERT is relayed only when the latest tracker reading agrees (state LIVE with tier AMBER or RED) or hears no hum (state NO_HUM). It is not relayed while CALIBRATING, on a LIVE reading without a tier (the readings skipped after a gap), at GREEN, or while the phone is PAUSED. PAUSED is not a tracker reading: the phone passes it while it is not hearing (its page is hidden, or its microphone gives only digital silence), because then it has not checked the hum at all. The rule is checked once, at the first hearing, and applies to no other packet.
 
 **Trade-off.** Public keys are published, so anyone can make a verified GRID_ALERT. A phone that hears no hum (far from any hum, or during a cut, when its microphone still hears the room but the hum is gone) cannot check it and relays it, so a forged alert crosses every NO_HUM phone for up to 4 hops. Refusing at NO_HUM would stop real alerts exactly where the hum is lost.
 
 ## Interface
 
 - `createRelay(rng: Rng)` returns `{ hear, own }`.
-- `hear(bytes, decoded: Decoded | Reject, tracker: { state, tier? }, nowMs) → RelayAction | null`, where `RelayAction` is `{ id, send: Uint8Array(25), atMs }` or `{ cancel: id }`, and `id` is the identity as lower-case hex.
+- `hear(bytes, decoded: Decoded | Reject, tracker: { state, tier? }, nowMs) → RelayAction | null`, where `state` is a tracker state or `PAUSED`, `RelayAction` is `{ id, send: Uint8Array(25), atMs }` or `{ cancel: id }`, and `id` is the identity as lower-case hex.
 - `own(bytes)`: counts one hearing of the identity without scheduling a send; throws RangeError unless `bytes` has 25 bytes.
 - `hear` throws RangeError, changing no count, when `nowMs` is not finite, a forwardable packet's bytes are not 25 bytes long, or `rng()` returns a value outside [0, 1).
 
@@ -58,6 +58,7 @@ A verified GRID_ALERT is relayed only when the latest tracker reading agrees (st
 | Back-off | 4 slots of 3 s, one `rng()` draw | Continuous uniform delay; 3.5 to 4 s slots | With a continuous delay a relay can start before an earlier relay's packet ends, so it neither hears nor suppresses it; 3 s holds only while air time plus decode stays under 3 s, unmeasured |
 | Timers | Return send and cancel actions with absolute times | Keep a queue and poll it | Phones use timers and the simulation uses an event queue; both handle absolute times |
 | Alert check | At first hearing, CALIBRATING does not agree | Re-check at send time; treat CALIBRATING as no hum | A calibrating phone hears hum but cannot judge it, so it does not vouch for the alert |
+| Not hearing | PAUSED does not agree | Pass the last reading; treat the silence as NO_HUM | A silenced microphone or a hidden page says nothing about the hum; NO_HUM means the room was heard and had no hum |
 | Own packets | Caller registers them with `own` | Let the originator relay its own echo | Saves one packet of air time per message |
 
 ## Open Questions & Future Decisions

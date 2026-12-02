@@ -3,10 +3,11 @@
 import { createTracker, type Reading } from '../core/tracker/tracker.ts';
 import { createDecoder, TYPES, type Decoded } from '../core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
-import { bandDb, decimator, fanBins, openMic } from '../audio/mic.ts';
+import { bandDb, decimator, fanBins, openMic, silenceGate } from '../audio/mic.ts';
 import { createFanWatch, type FanReading } from '../core/air/fan.ts';
 import { createModem } from '../audio/modem.ts';
 import { createRelay } from '../core/relay/relay.ts';
+import type { Gap, PauseWhy } from './gaps.ts';
 
 /** Per-device conveniences only; the page works without storage (private window). */
 export const store = {
@@ -20,7 +21,10 @@ export const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
 export interface Heard { decoded: Decoded; bytes: Uint8Array; at: number }
 
-type Events = { reading: Reading; packet: Heard; family: KeySet | null; listening: boolean; relayed: Uint8Array; fan: FanReading | null };
+/** Not hearing since `at` (Unix ms): `why` now, and `cause`, the reason it stopped. */
+export interface Paused { at: number; why: PauseWhy; cause: PauseWhy }
+
+type Events = { reading: Reading; packet: Heard; family: KeySet | null; listening: boolean; relayed: Uint8Array; fan: FanReading | null; paused: Paused; resumed: Gap };
 
 class App extends EventTarget {
   family: KeySet | null = null;
@@ -30,6 +34,9 @@ class App extends EventTarget {
   /** The place chosen on the Report tab, kept here so it works without storage; storage only carries it across reloads. */
   place = { level: store.get('stratum.level') ?? '', sector: store.get('stratum.sector') ?? '' };
   lastReading: Reading | null = null;
+  /** Set while listening but not hearing: the page is hidden, or the microphone has given only digital silence for 2 s. */
+  paused: Paused | null = null;
+  private silent = false;
   private ctx: AudioContext | null = null;
   private modem: Promise<Awaited<ReturnType<typeof createModem>>> | null = null; // shared, so a second caller waits for the first load
   private decode: ReturnType<typeof createDecoder> | null = null;
@@ -85,14 +92,25 @@ class App extends EventTarget {
     const dec = decimator(ctx.sampleRate);
     const tracker = createTracker({ sampleRate: dec.rate, label: 'LIVE' });
     const analyser = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0 });
+    const gate = silenceGate(ctx.sampleRate);
+    let gap = false; // samples were withheld from the tracker
     const s = await openMic(ctx, (x) => {
-      const rs = tracker.push(dec.push(x));
-      if (rs.length && performance.now() > this.quietUntil) {
-        this.lastReading = rs[rs.length - 1];
-        this.emit('reading', this.lastReading);
-      }
       for (const bytes of modem.receive(x)) void this.receive(bytes);
+      const pass = gate.push(x);
+      this.silent = gate.silent;
+      this.checkPause();
+      if (this.paused) return void (gap = true); // not fed to the tracker: silence is not a reading
+      if (gap) tracker.gap();
+      gap = false;
+      for (const b of pass) {
+        const rs = tracker.push(dec.push(b));
+        if (rs.length && performance.now() > this.quietUntil) {
+          this.lastReading = rs[rs.length - 1];
+          this.emit('reading', this.lastReading);
+        }
+      }
     }, analyser);
+    document.addEventListener('visibilitychange', () => this.checkPause());
     // Fan watch (problem 1, air): the fan-band level 10 times a second, on the audio clock.
     const fan = createFanWatch({ label: 'LIVE' }), bins = fanBins(ctx.sampleRate, analyser.fftSize), spectrum = new Float32Array(analyser.frequencyBinCount);
     let silent = 0;
@@ -107,13 +125,27 @@ class App extends EventTarget {
     return s;
   }
 
+  /** Pauses while the page is hidden or the microphone is silenced; on hearing again, reports the gap. */
+  private checkPause() {
+    if (!this.listening) return;
+    const why = document.hidden ? 'hidden' : this.silent ? 'silent' : null, p = this.paused;
+    if (why && why !== p?.why) {
+      this.paused = { at: p?.at ?? Date.now(), why, cause: p?.cause ?? why };
+      this.lastReading = null; // stale: nothing may read it as the tier now
+      this.emit('paused', this.paused);
+    } else if (!why && p) {
+      this.paused = null;
+      this.emit('resumed', { from: p.at, to: Date.now(), why: p.cause });
+    }
+  }
+
   /** Every heard packet goes through here (not private: the ?test seam in phone.ts feeds it bytes, as the modem does). */
   async receive(bytes: Uint8Array) {
     this.decode ??= createDecoder(this.family ? [this.family] : [], await publicKeys());
     const now = Date.now();
     const r = await this.decode(bytes, now);
     // Every hearing is counted, even with relaying off; no reading yet does not vouch for a grid alert.
-    const a = this.relay.hear(bytes, r, this.lastReading ?? { state: 'CALIBRATING' }, now);
+    const a = this.relay.hear(bytes, r, this.paused ? { state: 'PAUSED' } : this.lastReading ?? { state: 'CALIBRATING' }, now);
     if (a && 'cancel' in a) {
       clearTimeout(this.pending.get(a.cancel));
       this.pending.delete(a.cancel);

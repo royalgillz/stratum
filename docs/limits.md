@@ -120,7 +120,16 @@ Stated plainly, so nobody finds them for us.
 - Listening needs the page on screen. With the screen off or locked, Android gives a background web page a
   silent microphone and Chrome freezes hidden pages after about a minute, so the phone stops hearing, relaying
   and buzzing (from Chrome's source and Android's rules; not yet tested on the Galaxy Z Fold 7). The app keeps
-  the screen awake while listening, but does not yet say when listening stopped.
+  the screen awake while listening.
+- When the page is hidden, or the microphone gives only digital silence for 2 s, the Listen tab shows
+  **PAUSED: not listening** with the time it stopped and the reason (screen off or app in background, or
+  microphone silenced), never NO HUM, and the phone does not pass grid alerts on. When it hears again, a line
+  such as "Listening stopped 21:04, resumed 21:30 (26 min not heard)" stays until the tier next changes, and the
+  last 20 gaps are kept on the phone (**Listening log** on the Listen tab, saved as a CSV file). A web page
+  cannot tell a screen that is off from another app in front. A gap is logged only when the same page hears
+  again: if Android closes the hidden page, listening must be started again and that gap is not logged. A
+  screen-on black pocket mode and an Android app that listens with the screen off are on the roadmap
+  (`ROADMAP.md`), not built.
 - A phone that is off misses what was sent meanwhile: relays pass a packet on within seconds, then forget it.
   Catch-up by sound is on the roadmap (`ROADMAP.md`).
 - Phone charging is treated as a small guaranteed minimum in the fair-share rule.
@@ -133,7 +142,7 @@ Stated plainly, so nobody finds them for us.
 - A packet takes about 2 to 3 seconds. This is for status and short codes, not chat.
 - Phones relay other families' messages without being able to check them, so well-formed junk can cost air time. Each phone relays any one message at most once and at most 4 hops, but an attacker can make endless new messages, and phones carry each one up to 4 hops of rooms beyond the attacker's speaker.
 - Anyone who hears a message can replay it marked "no hops left", so phones that hear the replay first never pass the real message on.
-- Public alerts are not signed. A grid alert is relayed only if the receiving phone hears the same stress or hears no hum at all, so during a cut, or far from any hum, a forged alert still travels.
+- Public alerts are not signed. A grid alert is relayed only if the receiving phone hears the same stress or hears no hum at all, so during a cut, or far from any hum, a forged alert still travels. A phone that is not listening (PAUSED) has not heard the room, so it does not count as hearing no hum and does not relay grid alerts.
 - Any phone can send a public HOLD WATER ("hold, do not drink") or ROUTE ("tunnel blocked") alert. Phones relay it with no check, up to its hop count, and show it from a single sender. The inbox counts the different member numbers that sent the same alert at the same place and marks it unconfirmed below three, but one attacker can claim several member numbers, so the count is a hint, not proof.
 - Public reports are not signed either. District 7's **Heard by sound** panel counts the different member numbers behind each report at each place and marks it unconfirmed below three, the same rule as the inbox, so it inherits the same weakness: one phone can pose as several senders. The reverse can happen too: each phone picks its member number at random (1 in 256 per pair), so two real phones can share one and count as a single sender. Its "cases heard by sound" figure adds each sender's latest people count, so two neighbours reporting the same sick people count them twice; it is an upper count, not a head count. A sender's latest report replaces its earlier one even when the latest gives no count, so a sender who resends without a count adds 0 people, and the row can say "no count given" although a count was heard; "from M senders" counts every sender, including those who gave no count. No outbreak estimate is made from it: a Chapman estimate needs a clinic list for the same place and the people on both lists, and the page has neither live.
 - A public ledger digest names no sender: anyone can send one. The phone shows it only to compare with the District 7 screen.

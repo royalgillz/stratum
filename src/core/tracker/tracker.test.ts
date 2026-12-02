@@ -161,6 +161,27 @@ describe('tracker', () => {
     expect(next.at(-1)!.tier).toBe('GREEN');
   });
 
+  // @spec TRACK-011
+  it('after a gap keeps the reference, waits for 2 s of new sound and restarts the tier at GREEN', () => {
+    const { tracker } = run([[35, 0], [6, -0.2]]);
+    tracker.gap();
+    const x = hum(5, () => -0.2, 600);
+    expect(tracker.push(x.subarray(0, 1.9 * SR))).toEqual([]); // no window joins sound from before the gap
+    const after = tracker.push(x.subarray(1.9 * SR));
+    expect(after).toHaveLength(7); // the first at 2 s, then every 0.5 s
+    expect(after.slice(0, 4).every((r) => r.state === 'LIVE' && r.tier === undefined)).toBe(true);
+    expect(after[4].tier).toBe('GREEN');
+    expect(after[5].tier).toBe('RED');
+    expect(after.at(-1)!.deviationMHz).toBeLessThan(-190); // same reference, no recalibration
+
+    // A gap during calibration keeps the readings already counted: 33 before it, 27 more after it.
+    const cal = createTracker({ sampleRate: SR, label: 'LIVE' });
+    expect(cal.push(hum(20, () => 0)).filter((r) => r.state === 'CALIBRATING')).toHaveLength(37);
+    cal.gap();
+    const next = cal.push(hum(20, () => 0, 700));
+    expect(next.findIndex((r) => r.state === 'LIVE')).toBe(4 + 26);
+  });
+
   // @spec TRACK-012
   it('carries t, state, snr and label on every reading, and f, deviation and tier only where defined', () => {
     const tr = createTracker({ sampleRate: SR, label: 'SIMULATED' });

@@ -1,7 +1,9 @@
 import type { FanReading } from '../../core/air/fan.ts';
+import type { Tier } from '../../core/contracts.ts';
 import type { Reading } from '../../core/tracker/tracker.ts';
 import { VIBRATE_KEY } from '../alerts.ts';
-import { $, app, store } from '../app.ts';
+import { $, app, clock, store, type Paused } from '../app.ts';
+import { addGap, gapCsv, gapLine, gaps, WHY_TEXT, type Gap } from '../gaps.ts';
 import { shared } from './ledger.ts';
 import { CALIBRATING_TEXT, devText, REPLAY_DETAILS, REPLAY_SUMMARY, REPLAY_TEXT, TIER_TEXT } from '../tiers.ts';
 
@@ -39,6 +41,7 @@ export function mountListen(root: HTMLElement) {
     <button id="listenBtn">Start listening</button>
     <p id="tier" class="idle" role="status" aria-live="polite">Not listening yet</p>
     <p id="dev"></p>
+    <p id="gap" role="status" hidden></p>
     <p id="odds" hidden></p>
     <p id="fan" role="status" aria-live="polite"></p>
     <p id="replay" class="muted">${REPLAY_SUMMARY}</p>
@@ -47,6 +50,10 @@ export function mountListen(root: HTMLElement) {
     <details id="fanMore"><summary>Fan test log (for testers)</summary>
       <p class="muted">For testing the fan alert: saves this session's fan readings (time, level, state) as a CSV file. Nothing is uploaded.</p>
       <button id="fanSave">Save fan log</button>
+    </details>
+    <details id="gapMore"><summary>Listening log</summary>
+      <p class="muted">When this phone stopped listening (screen off, app in background, microphone silenced) and started again, the last 20 times. Kept on this phone only and saved as a CSV file. Nothing is uploaded.</p>
+      <button id="gapSave">Save listening log</button>
     </details>
     <label class="check"><input type="checkbox" id="relayOn" /> Pass on messages for others</label>
     <p id="relayCount" role="status" aria-live="polite">Relaying starts when you tap Start listening.</p>
@@ -100,15 +107,41 @@ export function mountListen(root: HTMLElement) {
     fanLog.push([new Date().toISOString(), r.t.toFixed(2), r.levelDb.toFixed(1), r.baselineDb.toFixed(1), r.floorDb.toFixed(1), r.runningDb?.toFixed(1) ?? '', r.steady, r.state].join(','));
     if (fanLog.length > FAN_LOG_MAX) fanLog.shift();
   });
-  $('#fanSave', root).onclick = () => {
+  const save = (name: string, csv: string) => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([['time,t_s,level_db,baseline_db,floor_db,running_db,steady,state', ...fanLog].join('\n')], { type: 'text/csv' }));
-    a.download = `stratum-fan-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.csv`;
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = `stratum-${name}-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.csv`;
     a.click();
   };
+  $('#fanSave', root).onclick = () => save('fan', ['time,t_s,level_db,baseline_db,floor_db,running_db,steady,state', ...fanLog].join('\n'));
+  $('#gapSave', root).onclick = () => save('listening', gapCsv(gaps()));
+
+  // Not hearing is never shown as a reading, so a silenced microphone never reads NO HUM. On hearing again, the
+  // gap line says what was missed until the tier next changes (gapTier: the first tier since, null with no line).
+  const gapEl = $('#gap', root);
+  let gapTier: Tier | undefined | null = null;
+  app.on('paused', (p: Paused) => {
+    $('#tier', root).className = '';
+    put($('#tier', root), 'PAUSED: not listening');
+    put($('#dev', root), `Stopped ${clock(Math.floor(p.at / 60000))}. Reason: ${WHY_TEXT[p.why]}.`);
+    $('#odds', root).hidden = gapEl.hidden = true;
+    gapTier = null;
+  });
+  app.on('resumed', (g: Gap) => {
+    addGap(g);
+    put($('#tier', root), 'Listening again: checking the hum…');
+    put($('#dev', root), '');
+    put(gapEl, gapLine(g));
+    gapEl.hidden = false;
+    gapTier = undefined;
+  });
 
   app.on('reading', (r: Reading) => {
     const tier = $('#tier', root), dev = $('#dev', root), odds = $('#odds', root);
+    if (gapTier !== null && r.tier && r.tier !== (gapTier ??= r.tier)) {
+      gapEl.hidden = true;
+      gapTier = null;
+    }
     // Under strain, this phone's level's cut odds from the Ledger tab (level chosen on the Report tab).
     const level = Number(app.place.level);
     odds.hidden = !(level && (r.tier === 'AMBER' || r.tier === 'RED'));

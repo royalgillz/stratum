@@ -2,6 +2,14 @@
 
 What changed in STRATUM, newest first. Live site: https://stratum-nine-swart.vercel.app
 
+## 2026-12-02: Honest listening
+
+- When the phone cannot hear, the Listen tab now says so: **PAUSED: not listening**, with the time it stopped and the reason (screen off or app in background, or microphone silenced). It no longer shows NO HUM for a microphone the phone has silenced, and silence is never read as a hum reading.
+- A paused phone does not pass grid alerts on: it has not heard the room, so it cannot vouch for one.
+- When listening starts again, a line says what was missed, for example "Listening stopped 21:04, resumed 21:30 (26 min not heard)", until the grid tier next changes.
+- New: a **Listening log** on the Listen tab keeps the last 20 of these gaps on the phone and saves them as a CSV file. Nothing is uploaded.
+- Lighter while listening: microphone sound now reaches the app in 23 blocks a second instead of 375, with the same sound in the same order. In Chrome on a laptop this cut the page's main-thread work while listening by 35 to 63% over three runs; not yet measured on a phone.
+
 ## 2026-12-02: A clearer front door
 
 - The README is now a product page: one sentence on what STRATUM does, the 90-second story and the phone app one click away, the headline comparison as a picture with the stress-week loss under it, how it works in three steps (each ending with one real figure and its label), an architecture diagram, the fifteen problems in five groups, and a table of what is real.
