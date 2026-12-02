@@ -7,7 +7,7 @@ const used: [string, (page: Page) => Promise<void>][] = [
   ['/src/phone/', async (page) => {
     await page.getByRole('button', { name: 'Start listening' }).click(); // the worklet, and ggwave's wasm without eval
     await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
-    for (const tab of ['Report', 'Family', 'Ledger', 'Care', 'Listen']) await page.getByRole('tab', { name: tab }).click();
+    for (const tab of ['Report', 'Family', 'Odds', 'Care', 'Listen']) await page.getByRole('tab', { name: tab }).click();
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByLabel('Readable font').check(); // the font file
   }],

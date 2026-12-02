@@ -14,7 +14,7 @@ for (const [path, ready] of [['/', '#parts > li.part'], ['/src/district/judge.ht
 
 test('the tab bar: icon over label, 48 px, no overlap or cut label on any tab; arrow keys still move', async ({ page }) => {
   await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
-  for (const tab of ['Listen', 'Report', 'Family', 'Ledger', 'Care']) {
+  for (const tab of ['Listen', 'Report', 'Family', 'Odds', 'Care']) {
     await page.getByRole('tab', { name: tab }).click();
     await expectTabBar(page);
     await expectSoundLayout(page);
@@ -29,7 +29,7 @@ test('the tab bar: icon over label, 48 px, no overlap or cut label on any tab; a
   await expect(page.locator('.tabs svg[aria-hidden=true]')).toHaveCount(5);
   await page.getByRole('tab', { name: 'Care' }).focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('tab', { name: 'Ledger' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Odds' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('the send status shrinks to one line a few seconds after it changes; a failure keeps its size', async ({ page }) => {

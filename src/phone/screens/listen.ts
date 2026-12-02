@@ -149,7 +149,7 @@ export function mountListen(root: HTMLElement) {
 
   app.on('reading', (r: Reading) => {
     const tier = $('#tier', root), dev = $('#dev', root), odds = $('#odds', root);
-    // Under strain, this phone's level's cut odds from the Ledger tab (level chosen on the Report tab).
+    // Under strain, this phone's level's cut odds from the Odds tab (level chosen on the Report tab).
     const level = Number(app.place.level);
     odds.hidden = !(level && (r.tier === 'AMBER' || r.tier === 'RED'));
     if (!odds.hidden) put(odds, shared.line(level, r.tier as 'AMBER' | 'RED'));

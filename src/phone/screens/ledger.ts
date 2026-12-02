@@ -1,4 +1,4 @@
-// Ledger tab: each level's odds of being cut at AMBER and RED (problems 1 and 2), from the tiers this
+// Odds tab: each level's odds of being cut at AMBER and RED (problems 1 and 2), from the tiers this
 // phone hears and neighbours' power reports. Core: src/core/shed (docs/intent/shed/shed-design.md).
 import type { Tier } from '../../core/contracts.ts';
 import type { Decoded } from '../../core/packet/codec.ts';

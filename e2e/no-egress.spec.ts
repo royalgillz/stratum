@@ -7,7 +7,7 @@ const PAGES: [string, (page: Page) => Promise<void>][] = [
   ['/src/phone/', async (page) => {
     await page.getByRole('button', { name: 'Start listening' }).click(); // the worklet and ggwave
     await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
-    for (const tab of ['Report', 'Family', 'Ledger', 'Care']) await page.getByRole('tab', { name: tab }).click();
+    for (const tab of ['Report', 'Family', 'Odds', 'Care']) await page.getByRole('tab', { name: tab }).click();
     await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.locator('#egress')).toHaveText(/^0 requests left this site since this page opened · LIVE\./);
   }],

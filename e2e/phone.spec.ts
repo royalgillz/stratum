@@ -6,7 +6,7 @@ const VISIBLE_TABS = [
   ['Listen', 'Listen to the grid'],
   ['Report', 'Report'],
   ['Family', 'Family'],
-  ['Ledger', 'Odds of a power cut'],
+  ['Odds', 'Odds of a power cut'],
   ['Care', 'Breath Count'],
 ] as const;
 

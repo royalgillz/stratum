@@ -53,7 +53,7 @@ test.describe('alert surface', () => {
     await expect(banner.locator('[aria-hidden=true]')).toHaveText('■'); // the symbol is not read out
     await expect(page.locator('#alertNow')).toHaveText('RED: DANGER, cut likely soon', { timeout: 6000 }); // held 3 s, said without its symbol
     await expect(page.locator('#flash')).toHaveCSS('pointer-events', 'none');
-    for (const tab of ['Report', 'Family', 'Ledger', 'Care', 'Listen']) {
+    for (const tab of ['Report', 'Family', 'Odds', 'Care', 'Listen']) {
       await page.getByRole('tab', { name: tab }).click();
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await expect(banner).toBeVisible();

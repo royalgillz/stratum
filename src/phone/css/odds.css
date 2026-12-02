@@ -1,4 +1,4 @@
-/* Odds, the Ledger tab (screens/ledger.ts): fixed columns that wrap, so six levels fit the 369 px fold cover without scrolling sideways. */
+/* The Odds tab (screens/ledger.ts): fixed columns that wrap, so six levels fit the 369 px fold cover without scrolling sideways. */
 .ledger { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .ledger caption { text-align: left; font-weight: 700; margin-bottom: 4px; }
 .ledger th, .ledger td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }

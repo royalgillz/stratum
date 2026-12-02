@@ -20,7 +20,7 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`phone page, ${scheme}: offline after one visit, five tabs and Listen work`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await reloadOffline(page, '/src/phone/');
-    for (const [tab, heading] of [['Report', 'Report'], ['Family', 'Family'], ['Ledger', 'Odds of a power cut'], ['Care', 'Breath Count'], ['Listen', 'Listen to the grid']]) {
+    for (const [tab, heading] of [['Report', 'Report'], ['Family', 'Family'], ['Odds', 'Odds of a power cut'], ['Care', 'Breath Count'], ['Listen', 'Listen to the grid']]) {
       await page.getByRole('tab', { name: tab }).click();
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
     }

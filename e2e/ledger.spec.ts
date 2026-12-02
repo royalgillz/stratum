@@ -28,7 +28,7 @@ test.describe('cut odds on the Listen tab', () => {
     await page.goto('/src/phone/#report', { waitUntil: 'domcontentloaded' });
   });
 
-  test('at AMBER with a level chosen, one line gives that level\'s odds from the Ledger; none at GREEN or with no level', async ({ page }) => {
+  test('at AMBER with a level chosen, one line gives that level\'s odds from the Odds tab; none at GREEN or with no level', async ({ page }) => {
     const odds = page.locator('#odds');
     await page.getByRole('tab', { name: 'Listen' }).click();
     await fire(page, 'reading', reading('AMBER'));
@@ -60,7 +60,7 @@ test.describe('ledger screen', () => {
   });
 
   test('shows an empty state until the phone listens', async ({ page }) => {
-    await expect(page.getByRole('tab', { name: 'Ledger' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'Odds' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'Odds of a power cut', exact: true })).toBeVisible();
     await expect(page.locator('#ledger-empty')).toContainText('Not listening');
     await expect(page.getByText('resets when the page reloads')).toBeVisible();
@@ -77,7 +77,7 @@ test.describe('ledger screen', () => {
     await page.getByRole('tab', { name: 'Listen' }).click();
     await page.getByRole('button', { name: 'Start listening' }).click();
     await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
-    await page.getByRole('tab', { name: 'Ledger' }).click();
+    await page.getByRole('tab', { name: 'Odds' }).click();
     const table = page.locator('table.ledger');
     await expect(table.locator('caption')).toContainText('(LIVE)');
     await expect(table.locator('tbody tr')).toHaveCount(6);

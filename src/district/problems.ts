@@ -38,7 +38,7 @@ export const PROBLEMS: Problem[] = [
 
 /** Each problem's question, quoted from the brief (docs/problem-statement.md), and where it shows on screen (docs/coverage.md). */
 export const BRIEF: Record<AdapterId, { asks: string; onScreen: string }> = {
-  p01: { asks: "Blackouts in the deep levels now last for days, and no one knows when the next one will hit. How would you warn people before the power or air cuts out?", onScreen: "the phone's Listen tab (tier and hum gauge) and Ledger tab (cut odds per level); judge mode; District 7" },
+  p01: { asks: "Blackouts in the deep levels now last for days, and no one knows when the next one will hit. How would you warn people before the power or air cuts out?", onScreen: "the phone's Listen tab (tier and hum gauge) and Odds tab (cut odds per level); judge mode; District 7" },
   p02: { asks: "When power runs short, the Directorate decides who keeps the lights, and the deep levels always lose. How would you share power, water and food fairly when there isn't enough to go around?", onScreen: "the phone's Report tab (requests); District 7 (heard by sound, results)" },
   p03: { asks: "The geothermal plants are aging and the deep levels get hotter every year, while the cooling fans fall further behind. How would you keep the lower levels livable?", onScreen: 'District 7 (cross-section, results)' },
   p04: { asks: "Water recyclers in the lower levels are breaking down, and what comes through the taps is making people sick. How would you catch bad water before people drink it?", onScreen: "the phone's Report tab (reports and a public HOLD WATER alert); District 7 (heard by sound)" },
