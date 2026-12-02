@@ -4,11 +4,14 @@
 import { icon, type IconName } from '../shared/icons.ts';
 import { familySeen, historyList, mountAlerts, NOTIFY_KEY } from './alerts.ts';
 import { $, app, offlineCopy, onUpdate, store, VERSION } from './app.ts';
+import { setLang } from './i18n.ts';
 import { mountCare } from './screens/care.ts';
 import { mountFamily } from './screens/family.ts';
 import { mountLedger } from './screens/ledger.ts';
 import { mountListen } from './screens/listen.ts';
 import { mountReport } from './screens/report.ts';
+
+setLang('en'); // the only catalogue so far; lang and dir on the page, before any screen draws
 
 const screens: Record<string, (root: HTMLElement) => void> = {
   listen: mountListen,

@@ -3,6 +3,7 @@
 import { classify, DISCLAIMER, needRequest, type BreathResult, type DangerSigns } from '../../core/care/breath.ts';
 import { TYPES } from '../../core/packet/codec.ts';
 import { $, app } from '../app.ts';
+import { time } from '../i18n.ts';
 import { send } from '../send.ts';
 
 const SIGNS: [keyof DangerSigns, string][] = [
@@ -202,7 +203,7 @@ export function mountCare(root: HTMLElement) {
         keys: 'family', type: TYPES.NEED,
         payload: { member: app.member, code: need.code, value: need.value, flags: 0, level: Number(lv()), sector: Number(sc()) },
       }, { unlock, playing: () => (sent.textContent = `Sending to your family for ${where()}… keep the phone still.`) });
-      sent.textContent = `Medicine request sent to your family at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+      sent.textContent = `Medicine request sent to your family at ${time(Date.now())}.`;
     } catch (err) {
       console.error(err);
       sent.className = 'err';

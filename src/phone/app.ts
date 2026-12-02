@@ -8,6 +8,7 @@ import { createFanWatch, type FanReading } from '../core/air/fan.ts';
 import { createModem } from '../audio/modem.ts';
 import { createRelay } from '../core/relay/relay.ts';
 import type { Gap, PauseWhy } from './gaps.ts';
+import { time } from './i18n.ts';
 
 /** Per-device conveniences only; the page works without storage (private window). */
 export const store = {
@@ -333,7 +334,7 @@ export async function onUpdate(show: (apply: () => void) => void) {
   reg.addEventListener('updatefound', () => track(reg.installing));
 }
 
-/** Time of day for a Unix minute, as the reader's clock shows it. */
-export const clock = (minute: number) => new Date(minute * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** Time of day for a Unix minute, in the UI language. */
+export const clock = (minute: number) => time(minute * 60000);
 
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;

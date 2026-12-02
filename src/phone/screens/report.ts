@@ -1,5 +1,6 @@
 import { $, app, store } from '../app.ts';
 import { CODEBOOK, message, type Entry, type KeyChoice } from '../codebook.ts';
+import { time } from '../i18n.ts';
 import { send as play } from '../send.ts';
 
 const GROUPS: [Entry['type'][], string, string][] = [
@@ -98,7 +99,7 @@ export function mountReport(root: HTMLElement) {
     try {
       await play(m, { unlock, playing: () => (sent.textContent = `⏳ Sending ${what}… keep the phone still.`) });
       if (e.power !== undefined) power.checked = e.power; // the box shows what this phone last reported
-      sent.textContent = `✔ Sent ${what} at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+      sent.textContent = `✔ Sent ${what} at ${time(Date.now())}.`;
     } catch (err) {
       sent.className = 'err';
       sent.textContent = `✖ Not sent: ${(err as Error).message}`;
