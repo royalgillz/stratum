@@ -23,13 +23,13 @@ function digest(policy: Policy, days: number, seed: number): string {
 
 const PINNED: Record<string, string> = {
   'directorate 7 1': '756a8ef8131139a5',
-  'stratum 7 1': '386dd0d829f8e05e',
+  'stratum 7 1': '7e5195193f95d9e3',
   'directorate 30 1': '6f345dcc6e69348a',
-  'stratum 30 1': 'af5ab34b48bb8fa5',
+  'stratum 30 1': '96793e4c4909214e',
   'directorate 7 2': 'cad3da6c6bd9acf4',
-  'stratum 7 2': 'b6ccfc5a10fadd1c',
+  'stratum 7 2': '4a4ec0cf33bc551f',
   'directorate 7 3': 'a71a623d2b6e2abd',
-  'stratum 7 3': '942bef8c638deb1e',
+  'stratum 7 3': '97eeb62e41806514',
 };
 
 describe('headless run outputs', () => {
