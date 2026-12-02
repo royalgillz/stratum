@@ -17,7 +17,7 @@ for (const scheme of ['light', 'dark'] as const) {
     const words = (await h1.innerText()).split(/\s+/).length;
     expect(words).toBeGreaterThanOrEqual(6);
     expect(words).toBeLessThanOrEqual(9);
-    await expect(page.locator('.lede')).toHaveText('A free phone app that passes short signed messages by sound, for shelters, metro stations and basements when a grid strike cuts the power and the network. Its demo city, the Hollow, is fictional.');
+    await expect(page.locator('.lede')).toHaveText('A free phone app that passes short family messages by sound, for shelters, metro stations and basements when a grid strike cuts the power and the network. Its demo city, the Hollow, is fictional.');
     const main = page.getByRole('main');
     const ways = [
       main.getByRole('link', { name: 'Watch the 90-second story' }), main.getByRole('link', { name: 'Open the phone app' }),

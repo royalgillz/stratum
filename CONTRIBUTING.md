@@ -42,6 +42,10 @@ npx playwright test e2e/judge.spec.ts --project=phone      # one spec, one proje
 PW_PORT=8650 npx playwright test --workers=1               # a second worktree on its own port, one browser at a time
 ```
 
+**Fonts differ by system.** The web pages use the system font. CI runs on Linux, where that font is DejaVu Sans, a good
+deal wider than Segoe UI on Windows or SF on a Mac, so a row that just fits on your machine can wrap or scroll sideways
+in CI. Leave room: let text wrap, give grid and flex children `min-width: 0`, and do not size a row to its text.
+
 `playwright.config.ts` seeds `stratum.firstrun`, so the phone app opens straight on its screens; a spec that wants the
 first-run card uses `FIRST_VISIT` from `e2e/layout.ts`. Specs reach the app through its real event path: an init script
 keeps the object that gets the app's `reading` or `packet` listener, and the test dispatches events to it

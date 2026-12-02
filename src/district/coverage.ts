@@ -134,7 +134,7 @@ $('summary').innerHTML = [
 ].join('');
 
 // Real data: the phone test (LIVE, docs/device-results.md, Part K) and the two public datasets (REPLAY), each with what it checks and its result against us.
-const real = [tile('10 of 10', 'signed family OKs verified by the District 7 gateway at 1 m, and 10 of 10 at 3 m, on a Galaxy Z Fold 7 (Nov 20 2026)', 'LIVE',
+const real = [tile('10 of 10', 'family OKs checked against the family key by the District 7 gateway at 1 m, and 10 of 10 at 3 m, on a Galaxy Z Fold 7 (Nov 20 2026)', 'LIVE',
   [`${cap(fewTrials(10))} at each distance.`], ['Used for: problems 7 and 8, messages and families by sound.'])];
 if (enf) {
   const w = enf.withHum, t = enf.tiers.absolute;

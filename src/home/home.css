@@ -6,7 +6,7 @@ body.home { max-width: 64rem; }
 .home h3 { font-size: var(--step-1); }
 
 /* Hero: the words and the three ways in on the left, the drawn phone on the right; one column on a phone, words first. */
-.home .hero { display: grid; gap: var(--space-4) var(--space-7); align-items: center; }
+.home .hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4) var(--space-7); align-items: center; } /* minmax(0, ...): a wide system font never widens the page */
 @media (min-width: 700px) { .home .hero { grid-template-columns: minmax(0, 1fr) 17rem; } }
 .home h1 { font-size: var(--step-5); line-height: 1.08; letter-spacing: -0.02em; margin: var(--space-4) 0 var(--space-3); }
 .home .lede { margin: 0 0 var(--space-4); max-width: 36rem; }
