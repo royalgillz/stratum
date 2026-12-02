@@ -3,6 +3,8 @@
 // 1. Every @spec annotation cites a spec ID that exists in docs/intent/**/*-specs.md.
 // 2. Every spec marked [x] (implemented) is cited by at least one test.
 // 3. src/core uses no browser APIs and no randomness outside rng.ts (project rules).
+// 4. No em-dash in any tracked text file.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -51,15 +53,15 @@ for (const f of code.filter((f) => rel(f).startsWith('src/core/') && !f.endsWith
   });
 }
 
-// 4. No em-dashes in our own text (style rule). Vendored files are exempt.
+// 4. No em-dashes in any text file git tracks or would track (style rule): every file `git ls-files` lists, plus new
+// files not ignored, by extension. Vendored files are exempt.
 const EM_DASH = String.fromCharCode(0x2014); // built from its code so this file holds none
-const texts = [...walk(join(root, 'src')), ...walk(join(root, 'docs')), ...walk(join(root, 'e2e')), ...walk(join(root, 'scripts')), ...walk(join(root, 'harness')),
-  ...['README.md', 'index.html'].map((f) => join(root, f))]
-  .filter((f) => /\.(ts|js|mjs|md|html|css|json)$/.test(f) && !rel(f).startsWith('docs/audit'));
-for (const f of texts) {
+const TEXT = /\.(md|ts|js|mjs|html|css|json|yml|webmanifest|svg|kt|gradle|xml|txt)$/;
+const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+for (const f of listed.split('\0').filter((f) => TEXT.test(f) && !f.startsWith('public/vendor/'))) {
   let s;
-  try { s = readFileSync(f, 'utf8'); } catch { continue; }
-  s.split('\n').forEach((line, i) => { if (line.includes(EM_DASH)) errors.push(`${rel(f)}:${i + 1}: em-dash (use a comma, colon or parentheses)`); });
+  try { s = readFileSync(join(root, f), 'utf8'); } catch { continue; } // deleted in the working tree
+  s.split('\n').forEach((line, i) => { if (line.includes(EM_DASH)) errors.push(`${f}:${i + 1}: em-dash (use a comma, colon or parentheses)`); });
 }
 
 if (errors.length) {
