@@ -38,19 +38,72 @@ code { overflow-wrap: anywhere; }
 .qr img { flex: none; width: 164px; height: 164px; background: #fff; }
 .qr p { margin: 0; flex: 1 1 12rem; }
 
-/* The story: drawn phone beside the captions, stacked on narrow screens. */
-/* Captions change length as the story plays: never let the browser scroll the page to compensate, or the caption slides off screen. */
-html { overflow-anchor: none; }
-.stage { display: grid; grid-template-columns: 260px 1fr; gap: 24px; margin-top: 16px; align-items: start; }
-/* Phones: the caption above a compact phone, so the tier and the caption fit on one screen. */
-@media (max-width: 640px) { .stage { grid-template-columns: 1fr; } .phone { min-height: 0; max-width: none; } .side { order: -1; } #caption { min-height: 0; } }
-.stage h2 { font-size: 0.95rem; margin: 12px 0 4px; }
-.phone { width: 100%; max-width: 260px; min-height: 420px; padding: 24px 14px; border: 10px solid var(--case); border-radius: 32px; background: var(--screen); overflow-wrap: anywhere; }
-.phone .tag { margin: 0 0 8px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); text-align: center; }
-#tier { font-size: 1.6rem; font-weight: 700; margin: 8px 0 4px; }
-#tier[data-tier=GREEN] { color: var(--green); }
-#tier[data-tier=AMBER] { color: var(--amber); }
-#tier[data-tier=RED] { color: var(--red); }
+/* Judge mode (judge.html, body.judge): the stage at load, a sticky control bar over the drawn phone and the caption.
+   Captions change length as the story plays, so the page never scrolls to compensate; focus clears the sticky bar. */
+html:has(> body.judge) { overflow-anchor: none; scroll-padding-top: 10rem; }
+.judge header h1 { margin-bottom: 0; }
+.judge header .lede { margin: 4px 0 12px; font-size: 1.05rem; }
+.judge .stage { display: grid; grid-template-columns: minmax(15rem, 18.5rem) minmax(0, 1fr); grid-template-areas: 'bar bar' 'phone side'; gap: 12px 24px; align-items: start; }
+.judge .bar { grid-area: bar; position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.judge .bar button { margin: 0; }
+.judge #play { min-width: 6.5rem; }
+#mute { display: inline-flex; align-items: center; gap: 8px; }
+#mute[aria-pressed=false] { color: var(--muted); }
+/* The level meter: what reaches the speaker, three bars. */
+#meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; }
+#meter i { width: 4px; border-radius: 1px; background: var(--line); }
+#meter i:nth-child(1) { height: 6px; } #meter i:nth-child(2) { height: 11px; } #meter i:nth-child(3) { height: 16px; }
+#meter[data-level='1'] i:nth-child(1), #meter[data-level='2'] i:nth-child(-n+2), #meter[data-level='3'] i { background: currentColor; }
+/* Chapter jump points: glyph over word, the bottom edge fills as the chapter plays (--p from 0 to 1). */
+#chapters { display: flex; gap: 2px; flex: 1 1 22rem; margin: 0; padding: 0; list-style: none; }
+#chapters li { flex: 1 1 auto; display: flex; }
+#chapters button { flex: 1; min-width: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 2px 3px 6px; font-size: 0.75rem; font-weight: 600; line-height: 1.1; border-radius: 4px; background: linear-gradient(var(--accent), var(--accent)) left bottom / calc(var(--p, 0) * 100%) 4px no-repeat, var(--surface); }
+#chapters button[aria-current=step] { border: 2px solid var(--fg); }
+#chapters .ch-glyph { font-size: 0.95rem; }
+#chapters [data-on=GREEN] .ch-glyph { color: var(--green); }
+#chapters [data-on=AMBER] .ch-glyph { color: var(--amber); }
+#chapters [data-on=RED] .ch-glyph { color: var(--red); }
+#step { flex-basis: 100%; margin: 0; font-size: var(--step--1); font-variant-numeric: tabular-nums; }
+/* The drawn phone: the shared tier card and hum gauge, the inbox, the REPLAY line behind a disclosure. */
+.judge .phone { grid-area: phone; padding: 14px 12px; border: 10px solid var(--case); border-radius: 32px; background: var(--surface-2); overflow-wrap: anywhere; }
+.judge .ph-top { margin: 0 0 6px; font-size: var(--step--1); font-weight: 700; letter-spacing: 0.04em; color: var(--muted); text-align: center; }
+.judge .phone .tiercard { margin: 0 0 8px; }
+.judge .phone .tc-word { font-size: var(--step-3); }
+.judge .phone .tc-action { margin: 4px 0 8px; font-size: 1rem; }
+.judge .phone .gauge-text { font-size: var(--step--1); }
+.judge .phone h2 { font-size: 0.95rem; margin: 12px 0 4px; }
 #inbox { list-style: none; padding: 0; margin: 0; font-size: 0.9rem; }
-#caption { font-size: 1.15rem; min-height: 6em; }
-#seq { padding-left: 1.5em; margin: 0; }
+.judge summary { min-height: 44px; line-height: 44px; cursor: pointer; font-weight: 600; }
+.judge details p { margin-top: 0; }
+/* Beside the phone: the caption, the truth beside the reading, the end card. */
+.judge .side { grid-area: side; min-width: 0; }
+#caption { font-size: var(--step-1); line-height: 1.45; min-height: 7.3em; margin: 0 0 8px; }
+#ffNote { margin: 0 0 8px; }
+.judge .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 8px 12px; margin: 0 0 8px; }
+.judge .strip div { padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.judge .strip dt { font-size: var(--step--1); color: var(--muted); }
+.judge .strip dd { margin: 0; font-size: var(--step--1); }
+.judge .sbar { display: block; height: 6px; margin: 4px 0; overflow: hidden; border-radius: 3px; background: var(--line); }
+.judge .sbar b { display: block; width: 0; height: 100%; background: var(--fg); }
+.judge #end { max-width: none; margin: 8px 0; }
+.judge #end h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#missing { margin: 8px 0 0; font-size: var(--step--1); }
+.judge .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.judge .actions button { margin: 0; }
+.judge a.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; color: var(--fg); background: var(--surface); border: 1px solid var(--muted); border-radius: var(--radius); font-weight: 600; text-decoration: none; }
+.judge a.btn:hover { border-color: var(--fg); }
+/* Phones: the bar, the phone at about half the height, then the caption. The QR only where a second phone can scan it. */
+@media (max-width: 639px) {
+  .judge .stage { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'bar' 'phone' 'side'; }
+  #caption { min-height: 0; }
+  .judge .vh-narrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .judge .wide-only { display: none !important; }
+}
+@media (min-width: 640px) { .judge .narrow-only { display: none !important; } }
+@media (forced-colors: active) { #chapters button[aria-current=step] { outline: 2px solid Highlight; } }
+/* Printing the end card: the story and its receipt, without the controls. */
+@media print {
+  .judge .sitebar, .judge .bar, .judge #try, .judge .actions, .judge details, .judge #ffNote { display: none; }
+  .judge .stage { display: block; }
+}
+

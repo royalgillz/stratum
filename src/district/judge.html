@@ -13,53 +13,65 @@
   <script type="module" src="/src/shared/sitebar.ts"></script>
   <link rel="stylesheet" href="./judge.css" />
 </head>
-<body>
+<body class="judge">
   <header>
-    <h1>STRATUM judge mode</h1>
-    <p class="lede">Ana Reyes lives on level 5 of the Hollow, and the network is down. Press Play and watch her phone hear the grid sag and warn AMBER, then RED, before the power is cut. Then her mother's OK arrives by sound.</p>
-    <p class="small muted">90 seconds, on a laptop or a phone. No microphone and no second device needed.</p>
-    <p><a class="go" href="/">Home</a> · <a class="go" href="./">District 7</a> · <a class="go" href="./coverage.html">Coverage matrix</a></p>
+    <h1>Judge mode: the 90-second story</h1>
+    <p class="lede">Ana's phone hears the grid sag and warns before the power is cut. Then her mother's OK arrives by sound.</p>
   </header>
-  <p id="speedNote" class="note" hidden></p>
+  <p id="speedNote" class="info" hidden></p>
 
   <main>
-    <div class="row">
-      <button id="play" class="primary">Play the 90-second story</button>
-      <button id="mute">Sound: on</button>
-    </div>
-    <p>A drawn phone runs the real hum tracker and the real message codec. Its sound comes from a <strong>SIMULATED</strong> grid, fed in by a <strong>LOOPBACK</strong> connection instead of a microphone. Captions carry the whole story, so it works muted.</p>
+    <section id="stage" class="stage" aria-label="The story">
+      <div id="bar" class="bar" role="group" aria-label="Story controls">
+        <button id="play" type="button" class="primary"></button>
+        <button id="restart" type="button">Restart</button>
+        <button id="mute" type="button" aria-pressed="true">Sound <span id="meter" class="meter" data-level="0" aria-hidden="true"><i></i><i></i><i></i></span></button>
+        <ol id="chapters" aria-label="Chapters: jump to one"></ol>
+        <p id="step"></p>
+      </div>
 
-    <section id="story" hidden aria-label="The story">
-      <div class="stage">
-        <div class="phone" role="group" aria-label="Drawn phone, LOOPBACK">
-          <p class="tag">LOOPBACK · SIMULATED</p>
-          <p id="tier" role="status">Waiting</p>
-          <p id="dev" class="small"></p>
-          <p id="replay" class="small muted"></p>
-          <h2>Inbox</h2>
-          <ul id="inbox"><li class="muted">No messages yet</li></ul>
+      <div class="phone" role="group" aria-label="Ana's phone, drawn, fed by LOOPBACK">
+        <p class="ph-top">Ana's phone · LOOPBACK</p>
+        <div id="card" role="status"></div>
+        <div id="gauge"></div>
+        <h2>Inbox</h2>
+        <ul id="inbox"><li class="muted">No messages yet</li></ul>
+        <details><summary>How sure is this?</summary><p id="replay" class="small"></p></details>
+      </div>
+
+      <div class="side">
+        <p id="caption" aria-live="polite"></p>
+        <p id="ffNote" class="small" hidden></p>
+        <dl class="strip">
+          <div><dt>Grid fed in (the truth)</dt><dd><i class="sbar" aria-hidden="true"><b id="truthBar"></b></i><span id="truth" class="mono"></span></dd></div>
+          <div><dt>Phone reads</dt><dd><i class="sbar" aria-hidden="true"><b id="readBar"></b></i><span id="read" class="mono"></span></dd></div>
+        </dl>
+        <div id="end" class="receipt" hidden>
+          <h2>This run <span class="chip sim">SIMULATED</span></h2>
+          <ul id="rows"></ul>
+          <p class="foot">SIMULATED through the real tracker and codec.</p>
+          <p id="missing"></p>
+          <p class="actions"><a id="next" class="cta" href="./coverage.html">Next: the evidence</a><button id="again" type="button">Play again</button><a class="btn wide-only" href="#try">Try with a real phone</a><a class="btn narrow-only" href="/src/phone/">Open the app</a></p>
         </div>
-        <div class="side">
-          <p id="time" class="small"></p>
-          <p id="caption" aria-live="polite"></p>
-          <button id="skip" hidden>Skip the 30 s calibration</button>
-          <p id="skipNote" class="small" hidden>Calibration fast-forwarded: the tracker still processed all 30 s of SIMULATED hum, in about a second. A real phone listening needs the full 30 s, so play without skipping for that.</p>
-          <p id="next" hidden><a class="cta" href="./coverage.html">Next: the fifteen problems and results</a></p>
-          <p id="offset" class="small muted"></p>
-          <h2>What the phone showed, in order</h2>
-          <ol id="seq"></ol>
-        </div>
+        <details><summary>What the phone showed, in order</summary><ol id="seq"></ol></details>
+        <details><summary>How this works</summary><p>A drawn phone runs the real hum tracker and the real message codec. Its sound comes from a SIMULATED grid, fed in by a LOOPBACK connection instead of a microphone. Captions carry the whole story, so it works muted.</p></details>
       </div>
     </section>
 
-    <section>
+    <section id="try">
       <h2>Try it on a real phone</h2>
-      <p class="muted">On a second phone (Android, in Chrome), scan the code or open the address, tap Listen, then Start listening. Hold it about 30 cm from this speaker and play the story here with Sound on. The phone shows its own tiers as the hum sags.</p>
-      <div class="qr"><img src="/qr-phone.svg" width="164" height="164" alt="QR code that opens the phone app at stratum-nine-swart.vercel.app/src/phone/" /><p class="small">Scan with a second phone's camera, or type:<br /><code>stratum-nine-swart.vercel.app/src/phone/</code></p></div>
-      <p class="small">Or copy the phone app's address:</p>
-      <p><code id="addr"></code></p>
-      <button id="copy">Copy address</button>
-      <p id="copied" class="small" role="status"></p>
+      <div class="wide-only">
+        <p>On a second phone (Android, in Chrome), scan the code or open the address, tap Listen, then Start listening. Here, press Calibrate with Sound on, and hold the phone about 30 cm from this speaker.</p>
+        <div class="qr"><img src="/qr-phone.svg" width="164" height="164" alt="QR code that opens the phone app at stratum-nine-swart.vercel.app/src/phone/" /><p class="small">Scan with a second phone's camera, or type:<br /><code>stratum-nine-swart.vercel.app/src/phone/</code></p></div>
+        <p class="small">Or copy the phone app's address:</p>
+        <p><code id="addr"></code></p>
+        <button id="copy" type="button">Copy address</button>
+        <p id="copied" class="small" role="status"></p>
+      </div>
+      <div class="narrow-only">
+        <p>Play this story on a laptop: press Calibrate with Sound on. On this phone, open the app, tap Listen, then Start listening, and hold it about 30 cm from the laptop's speaker.</p>
+        <p><a class="cta" href="/src/phone/">Open the app</a></p>
+      </div>
     </section>
   </main>
 
