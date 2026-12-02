@@ -14,7 +14,7 @@ describe('csp', () => {
     const hash = async (s: string) => `'sha256-${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))))}'`;
     expect(p).toBe([
       "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval' ${await hash('run()')}`, `style-src 'self' ${await hash('p{color:red}')}`,
-      "style-src-attr 'unsafe-inline'", "connect-src 'self' data:", "object-src 'none'", "base-uri 'none'",
+      "connect-src 'self' data:", "object-src 'none'", "base-uri 'none'", "form-action 'self'",
     ].join('; '));
     expect(await csp('<body></body>')).toContain("script-src 'self' 'wasm-unsafe-eval'; style-src 'self';");
   });

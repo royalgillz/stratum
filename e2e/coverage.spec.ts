@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { allocate } from '../src/core/fairshare/fairshare.ts';
 import { BRIEF, PROBLEMS, show } from '../src/district/problems.ts';
-import { expectSoundLayout } from './layout.ts';
+import { expectFocusNotObscured, expectSoundLayout } from './layout.ts';
 
 const cards = (page: Page) => page.locator('.cards > li.card');
 const card = (page: Page, n: number) => page.locator(`#problem-${n}`);
@@ -46,8 +46,13 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(real.nth(1)).toContainText(`Against us: ${tiers.falseEntriesPerHour} false warnings an hour of tiers shown`);
       await expect(real.nth(1)).toContainText('Used for: problem 1');
       await expect(real.nth(2)).toContainText('22 of 22');
+      await expect(real.nth(2)).toContainText('by all 6 quality sensors, at precision 0.017 (159 false alarms a week)'); // the declared headline set first
       await expect(real.nth(2)).toContainText('From only 22 events, the miss rate could still be up to 13%.');
-      await expect(real.nth(2)).toContainText('Against us: chosen on the first half, these sensors caught only 7 of 29 there');
+      await expect(real.nth(2)).toContainText('chosen on the first half, catch 22 of 22 at precision 0.88');
+      await expect(real.nth(2)).toContainText('but caught only 7 of 29 on the first half');
+      // What each tile is against and used for folds away; the summary strip keeps the losses in view.
+      for (const t of await real.all()) await expect(t.locator('details')).not.toHaveAttribute('open', /.*/);
+      await expect(summary.nth(0)).toContainText("In 6 of them the Directorate's figure is set by its stated rule");
       await expect(real.nth(2)).toContainText('Used for: problem 4');
       for (const t of (await real.all()).slice(1)) await expect(t.locator('.chip.replay')).toHaveText('REPLAY');
 
@@ -93,6 +98,7 @@ for (const scheme of ['light', 'dark'] as const) {
       // The flat list: every card one link away, in the brief's order, with its verdict.
       const flat = page.locator('#matrix > li');
       await expect(flat).toHaveCount(15);
+      await page.getByText("All fifteen, in the brief's order", { exact: true }).click(); // folded, as an appendix
       await expect(flat.first()).toHaveText('1. Warn before power or air cuts: Seven-day week: STRATUM better; stress week: a tie');
       for (const [i, li] of (await flat.all()).entries()) await expect(li.getByRole('link')).toHaveAttribute('href', `#problem-${i + 1}`);
       await expectSoundLayout(page);
@@ -177,6 +183,13 @@ for (const scheme of ['light', 'dark'] as const) {
       }
       if (page.viewportSize()!.width < 500) expect(await nav.locator('ul').evaluate((u) => u.scrollWidth > u.clientWidth), 'the nav scrolls inside itself').toBe(true);
       await expectSoundLayout(page);
+    });
+
+    test('keyboard focus is never hidden under the sticky section nav, walking back from the end of the page', async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.goto('/src/district/coverage.html', { waitUntil: 'domcontentloaded' });
+      await loaded(page);
+      await expectFocusNotObscured(page);
     });
 
     test("how the rule works: the worked example is allocate()'s own output; the Directorate's inequality; the cut-odds formula", async ({ page }) => {

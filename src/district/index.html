@@ -23,9 +23,10 @@
     <button id="play" class="primary">Play</button>
     <button id="restart">Restart</button>
     <button id="more" aria-expanded="false">More</button>
-    <button id="glossary-open"><span aria-hidden="true">?</span><span class="gl-word"> Glossary</span></button>
+    <button id="glossary-open" title="Glossary"><span aria-hidden="true">?</span><span class="gl-word"> Glossary</span></button>
     <div class="more">
-      <button id="step" title="Pause, then go to the next whole hour (never past the start of the next act)">Step 1 h</button>
+      <button id="jump-bar" class="jump">Jump to the cut</button>
+      <button id="step" class="m" title="Pause, then go to the next whole hour (never past the start of the next act)">Step 1 h</button>
       <label class="m sel">Time-lapse speed <select id="lapse"><option value="1">1x</option><option value="2">2x</option><option value="5">5x</option><option value="10">10x</option></select></label>
       <div class="seg" role="group" aria-label="Week"><span class="lbl" aria-hidden="true">Week:</span><button id="script-seven-day" aria-pressed="true">Seven-day week</button><button id="script-stress-week" aria-pressed="false">Stress week</button></div>
       <label class="m seed">Seed <input id="seed" type="number" min="1" max="4294967295" step="1" value="1" inputmode="numeric" /></label>
@@ -58,7 +59,7 @@
         <p id="actWhy" class="small" hidden></p>
         <div class="track"><input type="range" id="scrub" min="0" max="168" step="1" value="0" aria-describedby="scrubHelp" /><div id="ticks" aria-hidden="true"></div></div>
         <p id="scrubHelp" class="small">Arrow keys step an hour, Page Up and Page Down jump between the marks, Home and End go to the ends. Marks: <span class="tk-key first"></span> the maps first differ, <span class="tk-key cut"></span> the demo family's cut, <span class="tk-key ev"></span> shortfall, flood, outbreak.</p>
-        <div class="row"><button id="jump-cut">Jump to the cut</button><button id="jump-first">Jump to the first difference</button></div>
+        <div class="row"><button id="jump-cut" class="jump">Jump to the cut</button><button id="jump-first">Jump to the first difference</button></div>
       </div>
 
       <div class="levels" role="group" aria-label="One level under both rules">
@@ -84,7 +85,7 @@
         <p>Six levels, surface to deep, four sectors each; the rock darkens with depth, and the lift shaft runs between B and C. A square prints text only when something is wrong: power trimmed (the share of demand served) or cut, <b>H</b> a wet-bulb above the 27.5 °C heat limit, <b>F</b> flooded, <b>M</b> medicine sent for cases, a brown tap (the letter <b>W</b> in high-contrast mode) for unsafe tap water.</p>
         <p>The blue bar on the right edge is the sump; the bar on the bottom edge is the food store (full: 3 days of ration). The strip on top is the surface band each rule states: the official verdict, or the crews' quorum.</p>
         <p>Levels: <span id="levelNames"></span>. Hover a square, or pick a level below the timeline, for its numbers under both rules.</p>
-        <p>People at risk: the people in sectors with no power, or above the heat limit. Real phones nearby can send OK by sound: those messages are LIVE.</p>
+        <p>People at risk: the people in sectors whose power is below the life floor (30% of demand; a cut sector counts), or above the 27.5 °C heat limit. Real phones nearby can send OK by sound: those messages are LIVE.</p>
       </details>
     </section>
 
@@ -111,7 +112,7 @@
       <section class="try" aria-labelledby="tryTitle">
         <h2 id="tryTitle">Try this</h2>
         <ol class="small">
-          <li>Press Play, then Jump to the cut: under the Directorate the starred square goes dark.</li>
+          <li>Press Play, then Jump to the day-4 cut: under the Directorate the starred square goes dark.</li>
           <li>Switch the rule: the results, ledger and family board below follow it.</li>
           <li>Pick Stress week (under More on a phone): a week built so STRATUM also loses.</li>
           <li>Listen for phones, then send OK from a phone's Report tab.</li>

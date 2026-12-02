@@ -4,7 +4,7 @@
 * { box-sizing: border-box; }
 body { font-family: var(--font); margin: 0 auto; padding: 0 16px 48px; max-width: 60rem; color: var(--fg); background: var(--bg); line-height: 1.5; }
 h1, h2, h3 { line-height: 1.25; text-wrap: balance; }
-h1 { font-size: var(--step-2); margin: 16px 0 4px; letter-spacing: -0.01em; }
+h1 { font-size: var(--step-3); margin: 16px 0 4px; letter-spacing: -0.01em; } /* one page-title size; the home hero and District 7 set their own */
 h2 { font-size: var(--step-1); margin: var(--section) 0 12px; }
 h3 { font-size: 1rem; margin: 20px 0 6px; }
 /* Prose at a readable measure; tables, charts and the map keep the full width. */
@@ -14,8 +14,6 @@ a:hover { text-decoration-color: currentColor; text-decoration-thickness: 2px; }
 /* The page links: bold, underlined only on hover. */
 a.go { font-weight: 600; text-decoration: none; }
 a.go:hover { text-decoration: underline; }
-/* LIVE, REPLAY, SIMULATED and LOOPBACK labels beside a number: a small outlined badge. */
-span.tag { display: inline-block; padding: 0 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; line-height: 1.5; color: var(--muted); vertical-align: 0.1em; white-space: nowrap; }
 /* One visible focus outline in both themes: the default ring is faint on the light-blue dark-theme button. */
 :focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
 button { font: inherit; min-height: 44px; padding: 0 16px; margin: 4px 8px 4px 0; color: var(--fg); background: var(--surface); border: 1px solid var(--muted); border-radius: var(--radius); cursor: pointer; }
@@ -30,8 +28,10 @@ a.cta:hover { text-decoration: underline; }
 .muted { color: var(--muted); }
 .lede { font-size: var(--step-1); line-height: 1.4; }
 .small { font-size: var(--step--1); font-variant-numeric: tabular-nums; }
-.note { border: 2px dashed var(--amber); border-radius: var(--radius); padding: 8px 12px; font-weight: 600; }
 code { overflow-wrap: anywhere; }
+/* A tier badge (Live, Modelled, Thin, Roadmap): a square tag, so a pill always means a source label. Here, not in
+   tokens.css: the phone's .badge is its Family count. */
+.badge { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-2); font-size: 0.875rem; font-weight: 700; color: var(--fg); }
 #addr { display: block; padding: 12px 0; user-select: all; } /* easy to select by touch when copying fails */
 /* QR code to the live phone page: dark on white in both themes (a camera needs the contrast), the address beside it. */
 .qr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; }
@@ -49,13 +49,19 @@ html:has(> body.judge) { overflow-anchor: none; scroll-padding-top: 10rem; }
 .judge #play { min-width: 6.5rem; }
 #mute { display: inline-flex; align-items: center; gap: 8px; }
 #mute[aria-pressed=false] { color: var(--muted); }
+#mute[aria-pressed=true] { border: 2px solid var(--fg); } /* on is a frame too, not only a colour */
+/* High Contrast drops box-shadow, so pressed becomes a frame inside the button; a box has one outline, so when focused it goes to focus and the frame moves to the border. */
+@media (forced-colors: active) {
+  button[aria-pressed=true] { outline: 3px solid ButtonText; outline-offset: -6px; }
+  button[aria-pressed=true]:focus-visible { outline-offset: 3px; border: 3px solid ButtonText; }
+}
 /* The level meter: what reaches the speaker, three bars. */
 #meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; }
 #meter i { width: 4px; border-radius: 1px; background: var(--line); }
 #meter i:nth-child(1) { height: 6px; } #meter i:nth-child(2) { height: 11px; } #meter i:nth-child(3) { height: 16px; }
 #meter[data-level='1'] i:nth-child(1), #meter[data-level='2'] i:nth-child(-n+2), #meter[data-level='3'] i { background: currentColor; }
 /* Chapter jump points: glyph over word, the bottom edge fills as the chapter plays (--p from 0 to 1). */
-#chapters { display: flex; gap: 2px; flex: 1 1 22rem; margin: 0; padding: 0; list-style: none; }
+#chapters { display: flex; flex-wrap: wrap; gap: 2px; flex: 1 1 22rem; margin: 0; padding: 0; list-style: none; }
 #chapters li { flex: 1 1 auto; display: flex; }
 #chapters button { flex: 1; min-width: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 2px 3px 6px; font-size: 0.75rem; font-weight: 600; line-height: 1.1; border-radius: 4px; background: linear-gradient(var(--accent), var(--accent)) left bottom / calc(var(--p, 0) * 100%) 4px no-repeat, var(--surface); }
 #chapters button[aria-current=step] { border: 2px solid var(--fg); }
@@ -68,7 +74,7 @@ html:has(> body.judge) { overflow-anchor: none; scroll-padding-top: 10rem; }
 .judge .phone { grid-area: phone; padding: 14px 12px; border: 10px solid var(--case); border-radius: 32px; background: var(--surface-2); overflow-wrap: anywhere; }
 .judge .ph-top { margin: 0 0 6px; font-size: var(--step--1); font-weight: 700; letter-spacing: 0.04em; color: var(--muted); text-align: center; }
 .judge .phone .tiercard { margin: 0 0 8px; }
-.judge .phone .tc-word { font-size: var(--step-3); }
+.judge .phone .tc-word { font-size: min(var(--step-3), 13vw); }
 .judge .phone .tc-action { margin: 4px 0 8px; font-size: 1rem; }
 .judge .phone .gauge-text { font-size: var(--step--1); }
 .judge .phone h2 { font-size: 0.95rem; margin: 12px 0 4px; }
@@ -79,7 +85,7 @@ html:has(> body.judge) { overflow-anchor: none; scroll-padding-top: 10rem; }
 .judge .side { grid-area: side; min-width: 0; }
 #caption { font-size: var(--step-1); line-height: 1.45; min-height: 7.3em; margin: 0 0 8px; }
 #ffNote { margin: 0 0 8px; }
-.judge .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 8px 12px; margin: 0 0 8px; }
+.judge .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 8px 12px; margin: 0 0 8px; }
 .judge .strip div { padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .judge .strip dt { font-size: var(--step--1); color: var(--muted); }
 .judge .strip dd { margin: 0; font-size: var(--step--1); }
@@ -100,6 +106,8 @@ html:has(> body.judge) { overflow-anchor: none; scroll-padding-top: 10rem; }
   .judge .wide-only { display: none !important; }
 }
 @media (min-width: 640px) { .judge .narrow-only { display: none !important; } }
+/* A short screen (200% zoom): the bar scrolls away, so the caption that carries the story stays in view. */
+@media (max-height: 500px) { .judge .bar { position: static; } }
 @media (forced-colors: active) { #chapters button[aria-current=step] { outline: 2px solid Highlight; } }
 /* Printing the end card: the story and its receipt, without the controls. */
 @media print {

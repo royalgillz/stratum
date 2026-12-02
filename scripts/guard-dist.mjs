@@ -4,7 +4,8 @@
 //   - .env files;
 //   - the spike pages (served by npm run dev only);
 //   - any path matching a pattern in the local git exclude file (<git dir>/info/exclude). The patterns are read at run
-//     time, so no local file name is written in a tracked file.
+//     time, so no local file name is written in a tracked file. Files under public/ land at the root of dist/, so a
+//     pattern is also tried with public/ in front.
 //   node scripts/guard-dist.mjs [dir] [--exclude <file>]   dir defaults to dist; --exclude is the unit test's fixture.
 // Exits 1 with one line per problem.
 import { execFileSync } from 'node:child_process';
@@ -36,7 +37,7 @@ export function problems(dir, exclude = '') {
     else if (PRIVATE_KEY.test(readFileSync(join(dir, path), 'latin1'))) out.push(`${path}: holds a private key`);
     if (ENV.test(path)) out.push(`${path}: .env file`);
     if (SPIKES.test(path)) out.push(`${path}: spike page`);
-    for (const [l, re] of tests) if (re.test(path)) out.push(`${path}: matches a local exclude pattern (${l})`);
+    for (const [l, re] of tests) if (re.test(path) || re.test(`public/${path}`)) out.push(`${path}: matches a local exclude pattern (${l})`);
   }
   return out;
 }

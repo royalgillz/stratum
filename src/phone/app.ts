@@ -256,15 +256,15 @@ export async function onUpdate(show: (apply: () => void) => void) {
   const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
   if (!reg) return;
   const offer = (w: ServiceWorker) => show(() => {
+    if (w.state === 'activated') return location.reload(); // another tab already tapped Update
     w.addEventListener('statechange', () => { if (w.state === 'activated') location.reload(); });
     w.postMessage('skip');
   });
+  // The first install has no active build to replace: it simply becomes the offline copy.
+  const track = (w: ServiceWorker | null) => w?.addEventListener('statechange', () => { if (w.state === 'installed' && reg.active) offer(w); });
   if (reg.waiting && reg.active) offer(reg.waiting);
-  reg.addEventListener('updatefound', () => {
-    const w = reg.installing;
-    // The first install has no active build to replace: it simply becomes the offline copy.
-    w?.addEventListener('statechange', () => { if (w.state === 'installed' && reg.active) offer(w); });
-  });
+  track(reg.installing); // still installing from before this page loaded: its updatefound has fired already
+  reg.addEventListener('updatefound', () => track(reg.installing));
 }
 
 /** Time of day for a Unix minute, as the reader's clock shows it. */

@@ -80,6 +80,10 @@ export function show(value: number, unit: string): string {
 /** Why the Directorate's figure is 0 under its own rule, printed beside a 0 so it is not read as a measured result.
  *  p01: only STRATUM warns (p01.ts counts a warning under 'stratum' only). p07: the Directorate delivers by its 06:00 bulletin only. */
 export const ZERO_BY_RULE: Partial<Record<AdapterId, string>> = { p01: 'no tool, by rule', p07: '06:00 bulletin only' };
+/** The problems whose Directorate figure its stated rule sets (docs/coverage.md, "What sets a number"): p01 counts no
+ *  warnings, p13 and p14 keep a fixed verdict, p07, p08 and p10 wait for the 06:00 bulletin. A gap there shows the
+ *  mechanism, not a measured gain (claims.test.ts checks the list against docs/coverage.md). */
+export const SET_BY_RULE: AdapterId[] = ['p01', 'p07', 'p08', 'p10', 'p13', 'p14'];
 
 /** Which policy did better on one metric, read by its direction. */
 export function winner(better: Better, directorate: number, stratum: number): 'STRATUM' | 'Directorate' | 'tie' {

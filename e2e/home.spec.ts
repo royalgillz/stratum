@@ -66,9 +66,12 @@ test('the drawn phone loops GREEN, AMBER, RED and an arriving OK; a key press st
   await expect(tier(page)).toContainText('AMBER');
   await expect(tier(page)).toHaveAttribute('data-tier', 'RED', { timeout: 6_000 });
   await expect(page.locator('.hp-inbox')).toContainText("I am OK · Ana's mother, level 3", { timeout: 6_000 });
+  const hero = () => page.locator('.hero').evaluate((e) => e.getBoundingClientRect().height);
+  const withOk = await hero();
   await expect(page.locator('#hp .gauge-text')).toHaveText('190 mHz below normal · SIMULATED');
   await expect(tier(page)).toHaveAttribute('data-tier', 'GREEN', { timeout: 6_000 }); // it loops
   await expect(page.locator('.hp-inbox')).toHaveText('No messages yet');
+  expect(Math.abs(await hero() - withOk), 'the page below does not jump when the OK arrives').toBeLessThan(1);
 
   // The first key press stops it for good (house rule for anything that plays by itself).
   await page.keyboard.press('Tab');
@@ -139,7 +142,7 @@ test('ablation bars from ablations.json: everything on against one engine off, e
   const parts = page.locator('#parts > li.part');
   await expect(parts).toHaveCount(4, { timeout: 15_000 });
   await expect(page.locator('#parts')).toHaveAttribute('aria-busy', 'false');
-  await expect(parts.locator('h3')).toHaveText(['Witness off', 'Mesh off', 'Fair Share off', 'Fair Share off']);
+  await expect(parts.locator('h3')).toHaveText(['Witness off: warnings', 'Mesh off: messages', 'Fair Share off: need met', 'Fair Share off: warnings']);
   await expect(parts.nth(0).locator('.bar')).toHaveText(['All on40%', 'Witness off0%']);
   await expect(parts.nth(3).locator('.bar')).toHaveText(['All on40%', 'Fair Share off15%']);
   await expect(parts.nth(3)).toContainText('Against us: not one of Fair Share\'s own problems');

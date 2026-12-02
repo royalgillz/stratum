@@ -56,7 +56,7 @@ for (const f of code.filter((f) => rel(f).startsWith('src/core/') && !f.endsWith
 // 4. No em-dashes in any text file git tracks or would track (style rule): every file `git ls-files` lists, plus new
 // files not ignored, by extension. Vendored files are exempt.
 const EM_DASH = String.fromCharCode(0x2014); // built from its code so this file holds none
-const TEXT = /\.(md|ts|js|mjs|html|css|json|yml|webmanifest|svg|kt|gradle|xml|txt)$/;
+const TEXT = /\.(md|ts|js|mjs|html|css|json|yml|yaml|webmanifest|svg|kt|kts|gradle|properties|xml|sh|txt)$/;
 const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
 for (const f of listed.split('\0').filter((f) => TEXT.test(f) && !f.startsWith('public/vendor/'))) {
   let s;

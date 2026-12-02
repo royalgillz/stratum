@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createDecoder, encode, payloadDigest, TYPES, type Decoded } from '../src/core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../src/core/packet/keys.ts';
-import { expectSoundLayout } from './layout.ts';
+import { expectFocusNotObscured, expectSoundLayout } from './layout.ts';
 
 const worldT = async (page: Page) => Number(await page.locator('#clock').getAttribute('data-t'));
 const column = (page: Page, n: 2 | 3) => page.locator(`#metrics td:nth-child(${n})`).allTextContents(); // 2: Directorate, 3: STRATUM
@@ -172,7 +172,8 @@ test.describe('District 7 page', () => {
     await expect(page.locator('#actWhy')).toBeHidden();
     // p01: only STRATUM warns, so the Directorate's 0 is marked as set by its rule (p01.ts)
     await expect(page.locator('#metrics tr').first().locator('td')).toHaveText(['0% (no tool, by rule)', /^\d+%$/]);
-    await expect(page.locator('#scoredN')).toHaveText('15 of 15');
+    await expect(page.locator('#scoredN')).toHaveText('14 of 15'); // problem 9 is never counted in a week: noise
+    await expect(page.getByRole('button', { name: "9. Track the real outbreak, route supplies: not counted, a week's outbreak is noise" })).toBeVisible();
     await expectSoundLayout(page); // the week's longest figures
     await page.getByRole('button', { name: 'Sound' }).click();
     await expect.poll(async () => (await hum(1))[0]).toBe(0);
@@ -525,6 +526,7 @@ test.describe('District 7 page', () => {
     await expect(cellsOf(page, 'directorate').nth(17)).toHaveClass(/dark/);
     await expect(cellsOf(page, 'stratum').nth(17)).not.toHaveClass(/dark/); // STRATUM trims instead
     await expect(page.locator('#risk-directorate')).not.toHaveText('0');
+    await expect(page.locator('#map-directorate')).toBeInViewport(); // the jump brings the maps back into view
     if (!narrow(page)) { // a REAL TIME act adds its why-line under the maps, not above them: the six levels stay above the fold
       await page.evaluate(() => window.scrollTo(0, 0));
       const b = (await page.locator('#map-stratum').boundingBox())!;
@@ -534,11 +536,38 @@ test.describe('District 7 page', () => {
     await expectSoundLayout(page);
   });
 
+  test('on a laptop the cut jump is in the sticky bar at load, above the fold, and lands with both maps in view', async ({ page }) => {
+    test.skip(narrow(page), 'a phone keeps the jump under the timeline');
+    test.setTimeout(60_000);
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    const cut = page.locator('#bar').getByRole('button', { name: 'Jump to the day-4 cut' });
+    await expect(cut).toBeVisible({ timeout: 30_000 });
+    const b = (await cut.boundingBox())!;
+    expect(b.y + b.height, 'above the fold at load').toBeLessThanOrEqual(page.viewportSize()!.height);
+    const bar = (await page.locator('#bar').boundingBox())!;
+    const wide = page.viewportSize()!.width >= 1366; // a laptop and up: one row
+    if (wide) expect(bar.height, 'the bar stays one row').toBeLessThanOrEqual(60);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await cut.click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    if (wide) expect((await page.locator('#bar').boundingBox())!.height, 'still one row while playing').toBeLessThanOrEqual(60);
+    await expect(page.locator('#clock')).toContainText('World time day 4, 03:36', { timeout: 30_000 });
+    for (const rule of ['directorate', 'stratum']) await expect(page.locator(`#map-${rule}`)).toBeInViewport();
+    await expectSoundLayout(page);
+  });
+
+  test('keyboard focus is never hidden under the sticky bar, walking back from the end of the page', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await expect(cellsOf(page, 'directorate')).toHaveCount(24, { timeout: 15_000 });
+    await expectFocusNotObscured(page);
+  });
+
   test('Step, the time-lapse speed (REAL TIME acts stay 1x), Jump to the first difference and the glossary', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
     await expect(cellsOf(page, 'directorate')).toHaveCount(24, { timeout: 15_000 });
-    if (narrow(page)) await more(page);
+    await more(page); // Step sits in the menu on every screen; the cut jump takes its place in the bar
     await page.getByRole('button', { name: 'Step 1 h' }).click();
     await expect.poll(() => worldT(page)).toBe(3600);
     await expect(page.locator('#act')).toContainText('paused');
@@ -614,13 +643,15 @@ test.describe('District 7 page', () => {
     await page.getByRole('button', { name: 'Play' }).click();
     await expect.poll(() => worldT(page), { timeout: 30_000 }).toBeGreaterThan(36 * 3600); // past the first shortfall
     await page.getByRole('button', { name: 'Pause' }).click();
-    await expect(page.locator('#lead')).toHaveText(/^This run so far, Directorate rule shown: STRATUM better on \d+ of \d+ scored problems; Directorate better on (none|\d+ \(problems? [\d, and]+\))(; \d+ tied)?\. SIMULATED$/);
+    await expect(page.locator('#lead')).toHaveText(/^This run so far, Directorate rule shown: STRATUM better on \d+ of \d+ scored problems; Directorate better on (none|\d+ \(problems? [\d, and]+\))(; \d+ tied)?(; problem 9 not counted \(a week's outbreak is noise\))?\. SIMULATED$/);
+    await expect(page.locator('#lead')).not.toContainText(/Directorate better on [^;]*\b9\b/); // never scored as a loss
     await expect(page.locator('#lead')).not.toHaveAttribute('aria-live', /./); // read on demand, not announced
     const n = Number((await page.locator('#scoredN').textContent())!.split(' ')[0]);
     expect(n).toBeGreaterThan(0);
     await expect(page.locator('.pchips button.on')).toHaveCount(n);
     await expect(page.locator('.pchips button')).toHaveCount(15);
     await expect(page.getByRole('button', { name: '1. Warn before power or air cuts: scored' })).toBeVisible();
+    await expect(page.locator('.pchips button.on .ok-ic').first()).toHaveText('●'); // a plain dot: scored is not won
     await expect(page.locator('#kpi-power')).toContainText('Directorate');
 
     await tab(page, 'Ledger');
@@ -630,8 +661,9 @@ test.describe('District 7 page', () => {
     await expect(th).toBeFocused();
     await expect(th).toBeInViewport();
     // The chips wrap on a narrow screen instead of scrolling it sideways.
-    const [first, last] = [(await page.locator('.pchips button').first().boundingBox())!, (await page.locator('.pchips button').last().boundingBox())!];
-    if (page.viewportSize()!.width < 400) expect(last.y, 'more than one row on a folded phone').toBeGreaterThan(first.y);
+    // Both read in one frame: the chip's smooth scroll to its row may still be moving the page.
+    const [first, last] = await page.locator('.pchips button').evaluateAll((bs) => [bs[0]!, bs.at(-1)!].map((b) => b.getBoundingClientRect().top));
+    if (page.viewportSize()!.width < 400) expect(last, 'more than one row on a folded phone').toBeGreaterThan(first!);
     await expectSoundLayout(page);
   });
 

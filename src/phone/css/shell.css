@@ -52,7 +52,7 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 .appbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-height: 48px; margin: 0 calc(-1 * var(--space-2)); padding: env(safe-area-inset-top) 0 0; border-bottom: 1px solid var(--line); }
 .appbar h1 { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 auto; min-width: 0; margin: 0; padding-left: var(--space-2); font-size: var(--step-1); overflow-wrap: anywhere; }
 .appbar h1 img { flex: none; }
-.appbar .chip { display: inline-flex; align-items: center; gap: var(--space-1); }
+.appbar .chip { display: inline-flex; align-items: center; gap: var(--space-1); border-color: transparent; background: var(--surface); font-weight: 600; letter-spacing: 0; } /* a status, not a source label: no outlined pill */
 .appbar .chip .icon { width: 16px; height: 16px; }
 .iconbtn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 48px; min-height: 48px; margin: 0; padding: 0 var(--space-3); border-color: transparent; background: none; }
 @media (max-width: 419px) { .appbar .iconbtn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
@@ -84,7 +84,7 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 .tabs { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; margin: 0; padding: 0 max(var(--space-1), calc((100% - 34rem) / 2)) env(safe-area-inset-bottom); background: var(--surface-2); border-top: 1px solid var(--line); }
 .tabs [role=tab] { position: relative; flex: 1 1 0; min-width: min-content; min-height: 56px; margin: 0; padding: var(--space-1) var(--space-1) 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: var(--step--1); font-weight: 600; line-height: 1.2; }
 .tabs .icon { padding: 2px 14px; box-sizing: content-box; border-radius: 999px; }
-.tabs [role=tab][aria-selected=true] { color: var(--accent); font-weight: 700; }
+.tabs [role=tab][aria-selected=true] { color: var(--accent); font-weight: 700; box-shadow: inset 0 3px var(--accent); } /* a 7:1 bar on top, not hue alone */
 .tabs [role=tab][aria-selected=true] .icon { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .tab-label { white-space: nowrap; }
 .badge { position: absolute; top: 2px; left: calc(50% + 10px); min-width: 20px; padding: 0 5px; border-radius: 999px; color: var(--bg); background: var(--red); font-size: 0.8rem; font-weight: 700; line-height: 20px; text-align: center; }
@@ -99,6 +99,7 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 .sheet section { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
 .sheet section:last-child { border-bottom: 0; }
 .sheet .legend .chip { margin-right: var(--space-1); }
+.sheet .home-link { display: flex; align-items: center; min-height: 44px; } /* a 44 px block link back to the site */
 
 /* First-run card on Listen (phone.ts): once, until dismissed. */
 .firstrun { margin: var(--space-3) 0; padding: var(--space-1) var(--space-4) var(--space-3); background: var(--accent-bg); border: 1px solid var(--line); border-radius: var(--radius-lg); }

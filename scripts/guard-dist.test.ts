@@ -21,7 +21,7 @@ function folder(files: Record<string, string>) {
   return dir;
 }
 const CLEAN = { 'index.html': '<!doctype html>', 'assets/app-1a2b.js': 'export {}', 'vendor/ggwave/LICENSE': 'MIT' };
-const EXCLUDE = '# local only\nNOTES.md\nprivate/\n/top-only.txt\ndocs/draft.md\n*.log\n!kept.log\n';
+const EXCLUDE = '# local only\nNOTES.md\nprivate/\n/top-only.txt\ndocs/draft.md\n*.log\n!kept.log\npublic/local.png\n';
 
 describe('guard-dist', () => {
   it('passes a clean build', () => {
@@ -36,6 +36,7 @@ describe('guard-dist', () => {
       '.env': 'A=1', 'sub/.env.production': 'A=1',
       'spikes/packets.html': '<!doctype html>',
       'NOTES.md': 'x', 'src/NOTES.md': 'x', 'private/a/b.txt': 'x', 'top-only.txt': 'x', 'docs/draft.md': 'x', 'build.log': 'x',
+      'local.png': 'x', // public/local.png in the checkout: public/ files land at the root of dist
     });
     expect(problems(dir, EXCLUDE).sort()).toEqual([
       '.env: .env file',
@@ -45,6 +46,7 @@ describe('guard-dist', () => {
       'certs/site.pem: key material',
       'docs/draft.md: matches a local exclude pattern (docs/draft.md)',
       'id_ed25519: key material',
+      'local.png: matches a local exclude pattern (public/local.png)',
       'private/a/b.txt: matches a local exclude pattern (private/)',
       'release.keystore: key material',
       'spikes/packets.html: spike page',

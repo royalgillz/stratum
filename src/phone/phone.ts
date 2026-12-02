@@ -145,7 +145,8 @@ function showNotify() {
     : Notification.permission === 'denied' ? 'Notices are blocked for this site. Allow them in the browser settings, then tap again.' : 'Off.';
 }
 notifyBtn.onclick = async () => {
-  if (store.get(NOTIFY_KEY) === 'on') store.set(NOTIFY_KEY, null);
+  // As the button reads: a stored "on" whose permission was taken back since shows, and acts, as off.
+  if (store.get(NOTIFY_KEY) === 'on' && Notification.permission === 'granted') store.set(NOTIFY_KEY, null);
   else if ((await Notification.requestPermission()) === 'granted') store.set(NOTIFY_KEY, 'on');
   showNotify();
 };
@@ -166,6 +167,7 @@ $('#offlineChip').insertAdjacentHTML('afterbegin', icon('offline', 16));
 void onUpdate((apply) => {
   $('#updateBar').hidden = false;
   $('#updateBtn').onclick = apply;
+  $('#alertSoon').textContent = 'New version ready. Tap Update to switch.'; // the app's one polite voice
 });
 
 // The send status (Report) shrinks to one line a few seconds after each change (shell CSS), so at 200% zoom it stops covering the screen.

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TYPES, type Decoded } from '../core/packet/codec.ts';
 import {
   AMBER_BUZZ, arrivalCue, FAN_BUZZ, fanCue, historyLine, holder, MESSAGE_BUZZ, NOTICE_BUZZ, plain, PUBLIC_BUZZ, publicCue,
-  RED_BUZZ, REPEAT_MS, repeatBuzz, shown, step, tierCue, type Episode,
+  pause, RED_BUZZ, REPEAT_MS, repeatBuzz, shown, step, tierCue, type Episode,
 } from './alerts.ts';
 import { clock } from './app.ts';
 
@@ -115,6 +115,27 @@ describe('alert history', () => {
     for (let i = 0; i < 25; i++) { step(log, 'AMBER', true, m(i)); step(log, 'AMBER', false, m(i + 0.5)); }
     expect(log).toHaveLength(20);
     expect(log[0].from).toBe(m(5));
+  });
+
+  it('never drops an alert still on to make room: a long fan stop keeps its start while AMBER and RED flip', () => {
+    const log: Episode[] = [];
+    step(log, 'FAN', true, m(0));
+    for (let i = 1; i <= 25; i++) { step(log, 'AMBER', true, m(i)); step(log, 'AMBER', false, m(i + 0.5)); }
+    expect(log).toHaveLength(20);
+    expect(log[0]).toEqual({ kind: 'FAN', from: m(0), seen: false });
+    step(log, 'FAN', true, m(30)); // still on: not opened again
+    expect(log.filter((e) => e.kind === 'FAN')).toHaveLength(1);
+  });
+
+  it('ends every alert still on when listening pauses, at the pause, and marks it', () => {
+    const log: Episode[] = [];
+    step(log, 'RED', true, m(0));
+    step(log, 'AMBER', true, m(0));
+    step(log, 'AMBER', false, m(0.5));
+    pause(log, m(1));
+    expect(log).toEqual([{ kind: 'RED', from: m(0), to: m(1), seen: false, paused: true }, { kind: 'AMBER', from: m(0), to: m(0.5), seen: false }]);
+    step(log, 'RED', false, m(31)); // a tierless reading after Resume moves nothing
+    expect(log[0].to).toBe(m(1));
   });
 });
 

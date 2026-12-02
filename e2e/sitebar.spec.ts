@@ -54,6 +54,20 @@ test.describe('site bar', () => {
     });
   }
 
+  test('one frame: the bar spans the window and its mark sits at the same place on every page', async ({ page }) => {
+    const at: number[] = [];
+    for (const [path] of PAGES) {
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      const bar = page.getByRole('navigation', { name: 'Site' });
+      const box = (await bar.boundingBox())!, width = await page.evaluate(() => document.documentElement.clientWidth);
+      expect(Math.round(box.x), `${path}: from the left edge`).toBe(0);
+      expect(Math.round(box.width), `${path}: to the right edge`).toBe(width);
+      at.push(Math.round((await bar.getByRole('link', { name: 'STRATUM' }).boundingBox())!.x));
+      await expectSoundLayout(page);
+    }
+    expect(new Set(at).size, `the mark at ${at.join(', ')}`).toBe(1);
+  });
+
   test('the phone app keeps its own header: no site bar there', async ({ page }) => {
     await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#tab-listen')).toBeVisible();

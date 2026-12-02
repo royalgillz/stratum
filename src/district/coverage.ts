@@ -8,7 +8,7 @@ import { stressWeek } from '../core/scenario/stress-week.ts';
 import type { Script } from '../core/scenario/types.ts';
 import { chip } from '../shared/tiercard.ts';
 import { dumbbell, engines, fewTrials, rules, sweep, type Ablations, type Sweeps } from './charts.ts';
-import { badges, BRIEF, GROUPS, noEvent, NOISE, PROBLEMS, show, winner, ZERO_BY_RULE, type Problem } from './problems.ts';
+import { badges, BRIEF, GROUPS, noEvent, NOISE, PROBLEMS, SET_BY_RULE, show, winner, ZERO_BY_RULE, type Problem } from './problems.ts';
 
 const SCRIPTS: Record<string, Script> = { 'seven-day': sevenDay, 'stress-week': stressWeek };
 const timedOut: string[] = [];
@@ -118,31 +118,38 @@ const won = scored.filter((x) => x.w === 'STRATUM');
 const lost = stress?.policies ? PROBLEMS.map((p) => ({ p, ...verdict(stress, p, stressNote(p)) }))
   .filter((x) => x.d && x.s && (x.note || (x.w && x.w !== 'STRATUM'))) : [];
 
-const tile = (big: string, label: string, src: Label, more: string[] = []) =>
-  `<li class="tile"><p class="t-num">${big}</p><p class="t-label">${label}</p>${more.map((m) => `<p class="small">${m}</p>`).join('')}${chip(src)}</li>`;
+/** A stat tile: the number, one line of what it is, short lines under it; `folded` lines (what it is against and what it
+ *  is used for) go in a closed disclosure, so the strip stays short. */
+const tile = (big: string, label: string, src: Label, more: string[] = [], folded: string[] = []) =>
+  `<li class="tile"><p class="t-num">${big}</p><p class="t-label">${label}</p>${more.map((m) => `<p class="small">${m}</p>`).join('')}`
+  + (folded.length ? `<details class="small"><summary>${folded.some((m) => m.startsWith('<b>Against us')) ? 'Against us, and what it is used for' : 'What it is used for'}</summary>${folded.map((m) => `<p>${m}</p>`).join('')}</details>` : '')
+  + `${chip(src)}</li>`;
+const ruled = scored.filter((x) => SET_BY_RULE.includes(x.p.id) && x.w === 'STRATUM').length;
 $('summary').innerHTML = [
   seven?.policies ? tile(`${won.length} of ${scored.length}`, `problems where STRATUM did better than the Directorate's rule in the seven-day week, ${seven.seeds.length} seeds`, 'SIMULATED',
-    ["Problem 9's outbreak is too small to score in a week: <a href=\"#problem-9\">its 30-day run</a> scores it."]) : '',
+    [`In ${ruled} of them the Directorate's figure is set by its stated rule (no warnings, a fixed verdict, the 06:00 bulletin), so the gap shows the mechanism, not a measured gain.`,
+      "Problem 9's outbreak is too small to score in a week: <a href=\"#problem-9\">its 30-day run</a> scores it."]) : '',
   stress?.policies ? tile(String(lost.length), `results <a href="#against">against us</a> in the stress week, a week built to find where STRATUM loses, ${stress.seeds.length} seeds`, 'SIMULATED') : '',
   seven ? tile(String(seven.seeds.length), 'seeds behind every District 7 result: the same week run with that many different random draws, as means with 95% intervals', 'SIMULATED') : '',
 ].join('');
 
 // Real data: the phone test (LIVE, docs/device-results.md, Part K) and the two public datasets (REPLAY), each with what it checks and its result against us.
 const real = [tile('10 of 10', 'signed family OKs verified by the District 7 gateway at 1 m, and 10 of 10 at 3 m, on a Galaxy Z Fold 7 (Nov 20 2026)', 'LIVE',
-  [`${cap(fewTrials(10))} at each distance.`, 'Used for: problems 7 and 8, messages and families by sound.'])];
+  [`${cap(fewTrials(10))} at each distance.`], ['Used for: problems 7 and 8, messages and families by sound.'])];
 if (enf) {
   const w = enf.withHum, t = enf.tiers.absolute;
   real.push(tile(`${w.clipMedians.medianMHz} mHz`, `typical error of the hum tracker on ${w.clips} recordings of a real 50 Hz grid (ENF-WHU; the median of each recording's median error, lower is better)`, 'REPLAY',
-    [`<b>Against us:</b> ${t.falseEntriesPerHour} false warnings an hour of tiers shown, and NO HUM on ${pct(w.noHumShare)} of readings that had hum.`,
+    [], [`<b>Against us:</b> ${t.falseEntriesPerHour} false warnings an hour of tiers shown, and NO HUM on ${pct(w.noHumShare)} of readings that had hum.`,
       'Used for: problem 1, the hum tracker and its tiers on a real grid. The Hollow runs at 400 Hz, so take it as a guide.']));
 }
 const gq = gecco?.results[gecco.headline], gk = gecco?.results.picked;
 if (gq && gk) {
   const h = gq.heldOut, m = gk.heldOut;
-  real.push(tile(`${m.caught} of ${m.events}`, `water-quality events caught in the held-out half of GECCO 2018 by ${kindsOf(gk.kinds)}, at precision ${m.precision.toFixed(2)} (${m.falseAlarmsPerWeek.toFixed(2)} false alarms a week)`, 'REPLAY', [
-    ...(m.caught === m.events ? [`${cap(fewTrials(m.events, 'miss rate', 'events'))}.`] : []),
-    `<b>Against us:</b> chosen on the first half, these sensors caught only ${gk.firstHalf.caught} of ${gk.firstHalf.events} there; all ${gq.kinds.length} quality sensors catch ${h.caught} of ${h.events} at precision ${h.precision.toFixed(3)} (${Math.round(h.falseAlarmsPerWeek)} false alarms a week).`,
-    "Used for: problem 4, Witness's change detector on real drinking-water data."]));
+  // The declared headline set first (gecco.json's headline: all quality sensors), then the set picked on the first half.
+  real.push(tile(`${h.caught} of ${h.events}`, `water-quality events caught in the held-out half of GECCO 2018 by all ${gq.kinds.length} quality sensors, at precision ${h.precision.toFixed(3)} (${Math.round(h.falseAlarmsPerWeek)} false alarms a week)`, 'REPLAY',
+    h.caught === h.events ? [`${cap(fewTrials(h.events, 'miss rate', 'events'))}.`] : [], [
+      `<b>Against us:</b> at precision ${h.precision.toFixed(3)}, most of its alarms are false. ${cap(kindsOf(gk.kinds))}, chosen on the first half, catch ${m.caught} of ${m.events} at precision ${m.precision.toFixed(2)} (${m.falseAlarmsPerWeek.toFixed(2)} false alarms a week), but caught only ${gk.firstHalf.caught} of ${gk.firstHalf.events} on the first half.`,
+      "Used for: problem 4, Witness's change detector on real drinking-water data."]));
 }
 $('real').innerHTML = real.join('');
 
@@ -214,6 +221,9 @@ $('sweeps').innerHTML = sweeps?.sweeps ? sweeps.sweeps.map((w) => sweep(w, sweep
   : '<p class="small">The sweep file was not found: run npm run harness:sweeps -- --seeds 20.</p>';
 // The dumbbell labels' places (charts.ts leaves them in data-x: a strict CSP blocks style attributes in markup).
 for (const v of document.querySelectorAll<HTMLElement>('.db-v[data-x]')) v.style.setProperty('--x', v.dataset.x!);
+
+// On a phone the section nav scrolls sideways, and the browser leaves a focused link cut off at its edge: show it whole.
+$('sections').addEventListener('focusin', (e) => (e.target as Element).scrollIntoView({ block: 'nearest', inline: 'nearest' }));
 
 // A link to a card (glance, against us, the flat list, engines) opens its folded body.
 const openCard = (h: string) => { if (/^#problem-\d+$/.test(h)) document.querySelector(`${h} details`)?.setAttribute('open', ''); };

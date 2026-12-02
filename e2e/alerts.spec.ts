@@ -21,7 +21,7 @@ async function hookApp(page: Page) {
     };
   });
 }
-const fire = (page: Page, type: 'reading' | 'packet', detail: object) =>
+const fire = (page: Page, type: 'reading' | 'packet' | 'paused' | 'resumed', detail: object) =>
   page.evaluate(([type, detail]) => (window as unknown as W).testApp.dispatchEvent(new CustomEvent(type, { detail })), [type, detail] as const);
 const reading = (tier: string) => ({ t: 0, state: 'LIVE', snrDb: 20, label: 'LIVE', tier, deviationMHz: -60 });
 const state = (s: 'NO_HUM' | 'CALIBRATING') => ({ t: 0, state: s, snrDb: 0, label: 'LIVE' });
@@ -62,8 +62,10 @@ test.describe('alert surface', () => {
     }
     const seen = banner.getByRole('button', { name: 'Seen' });
     expect((await seen.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await seen.click();
+    await seen.focus();
+    await page.keyboard.press('Enter');
     await expect(banner).toBeHidden();
+    await expect(page.getByRole('tab', { name: 'Listen' })).toBeFocused(); // not dropped to the page with the banner
 
     // AMBER gets the banner too, on any tab, and is said there once it holds.
     await page.getByRole('tab', { name: 'Report' }).click();
@@ -175,6 +177,29 @@ test('RED buzzes, flashes and pulses the banner again every 30 s until Seen', as
   await expect(page.locator('#alertBanner')).toBeHidden();
 });
 
+test('a pause ends every alert at the pause: nothing is shown as still on while the phone is not hearing', async ({ page }) => {
+  await hookApp(page);
+  await page.clock.install({ time: new Date('2026-12-02T14:00:00') });
+  await page.goto('/src/phone/#family', { waitUntil: 'domcontentloaded' });
+  await fire(page, 'reading', reading('RED'));
+  await page.clock.fastForward(60_000);
+  const at = await page.evaluate(() => Date.now());
+  await fire(page, 'paused', { at, why: 'hidden', cause: 'hidden' });
+  const banner = page.getByRole('region', { name: 'Alert' });
+  const hm = (ms: number) => page.evaluate((ms) => new Date(Math.floor(ms / 60000) * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), ms);
+  const [from, to] = [await hm(at - 60_000), await hm(at)];
+  await expect(page.locator('#alertBannerText')).toHaveText(`■ RED ${from} to ${to}, not seen`);
+  await expect(page.locator('#alertBannerWhen')).toHaveText(`Listening paused at ${to}. Tap Seen to clear it.`);
+  await expect(banner).not.toContainText('Buzzes again');
+  await page.clock.fastForward(30 * 60_000);
+  expect(await buzz(page)).toEqual([RED]); // no repeat while paused
+  await fire(page, 'resumed', { from: at, to: at + 30 * 60_000, why: 'hidden', heard: false });
+  await fire(page, 'reading', state('CALIBRATING')); // the first readings after Resume carry no tier
+  await expect(page.locator('#alertBannerText')).toHaveText(`■ RED ${from} to ${to}, not seen`); // still ends at the pause
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.locator('#alertLog li')).toHaveText([`■ RED ${from} to ${to}, not seen`]);
+});
+
 test('the not-listening notice: asked for only after the explanation, posted when the page hides while listening, gone on return', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { asked: number; notes: { title: string; o: NotificationOptions & { vibrate?: number[] } }[]; shut: number };
@@ -215,4 +240,51 @@ test('the not-listening notice: asked for only after the explanation, posted whe
   await setHidden(false);
   await expect.poll(() => page.evaluate(() => (window as unknown as { shut: number }).shut)).toBe(1);
   await expect(page.locator('#gap')).toBeVisible(); // the gap line records the pause as before
+});
+
+// Headless Chromium refuses showNotification even with the permission granted, so the browser's notification list is
+// stood in for here (a 300 ms post, as a busy phone takes); the page's own path through the registration is the real one.
+// The worker's notificationclick handler needs a real phone (FT-08).
+test.describe('the not-listening notice as a phone shows it: through the service worker registration', () => {
+  test.use({ serviceWorkers: 'allow' });
+
+  test('posted on hide while listening and closed on return, even when the return comes before the post is done', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.addInitScript(() => {
+      const open: { tag?: string; close(): void }[] = [];
+      Object.assign(window, { notices: open });
+      Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+      Notification.requestPermission = async () => 'granted';
+      ServiceWorkerRegistration.prototype.showNotification = (_title: string, o?: NotificationOptions) => new Promise<void>((done) => setTimeout(() => {
+        const n = { tag: o?.tag, close: () => { if (open.includes(n)) open.splice(open.indexOf(n), 1); } };
+        open.push(n);
+        done();
+      }, 300));
+      ServiceWorkerRegistration.prototype.getNotifications = async (f?: GetNotificationOptions) => open.filter((n) => !f?.tag || n.tag === f.tag) as unknown as Notification[];
+    });
+    const setHidden = (hidden: boolean) => page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    const shown = () => page.evaluate(() => (window as unknown as { notices: unknown[] }).notices.length);
+    await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.getByRole('button', { name: 'Start listening' }).click();
+    await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Turn on the notice' }).click();
+    await expect(page.locator('#notifyState')).toHaveText('On: a notice appears when this phone stops listening.');
+    await page.keyboard.press('Escape');
+
+    await setHidden(true);
+    await expect.poll(shown).toBe(1);
+    await setHidden(false);
+    await expect.poll(shown).toBe(0);
+    // A quick hide and return (an app-switcher flick): back before the post is done, the notice is not left behind.
+    await setHidden(true);
+    await setHidden(false);
+    await page.waitForTimeout(1000);
+    expect(await shown()).toBe(0);
+  });
 });

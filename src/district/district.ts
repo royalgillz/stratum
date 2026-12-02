@@ -14,7 +14,7 @@ import { needText, reportText, toMessage } from './gateway.ts';
 import { DEMO, levelRows, mapSvg, RULE, VIEWBOX, type Rule } from './map.ts';
 import { LEVEL_NAMES, SECTOR_NOTES } from './names.ts';
 import { badges, NOISE, PROBLEMS, show, ZERO_BY_RULE } from './problems.ts';
-import { lead, scored, type Cell, type LedgerRow, type MarkerId, type ScriptName, type Snapshot, type ToWorker } from './snapshot.ts';
+import { counted, lead, scored, type Cell, type LedgerRow, type MarkerId, type ScriptName, type Snapshot, type ToWorker } from './snapshot.ts';
 import { BANDS } from '../core/adapters/p13.ts';
 
 const RULES = ['directorate', 'stratum'] as const;
@@ -81,6 +81,8 @@ const bar = $('bar'), more = $('more');
 more.insertAdjacentHTML('afterbegin', icon('settings', 20));
 const openMore = (on: boolean) => { bar.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); };
 more.onclick = () => openMore(!bar.classList.contains('open'));
+// The bar's height for district.css (--bar-h): focus and jumps land below it. Set through the CSSOM, which the CSP allows.
+new ResizeObserver(() => document.documentElement.style.setProperty('--bar-h', `${bar.offsetHeight}px`)).observe(bar);
 bar.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.classList.contains('open')) { openMore(false); more.focus(); } });
 
 const glossary = $<HTMLDialogElement>('glossary');
@@ -101,8 +103,14 @@ scrub.addEventListener('keydown', (e) => {
   const m = e.key === 'PageUp' ? ms.find((x) => x.at > from) : ms.filter((x) => x.at < from).at(-1);
   if (m) seek(m.at);
 });
-const jump = (to: MarkerId) => { sought = null; send({ type: 'seek', to, play: true }); };
-$('jump-cut').onclick = () => jump('cut');
+// A jump brings both maps back into view, so the moment it lands on is seen under both rules.
+const jump = (to: MarkerId) => {
+  sought = null;
+  send({ type: 'seek', to, play: true });
+  $('maps').scrollIntoView({ block: 'start', behavior: reduce.matches ? 'auto' : 'smooth' });
+};
+// Two copies of the cut jump: in the sticky bar on a wide screen (above the fold at 1366 x 768), under the timeline on a phone.
+for (const id of ['jump-cut', 'jump-bar']) $(id).onclick = () => jump('cut');
 $('jump-first').onclick = () => jump('first');
 
 // Levels: one level under both rules, from a button or a click on the level in either map.
@@ -147,7 +155,7 @@ tabs.forEach((t, i) => {
 $('metrics').innerHTML = PROBLEMS.map(({ id, title, tier, metric, better }, i) =>
   `<tr id="row-${id}"><th scope="row" tabindex="-1"><b>${i + 1}. ${title}</b><br><span class="metric">${metric}</span>${id === 'p09' ? `<br><b>${NOISE}, see the 30-day run in the coverage matrix</b>` : ''}`
   + `<br><span class="small muted">${better} is better · figure: SIMULATED · Tier: ${badges(tier).map((b) => `<span class="badge">${b}</span>`).join(' ')}</span></th><td></td><td></td></tr>`).join('');
-$('chips').innerHTML = PROBLEMS.map(({ id, title }, i) => `<li><button class="pchip" data-id="${id}" aria-label="${i + 1}. ${title}: not scored yet"><span class="ok-ic"></span>${i + 1}</button></li>`).join('');
+$('chips').innerHTML = PROBLEMS.map(({ id, title }, i) => `<li><button class="pchip" data-id="${id}" aria-label="${i + 1}. ${title}: not scored yet"><span class="ok-ic" aria-hidden="true"></span>${i + 1}</button></li>`).join('');
 $('chips').addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLElement>('.pchip');
   if (!b) return;
@@ -225,7 +233,7 @@ function render(s: Snapshot) {
     }));
   }
   const cut = s.markers.find((m) => m.id === 'cut');
-  put($('jump-cut'), cut ? `Jump to the day-${Math.floor(cut.t / 86400) + 1} cut` : 'Jump to the cut');
+  for (const id of ['jump-cut', 'jump-bar']) put($(id), cut ? `Jump to the day-${Math.floor(cut.t / 86400) + 1} cut` : 'Jump to the cut');
 
   // Level panel
   const panel = $('levelPanel');
@@ -245,14 +253,16 @@ function render(s: Snapshot) {
 
   // The lead sentence (not a live region) and the scored chips
   put($('lead'), `${lead(s.views, shown)} SIMULATED`);
-  const done = new Set<string>(scored(v).map((p) => p.id));
+  // Problem 9 is never counted in a week (noise); a scored chip is a plain dot, not a check: scored is not won.
+  const done = new Set<string>(counted(v).map((p) => p.id)), noise = scored(v).some((p) => p.id === 'p09');
   put($('scoredN'), `${done.size} of 15`);
   for (const b of document.querySelectorAll<HTMLElement>('.pchip')) {
-    const on = done.has(b.dataset.id!), i = PROBLEMS.findIndex((p) => p.id === b.dataset.id);
-    if (b.classList.contains('on') !== on) {
+    const id = b.dataset.id!, on = done.has(id), i = PROBLEMS.findIndex((p) => p.id === id);
+    const state = on ? 'scored' : id === 'p09' && noise ? "not counted, a week's outbreak is noise" : 'not scored yet';
+    if (b.getAttribute('aria-label') !== `${i + 1}. ${PROBLEMS[i]!.title}: ${state}`) {
       b.classList.toggle('on', on);
-      b.setAttribute('aria-label', `${i + 1}. ${PROBLEMS[i]!.title}: ${on ? 'scored' : 'not scored yet'}`);
-      b.querySelector('.ok-ic')!.innerHTML = on ? icon('ok', 18) : '';
+      b.setAttribute('aria-label', `${i + 1}. ${PROBLEMS[i]!.title}: ${state}`);
+      b.querySelector('.ok-ic')!.textContent = on ? '●' : '';
     }
   }
 
@@ -375,15 +385,19 @@ async function heard(bytes: Uint8Array) {
   log(r.note);
 }
 
+// Busy buttons say so with aria-disabled and ignore taps: a disabled button would drop its focus to the page.
+const busy = (b: HTMLElement, on: boolean) => b.setAttribute('aria-disabled', String(on));
+const isBusy = (b: HTMLElement) => b.getAttribute('aria-disabled') === 'true';
+
 // Send ledger digest: the shown rule's digest, first 6 bytes, as a public LEDGER_HEAD packet by sound.
 const sent: number[][] = []; // test seam: the bytes of each packet played
 $('sendDigest').onclick = async () => {
-  const btn = $<HTMLButtonElement>('sendDigest'), status = $('sendStatus'), v = snap?.views[shown];
-  if (!v) return;
+  const btn = $('sendDigest'), status = $('sendStatus'), v = snap?.views[shown];
+  if (!v || isBusy(btn)) return;
   if (!v.ledger.measured) return put(status, shown === 'directorate'
     ? "Not sent: the Directorate rule keeps no measured record, only its own figures, so its digest is the empty chain's starting value. Click STRATUM rule at the top, then send."
     : "Not sent: the STRATUM rule has no measured entries yet, so its digest is only the empty chain's starting value. Press Play, wait, then send.");
-  btn.disabled = true;
+  busy(btn, true);
   const hexed = v.ledger.digest.slice(0, 12), rule = RULE[shown];
   try {
     const c = audio(), resumed = c.resume(); // inside the click: browsers allow sound only after a gesture
@@ -402,12 +416,13 @@ $('sendDigest').onclick = async () => {
   } catch {
     put(status, 'Not sent: sound could not play on this device. Try again.');
   }
-  btn.disabled = false;
+  busy(btn, false);
 };
 
 $('listen').onclick = async () => {
-  const btn = $<HTMLButtonElement>('listen'), status = $('listenStatus');
-  btn.disabled = true;
+  const btn = $('listen'), status = $('listenStatus');
+  if (isBusy(btn)) return;
+  busy(btn, true);
   put(status, 'Opening the microphone…');
   try {
     const c = audio();
@@ -419,7 +434,7 @@ $('listen').onclick = async () => {
     put(btn, 'Listening');
     put(status, 'Listening. Hold a phone within about 1 m and send OK from its Report tab. Sound only: nothing is recorded.');
   } catch (e) {
-    btn.disabled = false;
+    busy(btn, false);
     put(status, `Not listening. ${(e as Error).name === 'ReloadError' ? (e as Error).message : (e as Error).name === 'NotAllowedError' ? 'Microphone permission was refused: allow it for this page, then try again.' : 'The microphone could not be opened (it needs https and a free microphone).'}`);
   }
 };

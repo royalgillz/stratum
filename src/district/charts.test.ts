@@ -81,7 +81,7 @@ describe('sweeps, from sweeps.json', () => {
     expect(p13).toContain('STRATUM not better at 3, 4, 5 crews of 5');
     expect(p13).toContain('aria-label="wrong-band rate, SIMULATED.');
     expect(p13.match(/<rect class="tie"/g)).toHaveLength(3); // both rules at 100% at 3, 4 and 5 crews: the hidden square is ringed
-    expect(p13).toContain('x="11" y="136" text-anchor="end">0</text>'); // the 0 tick clear of the first marker at x=20
+    expect(p13).toContain('x="11" y="133" text-anchor="end">0</text>'); // the 0 tick clear of the first marker at x=20, and of the first x label under it
     const all = sweep(crews, s.seeds.length);
     expect(all.match(/<svg class="sw-svg"/g)).toHaveLength(2);
     expect(all).toContain('trial breaches: Directorate 0 at every point; STRATUM 0, 0, 0, 1, 1, 1');
@@ -135,7 +135,15 @@ describe('bars and parts, from ablations.json', () => {
     expect(rows).toEqual(['All on 40%', 'Witness off 0%', 'All on 48%', 'Mesh off 0%', 'All on 85%', 'Fair Share off 66%', 'All on 40%', 'Fair Share off 15%']);
     expect(html.match(/<li class="part"/g)).toHaveLength(4);
     expect(html.match(/Against us:/g)).toHaveLength(1); // only Fair Share off on problem 1 is a cross effect
-    expect(html).toContain('data-engine="fairShare" data-id="p01"><h3>Fair Share off</h3>');
+    // Each heading names its metric, so the two Fair Share entries read apart.
+    expect([...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual(['Witness off: warnings', 'Mesh off: messages', 'Fair Share off: need met', 'Fair Share off: warnings']);
+  });
+
+  it("says under a bar when the Directorate's rule, not a measurement, sets its 0", () => {
+    const html = parts(file<Ablations>('ablations.json'));
+    const said = [...html.matchAll(/<li class="part" data-engine="(\w+)" data-id="(\w+)">[^]*?<\/li>/g)].filter((m) => m[0].includes('sets this figure')).map((m) => `${m[1]} ${m[2]}`);
+    expect(said).toEqual(['witness p01', 'mesh p07']);
+    expect(html).toContain("With Mesh off, the Directorate's rule sets this figure (06:00 bulletin only), so the bar shows the mechanism, not a measured gain.");
   });
 });
 

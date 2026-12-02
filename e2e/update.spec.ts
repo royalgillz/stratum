@@ -14,7 +14,7 @@ type Res = { writeHead(status: number, headers?: Record<string, string>): { end(
 test.use({ serviceWorkers: 'allow' });
 
 const TYPE: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
-let server: Server, origin = '', next = false;
+let server: Server, origin = '', next = false, slow = false;
 
 test.beforeAll(async () => {
   server = createServer((req: { url: string }, res: Res) => {
@@ -26,7 +26,10 @@ test.beforeAll(async () => {
       if (next && path === '/sw.js') body = text().replace(/const CACHE = 'stratum-[0-9a-f]+'/, "const CACHE = 'stratum-nextbuild000'");
       if (next && path === '/src/phone/') body = text().replace('<title>STRATUM phone</title>', '<title>STRATUM phone, next build</title>');
       const type = path.endsWith('/') ? 'text/html' : TYPE[path.match(/\.[a-z0-9]+$/)?.[0] ?? ''] ?? 'application/octet-stream';
-      res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }).end(body);
+      const send = () => res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }).end(body);
+      // A slow phone: the new build's precache takes seconds, so a page can load while it is still installing.
+      if (slow && path !== '/sw.js') setTimeout(send, 500);
+      else send();
     } catch {
       res.writeHead(404).end();
     }
@@ -36,8 +39,24 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => new Promise<void>((ok) => server.close(() => ok())));
 
+test('a build still installing when the page loads is offered too, once it has installed', async ({ page }) => {
+  test.setTimeout(90_000);
+  next = slow = false;
+  await page.goto(`${origin}/src/phone/`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.appbar').getByText('Ready offline')).toBeVisible({ timeout: 30_000 });
+  next = slow = true;
+  const installing = () => page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())!.installing));
+  await page.evaluate(async () => void (await navigator.serviceWorker.getRegistration())!.update());
+  await expect.poll(installing).toBe(true);
+  await page.reload({ waitUntil: 'domcontentloaded' }); // served by the saved build while the new one still downloads
+  expect(await installing(), 'reloaded while the new build was still installing').toBe(true);
+  await expect(page.getByRole('button', { name: 'Update' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('#alertSoon')).toHaveText('New version ready. Tap Update to switch.'); // said once, politely
+  slow = false;
+});
+
 test('a second build waits: the saved one keeps running until Update is tapped', async ({ page }) => {
-  next = false;
+  next = slow = false;
   await page.goto(`${origin}/src/phone/`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.appbar').getByText('Ready offline')).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveTitle('STRATUM phone');

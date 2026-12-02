@@ -2,26 +2,32 @@
    its own ids and classes). The evidence page has its own sheet, coverage.css. */
 @import './judge.css'; /* imported, not linked: a built page puts linked sheets after its own, which would undo these overrides */
 body { max-width: 110rem; }
+/* Focus and the jumps land below the sticky bar, one to three rows tall (--bar-h, district.ts), never under it; the
+   bar's own controls are in it already, so focusing one never moves the page. (A scroll padding on the page would.) */
+:is(a[href], button, input, select, summary, [tabindex]), #maps { scroll-margin-top: calc(var(--bar-h, 8rem) + 16px); }
+.bar :is(button, input, select) { scroll-margin-top: 0; }
 input, select { font: inherit; min-height: 44px; padding: 0 8px; color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; }
 #seed { width: 5.5em; }
 #words { display: block; width: 100%; max-width: 32rem; margin: 4px 0; }
 /* Pressed is a filled button (a mode switch, not focus); focus is an outline outside it, so a focused pressed button shows both. */
 button[aria-pressed=true] { font-weight: 700; background: var(--accent); color: var(--bg); border: 2px solid transparent; }
 .lbl { margin-right: 8px; font-weight: 600; }
-/* High Contrast drops box-shadow, so pressed becomes a frame inside the button; a box has one outline, so when focused it goes to focus and the frame moves to the border. */
-@media (forced-colors: active) {
-  button[aria-pressed=true] { outline: 3px solid ButtonText; outline-offset: -6px; }
-  button[aria-pressed=true]:focus-visible { outline-offset: 3px; border: 3px solid ButtonText; }
-  .key { forced-color-adjust: none; } /* the swatches keep the fixed colours the map keeps */
-}
-button:disabled { opacity: 0.6; }
+@media (forced-colors: active) { .key { forced-color-adjust: none; } } /* the swatches keep the fixed colours the map keeps */
+button:disabled, button[aria-disabled=true] { opacity: 0.6; }
 .vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
 /* District 7. One instruction line; a control bar that stays at the top while the page scrolls. */
 .d7-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); padding-top: 0; }
-.d7-head > h1 { margin: 4px 0; font-size: var(--step-2); }
+.d7-head > h1 { margin: 4px 0; font-size: var(--step-2); } /* step 2, not the step 3 of the other titles: it shares a row with the instruction, so all six levels stay above a 768 px fold */
 .d7-head > p { margin: 4px 0; max-width: none; }
 .bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); padding: 2px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+@media (max-height: 500px) { .bar { position: static; } } /* a short screen (200% zoom): a sticky bar would cover most of it */
+#glossary-open { min-width: 44px; }
+/* The cut jump: in the bar on a wide screen, so it is above the fold at load; under the timeline on a phone. */
+@media (min-width: 700px) { #jump-cut { display: none; } }
+@media (max-width: 699px) { #jump-bar { display: none; } }
+/* "?" on every screen, its word for screen readers: the bar keeps one row at 1366 px with the cut jump in it. */
+.gl-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bar button { margin: 4px 0; }
 .bar .icon { width: 20px; height: 20px; margin-right: 6px; vertical-align: -4px; }
 .seg, .sel { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); }
@@ -38,7 +44,7 @@ button:disabled { opacity: 0.6; }
   .more > .m { display: inline-flex; align-items: center; gap: var(--space-2); }
   .bar.open { position: static; }
   .rule { flex-basis: 100%; margin-left: 0; }
-  .w-rule, .gl-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .w-rule { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); }
 .status p { margin: 6px 0 0; }
@@ -53,6 +59,8 @@ button:disabled { opacity: 0.6; }
 }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-4); }
 @media (max-width: 699px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+/* 200% zoom: the map keeps readable labels inside its own scroller instead of shrinking them below 12 px. */
+@media (max-width: 300px) { .pair { overflow-x: auto; } .xs svg { min-width: 340px; } }
 /* Caption and map share the pair's rows, so a caption that wraps moves both maps down together. */
 .xs { display: grid; grid-row: span 2; grid-template-rows: subgrid; margin: 8px 0 0; padding: 2px; border-radius: var(--radius); }
 .xs.shown { outline: 2px solid var(--accent); }
@@ -111,6 +119,7 @@ button:disabled { opacity: 0.6; }
 @media (forced-colors: active) { .tick, .tk-key { forced-color-adjust: none; background: CanvasText; } .tick.first, .tk-key.first { background: Highlight; } }
 
 .levels { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); margin-top: var(--space-2); }
+@media (min-width: 360px) { .levels { display: grid; grid-template-columns: auto repeat(6, minmax(44px, 1fr)); gap: 0 var(--space-1); } } /* L1 to L6 on one row on a phone */
 .levels button { min-width: 48px; margin: 4px 0; padding: 0 10px; }
 .level-panel { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .level-panel h3 { margin: 4px 0 8px; }
@@ -157,7 +166,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 dialog h2 { margin-top: 0; }
 dialog dt { margin-top: 8px; font-weight: 700; }
 dialog dd { margin: 0 0 4px; }
-.badge { display: inline-block; padding: 0 7px; border: 1px solid var(--muted); border-radius: 999px; font-size: 0.75rem; font-weight: 700; color: var(--fg); }
 
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -166,6 +174,7 @@ tbody th { font-weight: 400; }
 /* District 7: the columns stay put; the rule the map draws is tinted. */
 #results :is(th, td):not(:first-child) { padding-left: 6px; }
 #results[data-shown=directorate] :is(th, td):nth-child(2), #results[data-shown=stratum] :is(th, td):nth-child(3) { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+#panel-results { overflow-x: auto; } /* at 200% zoom the table scrolls inside its panel (focusable, named), never the page */
 #ledgerTable td { white-space: normal; }
 #digest { overflow-wrap: anywhere; }
 .list { padding-left: 1.2em; margin: 0; }

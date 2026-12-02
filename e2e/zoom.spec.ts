@@ -3,6 +3,15 @@
 import { expect, test } from '@playwright/test';
 import { expectSoundLayout, expectTabBar } from './layout.ts';
 
+// The four web pages at every size, 200% zoom included: nothing scrolls sideways and every target is 44 px.
+for (const [path, ready] of [['/', '#parts > li.part'], ['/src/district/judge.html', '#card .tiercard'], ['/src/district/?test', '#map-stratum g.cell'], ['/src/district/coverage.html', '#matrix > li']] as const) {
+  test(`${path}: no sideways scroll, 44 px targets`, async ({ page }) => {
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator(ready).first()).toBeAttached({ timeout: 15_000 });
+    await expectSoundLayout(page);
+  });
+}
+
 test('the tab bar: icon over label, 48 px, no overlap or cut label on any tab; arrow keys still move', async ({ page }) => {
   await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
   for (const tab of ['Listen', 'Report', 'Family', 'Ledger', 'Care']) {

@@ -102,6 +102,13 @@ test.describe('judge mode', () => {
     await expect(page.locator('#end')).toBeVisible();
     await expect(page.locator('#bar')).toBeHidden();
     await expect(page.locator('#end .actions')).toBeHidden();
+    await page.emulateMedia({ media: 'screen' });
+
+    // Play again by keyboard: the card hides, and focus goes to the play control, not to the page.
+    await page.getByRole('button', { name: 'Play again' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#end')).toBeHidden();
+    await expect(page.locator('#play')).toBeFocused();
   });
 
   test('Pause holds the story, Resume carries on, Restart starts over; Sound is a pressed toggle with a level meter', async ({ page }) => {

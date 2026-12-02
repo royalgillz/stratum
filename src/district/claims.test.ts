@@ -7,7 +7,7 @@ import type { Evidence } from '../../harness/summary.ts';
 import type { AdapterId } from '../core/contracts.ts';
 import { upTo, type Ablations } from './charts.ts';
 import { CHAPTERS, READY_CAPTION, STILL_MISSING } from './judge-script.ts';
-import { GROUPS, PROBLEMS, winner } from './problems.ts';
+import { GROUPS, PROBLEMS, SET_BY_RULE, winner } from './problems.ts';
 
 const read = (f: string) => readFileSync(f, 'utf8'); // vitest runs from the repo root
 const json = <T>(f: string): T => JSON.parse(read(`public/evidence/${f}`));
@@ -29,6 +29,10 @@ const TEXT = {
   README: plain(read('README.md')),
   home: plain(read('index.html')),
   'docs/coverage.md': plain(read('docs/coverage.md')),
+  // The founder's device record: every LIVE claim must be in it.
+  'docs/device-results.md': plain(read('docs/device-results.md')),
+  // The evidence page's LIVE tile is written in its source, not built from an evidence file.
+  'coverage page': read('src/district/coverage.ts'),
   // Judge mode's captions and end card as shown: judge-script.ts builds them from template strings, so its source text would not match.
   judge: plain([READY_CAPTION, ...CHAPTERS.flatMap((c) => c.lines.map(([, line]) => line)), STILL_MISSING].join(' ')),
 };
@@ -38,7 +42,7 @@ const warned = m(seven, 'p01'), worst = m(seven, 'p02'), sent = m(seven, 'p07'),
 const fairOff = Object.values(ablations.conditions).find((c) => c.off === 'fairShare')!.metrics.p01!.final.mean;
 const hum = enf.withHum, gq = gecco.results[gecco.headline]!, gk = gecco.results.picked!;
 
-/** Each claim, and how each place words it. Judge mode is checked only while its script still talks about power cuts. */
+/** Each claim, and how each place words it. */
 const CLAIMS: [string, Partial<Record<Where, string[]>>][] = [
   ['power cuts warned at least 10 min ahead, seven-day week', {
     README: [`Power cuts warned at least 10 minutes ahead: Directorate ${pc(warned.d)}, STRATUM ${pc(warned.s)}`, `Cuts warned 10 min ahead: D ${pc(warned.d)}, S ${pc(warned.s)}`],
@@ -81,18 +85,32 @@ const CLAIMS: [string, Partial<Record<Where, string[]>>][] = [
   }],
   ['10 of 10 OKs on the phone, with how high the failure rate could still be (LIVE)', {
     home: [`10 of 10 at 1 m and 10 of 10 at 3 m. From only 10 trials, the failure rate could still be up to ${upTo(10)}%`],
+    'coverage page': ["tile('10 of 10', 'signed family OKs verified by the District 7 gateway at 1 m, and 10 of 10 at 3 m, on a Galaxy Z Fold 7 (Nov 20 2026)'"],
+    'docs/device-results.md': ['10 of 10 verified at 1 m and 10 of 10 at 3 m', 'Second session, Fri Nov 20 2026', 'Samsung Galaxy Z Fold 7'],
+  }],
+  ["judge mode's LIVE captions: the tiers at 30 cm on Nov 19, the buzz and flash on the Fold 7", {
+    judge: ['In a real test on Nov 19 2026, a phone 30 cm from a laptop playing this story read these tiers · LIVE', 'A real phone also buzzes and flashes its screen here (tested on a Galaxy Z Fold 7 · LIVE)'],
+    'docs/device-results.md': ['run by the author on Thu Nov 19 2026', '| A | GREEN after calibration | 30 cm | Pass |', '| A | AMBER | 30 cm | Pass |', '| A | RED | 30 cm | Pass |',
+      '| N | Buzz once at AMBER, three times at RED | 30 cm | Pass |', '| N2 | Alert patterns, repeat every 30 s until Seen, screen flash, screen kept awake | 30 cm | Pass |'],
   }],
 ];
 
 describe('claims match the evidence wherever they are stated', () => {
+  it('judge mode still states the warning result', () => {
+    expect(TEXT.judge, 'judge mode must still state the warning result').toMatch(/power cuts/);
+  });
   for (const [claim, where] of CLAIMS) {
     it(claim, () => {
       for (const [w, phrases] of Object.entries(where) as [Where, string[]][]) {
-        if (w === 'judge' && !/power cuts/.test(TEXT.judge)) continue;
         for (const phrase of phrases) expect(TEXT[w], `${w} should say: ${phrase}`).toContain(phrase);
       }
     });
   }
+
+  it("the problems whose Directorate figure its rule sets are the ones docs/coverage.md names", () => {
+    const line = TEXT['docs/coverage.md'].match(/Several Directorate figures are set by its stated rule[^.]*\./)![0];
+    expect([...line.matchAll(/p\d\d/g)].map((x) => x[0]).sort()).toEqual([...SET_BY_RULE].sort());
+  });
 });
 
 describe('declared wins and losses still hold in the evidence files', () => {

@@ -10,14 +10,13 @@ const sha256 = async (s: string) =>
  *  Exceptions, each one needed:
  *  - script-src 'wasm-unsafe-eval': ggwave runs as WebAssembly.
  *  - connect-src data: ggwave fetches its own wasm from a data: URL first (and decodes it by hand if that fails).
- *  - style-src-attr 'unsafe-inline': the coverage dumbbells place their labels with a style attribute (charts.ts).
  *  A meta tag cannot set frame-ancestors or report-uri; those need a response header. */
 export async function csp(html: string) {
   const hashes = async (re: RegExp) => [...new Set(await Promise.all([...html.matchAll(re)].map((m) => sha256(m[1]))))].join(' ');
   const scripts = await hashes(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g), styles = await hashes(/<style[^>]*>([\s\S]*?)<\/style>/g);
   return [
     "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval'${scripts && ` ${scripts}`}`, `style-src 'self'${styles && ` ${styles}`}`,
-    "style-src-attr 'unsafe-inline'", "connect-src 'self' data:", "object-src 'none'", "base-uri 'none'",
+    "connect-src 'self' data:", "object-src 'none'", "base-uri 'none'", "form-action 'self'",
   ].join('; ');
 }
 
@@ -94,12 +93,16 @@ self.addEventListener('fetch', (e) => {
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
   e.respondWith(cached(r, r.mode === 'navigate').then((m) => m || fetch(r)));
 });
-// 'ready?': true only when every file of this build is in its cache. 'skip': the user tapped Update.
+// 'ready?': true only when every file of this build is in its cache; if some are gone (site data cleared, storage
+// pressure), they are fetched again while the page is open online. 'skip': the user tapped Update.
 const ready = () => caches.has(CACHE).then((has) => has && caches.open(CACHE)
   .then((c) => Promise.all(FILES.map((f) => c.match(f, { ignoreVary: true })))).then((all) => all.every(Boolean)));
 self.addEventListener('message', (e) => {
   if (e.data === 'skip') self.skipWaiting();
-  if (e.data === 'ready?') e.waitUntil(ready().then((ok) => e.ports[0]?.postMessage({ ready: ok, build: CACHE.slice(8) })));
+  if (e.data === 'ready?') e.waitUntil(ready().then((ok) => {
+    e.ports[0]?.postMessage({ ready: ok, build: CACHE.slice(8) });
+    if (!ok) return caches.open(CACHE).then((c) => c.addAll(FILES)).catch(() => {});
+  }));
 });
 // "STRATUM is not listening" (src/phone/alerts.ts): a tap brings the phone page back.
 self.addEventListener('notificationclick', (e) => {

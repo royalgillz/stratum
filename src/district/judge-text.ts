@@ -23,4 +23,4 @@ export const devText = (mHz: number) =>
   `${Math.abs(mHz).toFixed(1)} mHz ${mHz <= -0.05 ? 'below' : mHz >= 0.05 ? 'above' : 'from'} normal (hum pitch) · SIMULATED`;
 
 /** The same tracker on 130 real 50 Hz recordings (npm run score:enf); behind "How sure is this?". */
-export const REPLAY_TEXT = 'In a replay of 130 recordings of a real 50 Hz grid, the tracker was typically 31 mHz off; 16% of the 129 scored followed another hum instead · REPLAY';
+export const REPLAY_TEXT = 'In a replay of 130 recordings of a real 50 Hz grid, the tracker was typically 31 mHz off; 16% of the 129 scored followed another hum instead; on those recordings it gave 37.3 false warnings an hour · REPLAY';

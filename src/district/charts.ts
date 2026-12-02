@@ -7,7 +7,7 @@ import { RESERVE, SHED_HZ } from '../core/adapters/p02.ts';
 import type { AdapterId } from '../core/contracts.ts';
 import { allocate } from '../core/fairshare/fairshare.ts';
 import { F0 } from '../core/world/grid/grid.ts';
-import { PROBLEMS, show, winner, type Problem } from './problems.ts';
+import { PROBLEMS, SET_BY_RULE, show, winner, ZERO_BY_RULE, type Problem } from './problems.ts';
 
 type Stat = { mean: number; lo: number; hi: number };
 type Pol = 'directorate' | 'stratum';
@@ -29,6 +29,7 @@ const NAMES: Record<Pol, string> = { directorate: 'Directorate', stratum: 'STRAT
 const num = (p: Problem) => PROBLEMS.indexOf(p) + 1;
 const link = (p: Problem) => `<a href="#problem-${num(p)}">${num(p)}. ${p.title}</a>`;
 const shares = (unit: string) => unit === 'share' || unit === 'ratio';
+const list = (xs: number[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
 /** The Directorate's mark is a square, STRATUM's a circle: identity is never colour alone. */
 const SHAPE: Record<Pol, string> = {
@@ -78,16 +79,19 @@ export const bars = (rows: [string, number][]) => rows.map(([name, v]) =>
 
 /** The home page's ablation bars: per engine, one of its own metrics with everything on and with it off; the last row is
  *  the cross effect the coverage page reports against STRATUM (Fair Share off moves problem 1). */
-const PARTS: [string, AdapterId, string?][] = [['witness', 'p01'], ['mesh', 'p07'], ['fairShare', 'p02'], ['fairShare', 'p01', 'much of the warning gain comes from which sectors it cuts, not from the hum alone']];
+const PARTS: [string, AdapterId, string, string?][] = [['witness', 'p01', 'warnings'], ['mesh', 'p07', 'messages'], ['fairShare', 'p02', 'need met'], ['fairShare', 'p01', 'warnings', 'much of the warning gain comes from which sectors it cuts, not from the hum alone']];
 export function parts(a: Ablations): string {
   const on = Object.values(a.conditions).find((c) => c.off === null)?.metrics;
-  return PARTS.flatMap(([e, id, why]) => {
+  return PARTS.flatMap(([e, id, what, why]) => {
     const off = Object.values(a.conditions).find((c) => c.off === e), p = PROBLEMS.find((q) => q.id === id)!;
     const was = on?.[id]?.final.mean, now = off?.metrics[id]?.final.mean;
     if (was === undefined || now === undefined) return [];
     const name = off!.title.replace(/^STRATUM without /, ''), own = a.engines[e]?.includes(id);
-    return [`<li class="part" data-engine="${e}" data-id="${id}"><h3>${name} off</h3><p class="small">${p.metric}, ${p.better} is better</p>`
+    // A 0 the Directorate's rule sets (no tool, a bulletin) is the mechanism, not a measured gain: said under its bars.
+    const rule = now === 0 && ZERO_BY_RULE[id];
+    return [`<li class="part" data-engine="${e}" data-id="${id}"><h3>${name} off: ${what}</h3><p class="small">${p.metric}, ${p.better} is better</p>`
       + `${bars([['All on', was], [`${name} off`, now]])}`
+      + (rule ? `<p class="small">With ${name} off, the Directorate's rule sets this figure (${rule}), so the bar shows the mechanism, not a measured gain.</p>` : '')
       + (own ? '' : `<p class="small"><b>Against us:</b> not one of ${name}'s own problems, so ${why ?? 'it is a cross effect'}.</p>`) + '</li>'];
   }).join('');
 }
@@ -151,7 +155,7 @@ export function engines(a: Ablations): string {
       + `<ul class="list small">${items.join('')}</ul></section>`;
   });
   return `<p class="small">Seven-day week, ${a.seeds.length} seeds, <strong>SIMULATED</strong>. One engine is switched off by running its problems under the Directorate's rule and the rest under STRATUM's. Each change is paired by seed, with a 95% interval.</p>`
-    + `<p class="small"><b>Against STRATUM:</b> the engines barely interact. ${own} of the ${own + cross.length} changes are in the switched engine's own problems, so the ablation shows each problem's rule, not a loop worth more than its parts. Cross effects: ${cross.join('; ') || 'none'}.${flat.length ? ` No clear change, the interval spans 0: ${flat.join('; ')}.` : ''} Where the Directorate's figure is set by its stated rule (problems 1, 7, 8, 10, 13 and 14), switching Witness or Mesh off returns that figure, so the change shows the mechanism, not a measured gain.</p>`
+    + `<p class="small"><b>Against STRATUM:</b> the engines barely interact. ${own} of the ${own + cross.length} changes are in the switched engine's own problems, so the ablation shows each problem's rule, not a loop worth more than its parts. Cross effects: ${cross.join('; ') || 'none'}.${flat.length ? ` No clear change, the interval spans 0: ${flat.join('; ')}.` : ''} Where the Directorate's figure is set by its stated rule (problems ${list(SET_BY_RULE.map((id) => PROBLEMS.findIndex((p) => p.id === id) + 1))}), switching Witness or Mesh off returns that figure, so the change shows the mechanism, not a measured gain.</p>`
     + `<details class="small"><summary>Each engine, problem by problem</summary>${parts.join('')}</details>`;
 }
 
@@ -199,7 +203,7 @@ export function line(sw: Sweep, id: AdapterId): string {
   ].filter(Boolean);
   const svg = `<svg class="sw-svg" viewBox="0 0 ${W} 172" role="img" aria-label="${name}, SIMULATED. ${said('directorate')}. ${said('stratum')}.">`
     + `<line class="grid" x1="${L}" x2="${R}" y1="${T}" y2="${T}"/><line class="grid" x1="${L}" x2="${R}" y1="${B}" y2="${B}"/>`
-    + `<text class="ax" x="${L}" y="${T - 10}">${tick(top, unit)}</text><text class="ax" x="${L - 9}" y="${B + 4}" text-anchor="end">0</text>`
+    + `<text class="ax" x="${L}" y="${T - 10}">${tick(top, unit)}</text><text class="ax" x="${L - 9}" y="${B + 1}" text-anchor="end">0</text>`
     + xs.map((v, i) => `<text class="ax" x="${x(i)}" y="${B + 18}" text-anchor="middle">${v}</text>`).join('')
     + `<text class="ax" x="${W / 2}" y="${B + 36}" text-anchor="middle">${sw.x.name} (${sw.x.unit})${log ? ', log scale' : ''}</text>`
     + plot('directorate') + plot('stratum')

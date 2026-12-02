@@ -1,8 +1,6 @@
 /* The home page: judge.css supplies the tokens, type and buttons; this adds the hero, the drawn phone, the tiles, the
    cards and the footer. Every rule is under .home, so the shared sheet's order in a built page cannot undo it. */
 @import '../district/judge.css'; /* imported, not linked: a built page puts linked sheets after its own */
-:root { --s-d: #eb6834; --s-s: #2a78d6; } /* the chart series hues, as on the evidence page */
-@media (prefers-color-scheme: dark) { :root { --s-d: #d95926; --s-s: #3987e5; } }
 body.home { max-width: 64rem; }
 .home h2 { font-size: var(--step-2); margin: var(--space-7) 0 var(--space-3); }
 .home h3 { font-size: var(--step-1); }
@@ -29,7 +27,7 @@ body.home { max-width: 64rem; }
 .home .hp .tc-action { margin: 2px 0 6px; font-size: 1rem; min-height: 1.5em; }
 .home .hp .g-needle { transition: transform var(--dur-slow) var(--ease-out); }
 .home .hp .gauge-text { font-size: var(--step--1); }
-.home .hp-inbox { min-height: 3em; margin: var(--space-2) 0 0; padding: var(--space-2) 6px 0; border-top: 1px solid var(--line); font-size: 0.95rem; }
+.home .hp-inbox { min-height: calc(2lh + var(--space-2) + 1px); margin: var(--space-2) 0 0; padding: var(--space-2) 6px 0; border-top: 1px solid var(--line); font-size: 0.95rem; } /* two lines, the padding and the border: an OK that wraps moves nothing */
 .home .arrive { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; animation: arrive var(--dur) var(--ease-out); }
 @keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
 .home .hero-fig figcaption { margin: var(--space-2) 0 0; }
@@ -41,12 +39,14 @@ body.home { max-width: 64rem; }
 .home .verbs p { margin: 0; }
 
 /* The phone test, before any simulated number. */
-.home .proof { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: var(--space-4) var(--space-5); align-items: start; margin-top: var(--space-7); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.home .proof { display: grid; grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); gap: var(--space-4) var(--space-5); align-items: start; margin-top: var(--space-7); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
 .home .proof img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 .home .proof h2 { margin-top: 0; }
 .home .proof ul { margin: var(--space-2) 0; padding-left: 1.2em; }
 .home .proof li { margin: var(--space-1) 0; }
 @media (max-width: 559px) { .home .proof { grid-template-columns: minmax(0, 1fr); } .home .proof img { max-width: 18rem; } }
+@media (prefers-color-scheme: dark) { .home .proof img { filter: brightness(.85); } } /* a light-theme screenshot: not the brightest thing on a dark page */
+.home .proof summary { font-weight: 600; }
 
 /* Stat tiles: two wins and the stress-week loss, the same size, side by side when they fit. */
 .home .stats { list-style: none; padding: 0; margin: var(--space-3) 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
@@ -61,7 +61,7 @@ body.home { max-width: 64rem; }
 .home .parts { list-style: none; padding: 0; margin: var(--space-3) 0; display: grid; gap: var(--space-3) var(--space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
 .home .part h3 { margin: 0; font-size: 1rem; }
 .home .part p { margin: var(--space-1) 0; }
-.home .bar { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) 3rem; align-items: center; gap: var(--space-2); }
+.home .bar { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
 .home .bar b { text-align: right; font-variant-numeric: tabular-nums; }
 .home .bar-svg { display: block; width: 100%; height: 14px; overflow: visible; }
 .home .bar-track { fill: var(--bg); stroke: var(--line); }
@@ -100,7 +100,7 @@ body.home { max-width: 64rem; }
 .home .foot { max-width: 64rem; margin: var(--space-8) auto 0; padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .home .foot p { margin: 0; }
 .home .foot ul { list-style: none; padding: 0; margin: var(--space-2) 0 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
-.home .foot a { display: inline-flex; align-items: center; min-height: 44px; }
+.home .foot a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
 
 @media (forced-colors: active) {
   .home .thumb, .home .bar-svg { forced-color-adjust: none; }

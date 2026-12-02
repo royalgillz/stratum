@@ -37,7 +37,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 export function mountListen(root: HTMLElement) {
   root.innerHTML = `
     <h2>Listen to the grid</h2>
-    <p class="muted">Listens for the Hollow's 400 Hz grid hum. To try it, play judge mode (from the home page) with Sound on, on a laptop or a second phone, and hold this phone about 30 cm from its speaker. Uses the microphone on this phone only. Nothing is recorded or uploaded.</p>
+    <p class="muted">Listens for the Hollow's 400 Hz grid hum. <span class="try-it">To try it, play judge mode (from the home page) with Sound on, on a laptop or a second phone, and hold this phone about 30 cm from its speaker.</span> Uses the microphone on this phone only. Nothing is recorded or uploaded.</p>
     <button id="listenBtn">Start listening</button>
     <p id="tier" class="idle" role="status" aria-live="polite">Not listening yet</p>
     <p id="dev"></p>

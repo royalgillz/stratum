@@ -220,6 +220,7 @@ function start(i: number) {
   delivered = false;
   $('seq').replaceChildren();
   $('inbox').innerHTML = '<li class="muted">No messages yet</li>';
+  const back = $('end').contains(document.activeElement); // Play again: hiding the card would drop its focus to the page
   $('end').hidden = $('ffNote').hidden = true;
   showCard('READY');
   goal = null;
@@ -228,6 +229,7 @@ function start(i: number) {
   t0 = performance.now();
   phase = 'playing';
   setPlay();
+  if (back) play.focus();
   timer = setInterval(tick, 100);
   tick();
   scrollTo({ top: stage.getBoundingClientRect().top + scrollY }); // the bar to the top; scrollIntoView would keep the page's scroll padding
@@ -273,7 +275,7 @@ function finish() {
   // The payoff stays in view and Next takes focus, unless the user is busy elsewhere on the page.
   if (a === document.body || stage.contains(a)) {
     end.scrollIntoView({ block: 'nearest' });
-    $('next').focus({ preventScroll: true });
+    $('next').focus(); // scrolls only as far as Next needs (a tall card at 200% zoom), within the scroll padding
   }
 }
 

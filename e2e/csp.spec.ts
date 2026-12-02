@@ -34,9 +34,9 @@ for (const [path, use] of used) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(path, { waitUntil: 'load' });
     const policy = await page.locator('meta[http-equiv=Content-Security-Policy]').getAttribute('content');
-    for (const d of ["default-src 'self'", "object-src 'none'", "base-uri 'none'", "connect-src 'self'"]) expect(policy).toContain(d);
+    for (const d of ["default-src 'self'", "object-src 'none'", "base-uri 'none'", "connect-src 'self'", "form-action 'self'"]) expect(policy).toContain(d);
     expect(policy).not.toContain("'unsafe-eval'");
-    expect(policy).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(policy).not.toContain('unsafe-inline'); // no inline script or style exception: style positions go through the CSSOM
     await use(page);
     // An inline script added by a page bug or an injection does not run.
     await page.evaluate(() => { const s = document.createElement('script'); s.textContent = 'window.ran = true'; document.body.append(s); });

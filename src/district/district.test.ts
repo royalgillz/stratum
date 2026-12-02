@@ -7,7 +7,7 @@ import { sevenDay } from '../core/scenario/seven-day.ts';
 import { needText, toMessage } from './gateway.ts';
 import { badges, noEvent, PROBLEMS, show, winner } from './problems.ts';
 import { stressWeek } from '../core/scenario/stress-week.ts';
-import { atRisk, audioClock, cells, createPrepass, eventMarkers, landing, lead, ledgerView, mapsDiffer, scored, stepTo, view, type AudioClock, type View } from './snapshot.ts';
+import { atRisk, audioClock, cells, counted, createPrepass, eventMarkers, landing, lead, ledgerView, mapsDiffer, scored, stepTo, view, type AudioClock, type View } from './snapshot.ts';
 import { createWitness } from '../core/witness/witness.ts';
 import { genesis, hex } from '../core/witness/ledger.ts';
 import { levelRows, mapSvg, VIEWBOX } from './map.ts';
@@ -198,15 +198,16 @@ describe('snapshot ledgerView', () => {
 const pair = (script = sevenDay, seed = 1) => (['directorate', 'stratum'] as const).map((p) => createRun(script, seed, p, { check: false })) as [Run, Run];
 
 describe('people at risk', () => {
-  it('counts the people in sectors with no power or above the heat limit, each sector once', () => {
+  it('counts the people in sectors below the life floor (a cut included) or above the heat limit, each sector once', () => {
     const run = createRun(sevenDay, 1, 'directorate', { check: false }), w = run.kernel.world;
     expect(atRisk(cells(run))).toBe(0); // hour 0: every sector lit and cool
     w.alloc.power.s23 = 0; // L6 D cut
     w.sectors[5]!.wetBulb = 30; // L2 B above 27.5 °C
     w.alloc.power.s05 = 0; // and cut: still counted once
     w.sectors[9]!.people = 120;
-    w.alloc.power.s09 = 0.5 * w.alloc.power.s09!; // trimmed, not cut: not at risk
-    const people = w.sectors[23]!.people + w.sectors[5]!.people;
+    w.alloc.power.s09 = 0.5 * w.alloc.power.s09!; // trimmed above the 30% floor: not at risk
+    w.alloc.power.s14 = 0.2 * w.alloc.power.s14!; // trimmed below the floor: at risk, as a cut is
+    const people = w.sectors[23]!.people + w.sectors[5]!.people + w.sectors[14]!.people;
     expect(atRisk(cells(run))).toBe(people);
     expect(view(run, 'family').atRisk).toBe(people);
   });
@@ -259,6 +260,13 @@ describe('the lead sentence and the scored count', () => {
     const d2 = fake({ p03: 100, p05: 9 }), s2 = fake({ p03: 200, p05: 10 });
     expect(lead({ directorate: d2, stratum: s2 }, 'directorate')).toBe('This run so far, Directorate rule shown: STRATUM better on 0 of 2 scored problems; Directorate better on 2 (problems 3 and 5).');
     expect(lead({ directorate: fake({}), stratum: fake({}) }, 'directorate')).toBe('This run so far, Directorate rule shown: no problem scored yet.');
+  });
+
+  it("leaves problem 9 out of the count and says why: a week's outbreak is noise", () => {
+    const d = fake({ p03: 100, p09: 5 }), s = fake({ p03: 50, p09: 9 });
+    expect(counted(d).map((p) => p.id)).toEqual(['p03']);
+    expect(lead({ directorate: d, stratum: s }, 'stratum')).toBe("This run so far, STRATUM rule shown: STRATUM better on 1 of 1 scored problems; Directorate better on none; problem 9 not counted (a week's outbreak is noise).");
+    expect(lead({ directorate: fake({ p09: 5 }), stratum: fake({ p09: 9 }) }, 'stratum')).toBe("This run so far, STRATUM rule shown: no problem scored yet; problem 9 not counted (a week's outbreak is noise).");
   });
 });
 

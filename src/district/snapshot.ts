@@ -4,7 +4,7 @@ import type { AdapterId, MeshMessage, Metric, Tier, World } from '../core/contra
 import { FOOD_SUPPLY } from '../core/adapters/p02.ts';
 import { served } from '../core/adapters/p03.ts';
 import { familyBoard, type BoardEntry } from '../core/adapters/p08.ts';
-import { powerDemand, sectorId } from '../core/adapters/shared.ts';
+import { BASE_KW, LIFE_KW, powerDemand, sectorId } from '../core/adapters/shared.ts';
 import { createRun, type Run } from '../core/scenario/run.ts';
 import type { Act, Script } from '../core/scenario/types.ts';
 import { WB_LIMIT } from '../core/world/airheat/airheat.ts';
@@ -130,10 +130,12 @@ export function cells(run: Run): Cell[] {
 export const lamp = (c: Cell) => (c.served >= 0.999 ? 'lit' : c.served > 0 ? 'dim' : 'dark');
 
 /**
- * People at risk (SIMULATED): the people in sectors with no power, or with a wet-bulb above the 27.5 °C heat limit
- * (WB_LIMIT, the map's H). A sector counts once, whichever applies.
+ * People at risk (SIMULATED): the people in sectors whose power is below the life floor (LIFE_KW of BASE_KW, 30% of
+ * demand; a cut sector counts), or with a wet-bulb above the 27.5 °C heat limit (WB_LIMIT, the map's H). A sector
+ * counts once, whichever applies. One test for both rules: STRATUM trims every sector where the Directorate cuts some,
+ * so counting only cut sectors would hide STRATUM's sectors trimmed below the floor.
  */
-export const atRisk = (cs: Cell[]) => cs.reduce((n, c) => n + (c.served === 0 || c.hot ? c.people : 0), 0);
+export const atRisk = (cs: Cell[]) => cs.reduce((n, c) => n + (c.served < LIFE_KW / BASE_KW - 1e-9 || c.hot ? c.people : 0), 0);
 
 /** What the map prints for a cell: its lamp and its marks. Two maps differ when any cell prints differently. */
 const drawn = (c: Cell) => `${lamp(c)}${+c.hot}${+c.flooded}${+c.unsafe}${+c.medicine}`;
@@ -222,12 +224,16 @@ export const scored = (v: View) => PROBLEMS.filter(({ id }) => v.metrics[id] && 
 
 const list = (xs: number[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
+/** The problems a week can score: problem 9's outbreak is too small in a week (noise), as the results row says. */
+export const counted = (v: View) => scored(v).filter((p) => p.id !== 'p09');
+
 /** The one sentence above the results: who did better on the problems scored so far, each read by its direction. */
 export function lead(views: Snapshot['views'], shown: keyof Snapshot['views']): string {
-  const done = scored(views.directorate), head = `This run so far, ${NAME[shown]} rule shown:`;
-  if (!done.length) return `${head} no problem scored yet.`;
+  const done = counted(views.directorate), head = `This run so far, ${NAME[shown]} rule shown:`;
+  const p9 = scored(views.directorate).some((p) => p.id === 'p09') ? "; problem 9 not counted (a week's outbreak is noise)" : '';
+  if (!done.length) return `${head} no problem scored yet${p9}.`;
   const by = (who: string) => done.flatMap((p) => (winner(p.better, views.directorate.metrics[p.id]!.value, views.stratum.metrics[p.id]!.value) === who ? [PROBLEMS.indexOf(p) + 1] : []));
   const d = by('Directorate'), ties = by('tie').length;
   return `${head} STRATUM better on ${by('STRATUM').length} of ${done.length} scored problems; Directorate better on `
-    + `${d.length ? `${d.length} (problem${d.length === 1 ? '' : 's'} ${list(d)})` : 'none'}${ties ? `; ${ties} tied` : ''}.`;
+    + `${d.length ? `${d.length} (problem${d.length === 1 ? '' : 's'} ${list(d)})` : 'none'}${ties ? `; ${ties} tied` : ''}${p9}.`;
 }

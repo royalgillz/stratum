@@ -50,6 +50,10 @@
 .chip.sim { border-style: dashed; }
 @media (forced-colors: active) { .chip.live { forced-color-adjust: none; color: Canvas; background: CanvasText; border-color: CanvasText; } }
 
+/* Chart series hues (dataviz reference palette, slots 1 and 2), stepped for each theme: the Directorate, STRATUM. */
+:root { --s-d: #eb6834; --s-s: #2a78d6; }
+@media (prefers-color-scheme: dark) { :root { --s-d: #d95926; --s-s: #3987e5; } }
+
 /* Receipt card: a calm summary of what one run produced, a line per fact, numbers in mono. It prints cleanly. */
 .receipt { max-width: 30rem; margin: var(--space-4) 0; padding: var(--space-4) var(--space-5); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-top: 4px double var(--fg); border-bottom: 4px double var(--fg); border-radius: var(--radius); box-shadow: var(--shadow-1); }
 .receipt h2, .receipt h3 { margin: 0 0 var(--space-2); font-size: var(--step-1); letter-spacing: 0.06em; text-transform: uppercase; }
@@ -71,7 +75,7 @@
 .tiercard[data-tier=GREEN] { --t: var(--green); --t-bg: var(--green-bg); }
 .tiercard[data-tier=AMBER] { --t: var(--amber); --t-bg: var(--amber-bg); }
 .tiercard[data-tier=RED] { --t: var(--red); --t-bg: var(--red-bg); }
-.tiercard .tc-word { margin: 0; color: var(--t); font-size: var(--step-4); font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; }
+.tiercard .tc-word { margin: 0; color: var(--t); font-size: min(var(--step-4), 13vw); font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; overflow-wrap: normal; } /* the word stays whole: under about 320 px it shrinks instead */
 .tiercard .tc-action { margin: var(--space-2) 0; font-size: var(--step-1); font-weight: 600; }
 /* Hum gauge (gauge.ts): bands in the tier tints with their glyphs, a needle in ink, the value as text below. */
 .gauge-svg { display: block; width: 100%; max-width: 32rem; height: auto; }

@@ -7,7 +7,7 @@ import type { FanReading } from '../core/air/fan.ts';
 import type { Tier } from '../core/contracts.ts';
 import type { Reading } from '../core/tracker/tracker.ts';
 import { GLYPH, esc } from '../shared/tiercard.ts';
-import { $, app, clock, store, type Heard } from './app.ts';
+import { $, app, clock, store, type Heard, type Paused } from './app.ts';
 import { says, senders } from './screens/family.ts';
 import { TIER_TEXT } from './tiers.ts';
 
@@ -79,17 +79,28 @@ export function holder(say: (state: string) => void, ms = HOLD_MS) {
 }
 
 export type Kind = 'RED' | 'AMBER' | 'FAN';
-/** One alert from start to end (Unix ms); `to` is unset while it is still on. */
-export interface Episode { kind: Kind; from: number; to?: number; seen: boolean }
+/** One alert from start to end (Unix ms); `to` is unset while it is still on. `paused`: it ended because listening
+ *  paused, so `to` is when the phone stopped hearing, not when the alert stopped. */
+export interface Episode { kind: Kind; from: number; to?: number; seen: boolean; paused?: boolean }
 const RANK: Record<Kind, number> = { RED: 0, FAN: 1, AMBER: 2 };
 export const KIND_WORD: Record<Kind, string> = { RED: 'RED', AMBER: 'AMBER', FAN: 'Fan stopped' };
 
-/** Opens an episode when `kind` turns on and closes the open one when it turns off; keeps the newest 20. */
+/** Opens an episode when `kind` turns on and closes the open one when it turns off; keeps the newest 20 that have
+ *  ended, and every one still on. */
 export function step(log: Episode[], kind: Kind, on: boolean, now: number) {
   const open = log.find((e) => e.kind === kind && e.to === undefined);
   if (on && !open) log.push({ kind, from: now, seen: false });
   if (!on && open) open.to = now;
-  if (log.length > 20) log.splice(0, log.length - 20);
+  while (log.length > 20) {
+    const i = log.findIndex((e) => e.to !== undefined);
+    if (i < 0) break;
+    log.splice(i, 1);
+  }
+}
+
+/** Listening paused at `at`: every alert still on ends there, since nothing after it was heard. */
+export function pause(log: Episode[], at: number) {
+  for (const e of log) if (e.to === undefined) Object.assign(e, { to: at, paused: true });
 }
 
 /** The banner's episode: the worst one still on and not seen, else the latest one that ended unseen. */
@@ -148,7 +159,9 @@ function fire(c: Cue | null) {
 
 /** The "STRATUM is not listening" notice: on while the page is hidden and not listening, if the user turned it on in
  *  Settings and the browser allows it; closed on listening again. A tap brings the app back (sw.js). */
-let notice: Notification | undefined;
+let notice: Notification | undefined, queue = Promise.resolve();
+/** In order: a quick hide and return cannot close the notice before it was posted. */
+const noticeNow = (on: boolean) => (queue = queue.then(() => notListening(on)).catch(() => {}));
 async function notListening(on: boolean) {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
@@ -159,10 +172,15 @@ async function notListening(on: boolean) {
   }
   if (store.get(NOTIFY_KEY) !== 'on') return;
   const opts = {
-    body: 'The screen is off or another app is in front, so the hum, the fan and messages are not checked. Tap to listen again.',
+    body: 'The screen is off or another app is in front, so the hum and the fan are not checked and messages may be missed. Tap to listen again.',
     tag: 'not-listening', requireInteraction: true, renotify: true, vibrate: NOTICE_BUZZ,
   } as NotificationOptions;
-  if (reg) return reg.showNotification('STRATUM is not listening', opts);
+  if (reg) {
+    await reg.showNotification('STRATUM is not listening', opts);
+    // Back already (or listening again) while it was being posted: take it down.
+    if (!app.paused || !document.hidden) for (const n of await reg.getNotifications({ tag: 'not-listening' })) n.close();
+    return;
+  }
   notice = new Notification('STRATUM is not listening', opts); // desktop browsers without the worker (dev)
   notice.onclick = () => { window.focus(); notice?.close(); };
 }
@@ -188,7 +206,7 @@ export function mountAlerts() {
     const on = e.to === undefined, html = on ? esc(BANNER[e.kind]).replace(/^([●▲■○]) /, '<span aria-hidden="true">$1</span> ') : `${glyph(e.kind)}${esc(historyLine(e))}`;
     if (text.innerHTML !== html) text.innerHTML = html;
     banner.dataset.tier = on ? (e.kind === 'AMBER' ? 'AMBER' : 'RED') : '';
-    when.textContent = !on ? 'This alert has ended. Tap Seen to clear it.' : `Since ${hm(e.from)}.${e.kind === 'AMBER' ? '' : ' Buzzes again every 30 s until you tap Seen.'}`;
+    when.textContent = e.paused ? `Listening paused at ${hm(e.to!)}. Tap Seen to clear it.` : !on ? 'This alert has ended. Tap Seen to clear it.' : `Since ${hm(e.from)}.${e.kind === 'AMBER' ? '' : ' Buzzes again every 30 s until you tap Seen.'}`;
   };
   /** After each reading or fan state: the episodes, the cue, the 30 s repeat (buzz, flash and a pulse on the banner). */
   const update = (c: Cue | null) => {
@@ -212,6 +230,8 @@ export function mountAlerts() {
   };
   $('#seenBtn').onclick = () => {
     for (const e of log) e.seen = true;
+    // The banner hides with the focused button in it: focus goes to the open tab, as after a hash change.
+    if (banner.contains(document.activeElement)) document.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus();
     render();
   };
 
@@ -227,11 +247,15 @@ export function mountAlerts() {
     update(c);
   });
   app.on('fan', (r: FanReading | null) => { const c = fanCue(fan, r?.state); fan = r?.state; update(c); });
-  app.on('paused', () => {
+  app.on('paused', (p: Paused) => {
+    // Nothing is heard while paused: no alert is shown as still on, and none buzzes again.
+    tier = fan = undefined;
+    pause(log, p.at);
+    render();
     hold('PAUSED');
-    if (document.hidden) void notListening(true);
+    if (document.hidden) void noticeNow(true);
   });
-  app.on('resumed', () => void notListening(false));
+  app.on('resumed', () => void noticeNow(false));
 
   const count = () => {
     if (!$('#screen-family').hidden) return;

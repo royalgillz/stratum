@@ -20,7 +20,7 @@
   </header>
 
   <main>
-    <nav class="secnav" aria-label="Sections">
+    <nav class="secnav" id="sections" aria-label="Sections">
       <ul>
         <li><a href="#glance">Glance</a></li>
         <li><a href="#against">Against us</a></li>
@@ -76,8 +76,9 @@
         <li><span class="badge">Roadmap</span> write-up only</li>
       </ul>
       <div id="groups"></div>
-      <h3 id="flatTitle">All fifteen, in the brief's order</h3>
-      <ol id="matrix" class="flat small" aria-labelledby="flatTitle"></ol>
+      <details class="small"><summary id="flatTitle">All fifteen, in the brief's order</summary>
+        <ol id="matrix" class="flat" aria-labelledby="flatTitle"></ol>
+      </details>
     </section>
 
     <section id="rules" aria-labelledby="rulesTitle">

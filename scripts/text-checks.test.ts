@@ -79,6 +79,19 @@ describe('words.mjs word check', { timeout: 30_000 }, () => {
     expect(r.stderr).toContain(`${sha.slice(0, 7)}:a.md:1: matches`);
   });
 
+  it('as the pre-push hook, catches a word added in one commit and removed in the next, and an em-dash in a message', () => {
+    const { dir } = repo({ 'a.md': `${WORD}\n` });
+    const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', ...a], { cwd: dir, encoding: 'utf8' });
+    writeFileSync(join(dir, 'a.md'), 'fine\n');
+    git('commit', '-q', '-am', `Tidy ${EM} done`);
+    const tip = git('rev-parse', 'HEAD').trim();
+    const r = run('words.mjs', ['--pre-push', '--list', list], dir, `refs/heads/main ${tip} refs/heads/main ${'0'.repeat(40)}\n`);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/blob [0-9a-f]{7}:a\.md:1: matches/);
+    expect(r.stderr).not.toContain(`${tip.slice(0, 7)}:a.md`); // the tip itself is clean
+    expect(r.stderr).toContain(`commit ${tip.slice(0, 7)} message: em-dash`);
+  });
+
   it('fails closed with no list, or a list with no patterns', () => {
     const { dir } = repo({ 'a.md': 'fine\n' });
     expect(run('words.mjs', [], dir).stderr).toMatch(/no word list at .*stratum-words; the check fails closed/);

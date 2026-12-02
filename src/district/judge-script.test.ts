@@ -102,8 +102,8 @@ describe('judge mode text', () => {
   });
 
   it('pins the REPLAY line, with figures that match the ENF-WHU evidence', () => {
-    const w = enf.withHum, c = w.clipMedians;
-    expect(REPLAY_TEXT).toBe(`In a replay of ${w.clips} recordings of a real 50 Hz grid, the tracker was typically ${Math.round(c.medianMHz)} mHz off; ${Math.round((100 * c.over500) / c.clips)}% of the ${c.clips} scored followed another hum instead · REPLAY`);
-    expect(REPLAY_TEXT).toBe('In a replay of 130 recordings of a real 50 Hz grid, the tracker was typically 31 mHz off; 16% of the 129 scored followed another hum instead · REPLAY');
+    const w = enf.withHum, c = w.clipMedians, t = enf.tiers.absolute;
+    expect(REPLAY_TEXT).toBe(`In a replay of ${w.clips} recordings of a real 50 Hz grid, the tracker was typically ${Math.round(c.medianMHz)} mHz off; ${Math.round((100 * c.over500) / c.clips)}% of the ${c.clips} scored followed another hum instead; on those recordings it gave ${t.falseEntriesPerHour} false warnings an hour · REPLAY`);
+    expect(REPLAY_TEXT).toBe('In a replay of 130 recordings of a real 50 Hz grid, the tracker was typically 31 mHz off; 16% of the 129 scored followed another hum instead; on those recordings it gave 37.3 false warnings an hour · REPLAY');
   });
 });

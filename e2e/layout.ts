@@ -13,11 +13,33 @@ export async function expectSoundLayout(page: Page) {
   const small = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('button, select, input, a[href]')]
       .filter((el) => el.offsetParent !== null)
+      // A link inside running text is exempt (WCAG's inline exception); a link that stands alone is a target.
+      .filter((el) => el.tagName !== 'A' || getComputedStyle(el).display !== 'inline')
       // A checkbox or radio is tapped through its label, so the label row is the target that must be 44 px.
       .map((el) => ({ el: el.outerHTML.slice(0, 60), r: ((el as HTMLInputElement).type === 'checkbox' || (el as HTMLInputElement).type === 'radio' ? el.closest('label') ?? el : el).getBoundingClientRect() }))
-      .filter(({ el, r }) => r.height < 44 && !el.startsWith('<a')) // inline text links are exempt
+      .filter(({ r }) => r.height < 44 || r.width < 44)
       .map(({ el, r }) => `${el} ${Math.round(r.width)}x${Math.round(r.height)}`));
   expect(small, 'touch targets under 44 px').toEqual([]);
+}
+
+/** Walks the page backwards with Shift+Tab, from its last control to its first: every focus stop is on screen and not
+ *  under a sticky bar (WCAG 2.4.11), the point at the middle of it being the control itself. */
+export async function expectFocusNotObscured(page: Page, max = 150) {
+  await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('a[href], button, input, select, summary, [tabindex="0"]')]
+    .filter((el) => el.offsetParent !== null).at(-1)!.focus());
+  const hidden: string[] = [];
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Shift+Tab');
+    const r = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return null; // back past the first control
+      const b = el.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + Math.min(b.height / 2, 20));
+      return { el: `${el.outerHTML.slice(0, 70)} at y ${Math.round(b.top)}`, ok: !!hit && (el.contains(hit) || hit.contains(el)) };
+    });
+    if (!r) break;
+    if (!r.ok) hidden.push(r.el);
+  }
+  expect(hidden, 'focus stops hidden under a sticky bar or off screen').toEqual([]);
 }
 
 /** The QR code to the live phone page: shown with alt text and the address beside it, about 160 px, dark on white in both themes. */

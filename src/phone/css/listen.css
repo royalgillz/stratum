@@ -1,4 +1,5 @@
 /* Listen (screens/listen.ts) */
+#screen-listen:has(.firstrun) .try-it { display: none; } /* the first-run card says it already */
 #tier { font-size: 2.2rem; font-weight: 700; margin: 8px 0 0; overflow-wrap: anywhere; }
 #tier.idle { font-size: 1.2rem; font-weight: 600; } /* only a real tier gets the large type */
 #tier.GREEN { color: var(--green); } #tier.AMBER { color: var(--amber); } #tier.RED { color: var(--red); }

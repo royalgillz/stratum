@@ -41,8 +41,12 @@ test('the Ready offline chip shows only while every file of this build is saved'
   await expect(page.getByRole('tab', { name: 'Listen' })).toBeVisible();
   await page.waitForTimeout(1000); // the worker's answer takes a few milliseconds; give it time to be wrong
   await expect(chip).toBeHidden();
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await expect(page.locator('#version')).toContainText('Not every file is saved yet');
+  // The worker fetches the cleared files again while the page is open online: About soon finds them all.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.locator('#version')).toContainText('Every file is saved', { timeout: 4000 });
+  }).toPass({ timeout: 30_000 });
 });
 
 test('District 7 offline after one visit: Play runs the simulation, the coverage matrix loads its evidence', async ({ page }) => {
