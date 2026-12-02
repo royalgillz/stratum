@@ -1,0 +1,95 @@
+/* The evidence page (coverage matrix): judge.css supplies the tokens, type and buttons; this adds the tiles, the section
+   nav, the panels, the cards and the charts. Its own sheet, so the District 7 page's layout can change without it. */
+@import './judge.css'; /* imported, not linked: a built page puts linked sheets after its own, which would undo these overrides */
+body { max-width: 72rem; }
+h1 { font-size: var(--step-3); margin: 16px 0 8px; }
+h2 { font-size: var(--step-2); }
+.legend { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.badge { display: inline-block; padding: 0 7px; border: 1px solid var(--muted); border-radius: 999px; font-size: 0.75rem; font-weight: 700; color: var(--fg); }
+.list { padding-left: 1.2em; margin: 0; }
+.list li { margin: 6px 0; overflow-wrap: anywhere; }
+summary { min-height: 44px; line-height: 44px; cursor: pointer; } /* a 44 px touch target that keeps its disclosure triangle */
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td { font-variant-numeric: tabular-nums; }
+tbody th { font-weight: 400; }
+blockquote { margin: 4px 0 8px; padding: 0 0 0 12px; border-left: 3px solid var(--line); }
+.chip { font-size: 0.8rem; }
+
+/* Stat tiles: the number at step 4, one line of what it is, its source chip last. */
+.tiles { list-style: none; padding: 0; margin: 16px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 12px; }
+.tile { padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow-wrap: break-word; }
+.tile p { margin: 0 0 6px; }
+.tile .t-num { font-size: var(--step-4); font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.h-real { margin: 24px 0 0; font-size: var(--step-1); }
+@media (max-width: 639px) { .tile { padding: 8px 12px; } .tile .t-num { font-size: var(--step-3); } }
+
+/* The section nav stays at the top while reading; on a phone it scrolls sideways inside itself, never the page. */
+.secnav { position: sticky; top: 0; z-index: 2; margin: 8px 0 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.secnav ul { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+.secnav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; font-weight: 600; white-space: nowrap; text-decoration: none; }
+.secnav a:hover { text-decoration: underline; }
+main section[id], .card { scroll-margin-top: 56px; } /* a jump lands below the sticky nav */
+
+/* Glance and Against us: two panels of the same weight. */
+.panel { margin: 24px 0; padding: 4px 16px 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.panel > h2 { margin-top: 12px; }
+.against { border-top: 4px solid var(--fg); } /* neutral and labelled: amber stays the AMBER tier's colour */
+.scroll { overflow-x: auto; }
+
+/* The fifteen problems: a group per verb, one card per problem, as many columns as fit. */
+.group > h3 { font-size: var(--step-1); margin: 24px 0 0; }
+.cards { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 16px; align-items: start; }
+.card { border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 16px 8px; background: var(--surface); overflow-wrap: break-word; min-width: 0; }
+.card h4 { font-size: 1.1rem; margin: 12px 0 4px; }
+.card p { margin: 6px 0; }
+.card .db { border: 0; }
+.card th[scope=row] { width: 40%; }
+.card td { white-space: normal; } /* values wrap between number and unit, so a long figure never widens a narrow screen */
+.flat { padding-left: 1.6em; columns: 2 22rem; column-gap: 32px; }
+.flat li { margin: 0 0 8px; break-inside: avoid; }
+.box { margin: 8px 0; padding: 12px 16px; border: 1px solid var(--info); border-radius: var(--radius); background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.95rem; }
+#rules > p { max-width: var(--measure); }
+
+/* Charts: two validated series hues (dataviz reference palette, slots 1 and 2), stepped for each theme.
+   Shapes carry identity too: the Directorate a square, STRATUM a circle. */
+:root { --s-d: #eb6834; --s-s: #2a78d6; }
+@media (prefers-color-scheme: dark) { :root { --s-d: #d95926; --s-s: #3987e5; } }
+.mk { vertical-align: -2px; overflow: visible; margin-right: 4px; }
+.mk-d { fill: var(--s-d); stroke: var(--bg); stroke-width: 2; }
+.mk-s { fill: var(--s-s); stroke: var(--bg); stroke-width: 2; }
+.mk-best { fill: none; stroke: var(--fg); stroke-width: 2; }
+.db-list, .sw-charts { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 8px 24px; }
+.db { border-bottom: 1px solid var(--line); padding-bottom: 6px; min-width: 0; }
+.db-h { margin: 4px 0; font-size: 0.9rem; overflow-wrap: break-word; }
+.db-h a { display: inline-flex; align-items: center; min-height: 44px; } /* the title link is a 44 px target */
+.db-plot { padding: 0 10px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.db-v { --x: 0; position: relative; display: block; width: max-content; max-width: 100%; left: calc(var(--x) * 1%); transform: translateX(calc(var(--x) * -1%)); }
+.db-svg { display: block; overflow: visible; }
+.db-track { stroke: var(--line); stroke-width: 1; }
+.db-bar { stroke: var(--muted); stroke-width: 2; }
+.engine h3, .sweep h3 { margin-top: 16px; }
+.engine li.cross { list-style-type: square; }
+.sw-chart { min-width: 0; }
+.sw-chart h4 { font-size: 0.9rem; font-weight: 400; margin: 8px 0 4px; }
+.sw-svg { display: block; width: 100%; max-width: 30rem; height: auto; font: 12px system-ui, sans-serif; }
+.sw-svg .grid { stroke: var(--line); stroke-width: 1; }
+.sw-svg .ax { fill: var(--muted); }
+.sw-svg polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ln-d { stroke: var(--s-d); } .ln-s { stroke: var(--s-s); }
+.wh-d { stroke: var(--s-d); stroke-width: 1.5; } .wh-s { stroke: var(--s-s); stroke-width: 1.5; }
+.sw-svg .hit { fill: transparent; }
+.sw-chart td { white-space: normal; } /* a long 95% interval wraps at its spaces, so an open table fits its card */
+.sw-svg .tie { fill: none; stroke: var(--s-d); stroke-width: 2; }
+/* Wider fonts (Linux CI) can make one long word wider than a 369 px column: let it break there. */
+@media (max-width: 480px) {
+  tbody th { overflow-wrap: anywhere; hyphens: none; }
+  tbody td { overflow-wrap: break-word; }
+}
+/* High Contrast: the shapes keep identity in system colours, the Directorate's square hollow and its line dashed. */
+@media (forced-colors: active) {
+  .mk, .db-svg, .sw-svg { forced-color-adjust: none; }
+  .mk-d { fill: Canvas; stroke: CanvasText; } .mk-s { fill: CanvasText; stroke: Canvas; }
+  .mk-best, .db-bar, .ln-d, .ln-s, .wh-d, .wh-s, .sw-svg .tie { stroke: CanvasText; } .db-track, .sw-svg .grid { stroke: GrayText; }
+  .ln-d { stroke-dasharray: 6 3; } .sw-svg .ax { fill: CanvasText; }
+}

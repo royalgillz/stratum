@@ -1,7 +1,8 @@
 // The coverage-page charts: scales, labels and the against-STRATUM lines, from the committed evidence files.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { change, dumbbell, engines, line, nice, place, spread, sweep, type Ablations, type Sweeps } from './charts.ts';
+import { allocate } from '../core/fairshare/fairshare.ts';
+import { bars, change, dumbbell, engines, fewTrials, line, nice, parts, place, rules, spread, sweep, upTo, type Ablations, type Sweeps } from './charts.ts';
 import { PROBLEMS } from './problems.ts';
 
 const file = <T>(f: string): T => JSON.parse(readFileSync(`public/evidence/${f}`, 'utf8')); // vitest runs from the repo root
@@ -87,5 +88,68 @@ describe('sweeps, from sweeps.json', () => {
     const outbreak = line(s.sweeps.find((w) => w.id === 'outbreak')!, 'p09');
     expect(outbreak).toContain(', log scale');
     expect(outbreak).toContain("STRATUM's worst is 36% at 5 (best 11% at 40)");
+  });
+});
+
+describe('dumbbell positions and the mini form', () => {
+  it('carries each label place in data-x, never a style attribute (a strict CSP blocks those)', () => {
+    const row = dumbbell(by('p03'), { d: 64904, s: 9336, unit: 'person-h' });
+    expect(row).not.toContain('style=');
+    expect(row).toContain('data-x="100"');
+    expect(row).toContain('data-x="14.4"');
+  });
+  it('drops the title row for a card that has its own', () => {
+    const mini = dumbbell(by('p03'), { d: 64904, s: 9336, unit: 'person-h' }, '', true);
+    expect(mini).toMatch(/^<div class="db"/);
+    expect(mini).not.toContain('db-h');
+    expect(mini).toContain('<b>STRATUM: 9,340 person‑h, better</b>');
+  });
+});
+
+describe('upTo and fewTrials: the rule of three', () => {
+  it('gives the one-sided 95% upper bound on a failure rate after n of n successes', () => {
+    expect(upTo(10)).toBe(26); // 10 of 10
+    expect(upTo(20)).toBe(14); // 20 of 20
+    expect(upTo(22)).toBe(13); // GECCO's 22 of 22 events
+    for (const n of [30, 100, 300]) expect(Math.abs(upTo(n) - 300 / n)).toBeLessThanOrEqual(1); // about 3/n for larger n
+  });
+  it('says it plainly', () => {
+    expect(fewTrials(10)).toBe('from only 10 trials, the failure rate could still be up to 26%');
+    expect(fewTrials(22, 'miss rate', 'events')).toBe('from only 22 events, the miss rate could still be up to 13%');
+  });
+});
+
+describe('bars and parts, from ablations.json', () => {
+  it('prints every value beside a bar that is drawing only', () => {
+    const html = bars([['All on', 0.4], ['Witness off', 0]]);
+    expect(html.match(/<p class="bar">/g)).toHaveLength(2);
+    expect(html).toContain('<span>All on</span>');
+    expect(html).toContain('<rect class="bar-fill" width="40%" height="100%"/></svg><b>40%</b>');
+    expect(html).toContain('width="0%" height="100%"/></svg><b>0%</b>');
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).not.toContain('style=');
+  });
+  it('shows each engine against everything on, and the cross effect as against us', () => {
+    const html = parts(file<Ablations>('ablations.json'));
+    const rows = [...html.matchAll(/<span>([^<]+)<\/span><svg[^]*?<b>([^<]+)<\/b>/g)].map((m) => `${m[1]} ${m[2]}`);
+    expect(rows).toEqual(['All on 40%', 'Witness off 0%', 'All on 48%', 'Mesh off 0%', 'All on 85%', 'Fair Share off 66%', 'All on 40%', 'Fair Share off 15%']);
+    expect(html.match(/<li class="part"/g)).toHaveLength(4);
+    expect(html.match(/Against us:/g)).toHaveLength(1); // only Fair Share off on problem 1 is a cross effect
+    expect(html).toContain('data-engine="fairShare" data-id="p01"><h3>Fair Share off</h3>');
+  });
+});
+
+describe('rules: the worked example', () => {
+  it('prints the real allocate() output for supply 90, floors 5/5/5, demands 10/50/60', () => {
+    const r = allocate(90, ['A', 'B', 'C'].map((id, i) => ({ id, floor: 5, demand: [10, 50, 60][i]!, debt: 0 })));
+    expect(r.shares).toEqual({ A: 10, B: 40, C: 40 });
+    const html = rules();
+    expect(html).toContain(`data-shares="${['A', 'B', 'C'].map((id) => r.shares[id]).join(' ')}"`);
+    expect(html).toContain(`B and C rise together to ${r.lambda}`);
+    expect(html).toMatch(/share\s+10\s+40\s+40/);
+    expect(html).toContain('when f ≤ 400 − 1.0 Hz');
+    expect(html).toContain('until load ≤ capacity ÷ (1 + 0.02)');
+    expect(html).toContain('(2 + 1) ÷ (3 + 2) = 60%'); // SHED-006's p for 2 cuts in 3 events
+    expect(html).toContain('With no events it reads 50%'); // SHED-007
   });
 });

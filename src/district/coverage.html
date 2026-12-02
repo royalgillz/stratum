@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>STRATUM coverage matrix</title>
+  <title>STRATUM evidence: the coverage matrix</title>
   <link rel="icon" href="/mark.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <meta name="theme-color" content="#1a4fa0" media="(prefers-color-scheme: light)" />
@@ -11,34 +11,50 @@
   <meta property="og:image" content="https://stratum-nine-swart.vercel.app/og.png" />
   <meta property="og:image:alt" content="The STRATUM mark, strata bars with a hum wave, and the line: Tell your family you are OK, by sound, with no network." />
   <script type="module" src="/src/shared/sitebar.ts"></script>
-  <link rel="stylesheet" href="./district.css" />
+  <link rel="stylesheet" href="./coverage.css" />
 </head>
 <body>
   <header>
-    <h1>Coverage matrix</h1>
-    <p class="muted">Fifteen problems, one loop. Each has a mechanism, a metric and a place on screen, with its tier printed.</p>
-    <p><a class="go" href="/">Home</a> · <a class="go" href="./judge.html">Judge mode</a> · <a class="go" href="./">District 7</a></p>
+    <h1>Evidence: the coverage matrix</h1>
+    <p class="instr">Fifteen problems from the brief, each scored under two rules. A tier says how far it is built; a label says where a number came from: <b>LIVE</b> on a real phone, <b>REPLAY</b> real recordings played through the code, <b>SIMULATED</b> District 7, a fictional district.</p>
   </header>
 
   <main>
+    <nav class="secnav" aria-label="Sections">
+      <ul>
+        <li><a href="#glance">Glance</a></li>
+        <li><a href="#against">Against us</a></li>
+        <li><a href="#problems">Problems</a></li>
+        <li><a href="#rules">Rules</a></li>
+        <li><a href="#engines-section">Engines</a></li>
+        <li><a href="#sweeps-section">Sweeps</a></li>
+      </ul>
+    </nav>
+
     <p id="status" class="small" role="status">Loading the evidence files…</p>
-    <section aria-labelledby="glanceTitle">
-      <h2 id="glanceTitle">Results at a glance</h2>
-      <ul id="glance" class="list"></ul>
-      <p class="small">Tier = how far it is built; label (LIVE, REPLAY, SIMULATED) = where the number came from.</p>
-      <p class="small">Where a rule alone sets the Directorate's figure (no warnings, a daily lab, a daily bulletin), the gap shows the mechanism, not a measured gain.</p>
-      <h3 id="dbTitle">STRATUM against the Directorate, seven-day week <span class="tag">SIMULATED</span></h3>
-      <p class="small">One row per problem, each on its own scale: 0 at the left, the larger value at the right (100% for shares). Means over the published seeds; the 95% intervals are in each card under Mechanism, figures and label. A ring marks the better value by the problem's direction.</p>
+    <ul id="summary" class="tiles" aria-label="Summary"></ul>
+    <h2 id="realTitle" class="h-real">Tested on real data</h2>
+    <ul id="real" class="tiles" aria-labelledby="realTitle"></ul>
+
+    <section id="glance" class="panel" aria-labelledby="glanceTitle">
+      <h2 id="glanceTitle">Results at a glance <span class="chip sim">SIMULATED</span></h2>
+      <p class="small">STRATUM against the Directorate's rule (the Hollow's fictional government) in District 7's seven-day week. One row per problem, each on its own scale: 0 at the left, the larger value at the right (100% for shares). Means over the published seeds; the 95% intervals are in each card. A ring marks the better value by the problem's direction.</p>
       <ul class="legend small" aria-label="Chart key">
         <li><svg class="mk" width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true" focusable="false"><rect class="mk-d" x="-5.5" y="-5.5" width="11" height="11" rx="1"/></svg> Directorate</li>
         <li><svg class="mk" width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true" focusable="false"><circle class="mk-s" r="6"/></svg> STRATUM</li>
       </ul>
       <ul id="dumbbells" class="db-list"></ul>
+      <details class="small"><summary>Show as a table</summary><div id="table" class="scroll"></div></details>
+      <p class="small">Where a rule alone sets the Directorate's figure (no warnings, a daily lab, a daily bulletin), the gap shows the mechanism, not a measured gain.</p>
     </section>
 
-    <section aria-labelledby="againstTitle">
-      <h2 id="againstTitle">Results against us <span class="tag">SIMULATED</span></h2>
-      <ul class="list small">
+    <section id="against" class="panel against" aria-labelledby="againstTitle">
+      <h2 id="againstTitle">Results against us <span class="chip sim">SIMULATED</span></h2>
+      <h3>In the stress week</h3>
+      <p class="small">A week built to find where STRATUM loses: power below every life floor for a day, the farms cut off from four levels all week, three of five surface crews lying, and no separated families.</p>
+      <ul id="losses" class="list"></ul>
+      <h3>Limits of the model and the plan</h3>
+      <ul class="list">
         <li>Lamps cannot feed a level: one person's food-floor calories need about 210 kWh of electricity a day with lettuce and over 400 kWh with grain.</li>
         <li>Shift-sharing of sleeping space raises contact rates.</li>
         <li>Shafts are not the limit on the return to the surface. Surface reception is.</li>
@@ -50,25 +66,31 @@
       </ul>
     </section>
 
-    <section aria-labelledby="problemsTitle">
+    <section id="problems" aria-labelledby="problemsTitle">
       <h2 id="problemsTitle">The fifteen problems</h2>
-      <ul class="legend small">
+      <p class="small">Grouped by the loop's four verbs. Each card shows its verdict; open it for the brief, where it shows on screen, its mechanism, every figure with its 95% interval, and its label.</p>
+      <ul class="legend small" aria-label="Tiers">
         <li><span class="badge">Live</span> runs on a real phone</li>
         <li><span class="badge">Modelled</span> an algorithm in the simulated District 7, measured against the Directorate's rule</li>
         <li><span class="badge">Thin</span> one rule or chart on assumed parameters</li>
         <li><span class="badge">Roadmap</span> write-up only</li>
       </ul>
-      <p class="small">District 7 figures are means over the published seeds from <code>npm run harness</code>, with 95% intervals, all <strong>SIMULATED</strong>. Figures scored on real public recordings are <strong>REPLAY</strong>. Open a card for its mechanism, figures and label.</p>
+      <div id="groups"></div>
+      <h3 id="flatTitle">All fifteen, in the brief's order</h3>
+      <ol id="matrix" class="flat small" aria-labelledby="flatTitle"></ol>
     </section>
-    <ol id="matrix" class="cards"></ol>
 
-    <section aria-labelledby="enginesTitle">
-      <h2 id="enginesTitle">What each engine contributes <span class="tag">SIMULATED</span></h2>
+    <section id="rules" aria-labelledby="rulesTitle">
+      <h2 id="rulesTitle">How the rule works</h2>
+    </section>
+
+    <section id="engines-section" aria-labelledby="enginesTitle">
+      <h2 id="enginesTitle">What each engine contributes <span class="chip sim">SIMULATED</span></h2>
       <div id="engines"></div>
     </section>
 
-    <section aria-labelledby="sweepsTitle">
-      <h2 id="sweepsTitle">Sweeps <span class="tag">SIMULATED</span></h2>
+    <section id="sweeps-section" aria-labelledby="sweepsTitle">
+      <h2 id="sweepsTitle">Sweeps <span class="chip sim">SIMULATED</span></h2>
       <p class="small">One stress in the seven-day week varied at a time, under both rules. Each chart has its own y axis from 0.</p>
       <ul class="legend small" aria-label="Chart key">
         <li><svg class="mk" width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true" focusable="false"><rect class="mk-d" x="-5.5" y="-5.5" width="11" height="11" rx="1"/></svg> Directorate</li>

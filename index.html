@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>STRATUM</title>
+  <title>STRATUM: tell your family you are OK, with no network</title>
   <link rel="icon" href="/mark.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <meta name="theme-color" content="#1a4fa0" media="(prefers-color-scheme: light)" />
@@ -11,78 +11,122 @@
   <meta property="og:image" content="https://stratum-nine-swart.vercel.app/og.png" />
   <meta property="og:image:alt" content="The STRATUM mark, strata bars with a hum wave, and the line: Tell your family you are OK, by sound, with no network." />
   <script type="module" src="/src/shared/sitebar.ts"></script>
-  <meta name="description" content="A free phone app that hears a blackout coming in the grid's hum and lets families say I am OK by sound, with no network." />
+  <meta name="description" content="A free phone app that passes short signed messages by sound, so a family can say I am OK with no network. Tested in a fictional city, the Hollow." />
   <meta property="og:title" content="STRATUM" />
-  <meta property="og:description" content="A free phone app that hears a blackout coming in the grid's hum and lets families say I am OK by sound, with no network." />
-  <link rel="stylesheet" href="/src/district/judge.css" />
-  <style>
-    /* The home page shares judge mode's tokens, type and buttons (judge.css); only its own layout is here.
-       A built page links judge.css after this block, so a rule that overrides it is scoped under .home. */
-    body.home { max-width: 46rem; }
-    header { padding-top: 16px; }
-    .home h1 { font-size: var(--step-3); margin-top: 24px; letter-spacing: 0.04em; }
-    .lede { margin: 8px 0; }
-    .start { margin: 24px 0 8px; }
-    .start .cta { font-size: 1.1rem; }
-    /* The results as cards: the two wins side by side, the loss and the device tests below them at the same width. */
-    .facts { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
-    .facts > li { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-    .facts strong { font-variant-numeric: tabular-nums; }
-    .facts .lead { display: flex; flex-wrap: wrap; gap: 12px; padding: 0; border: 0; background: none; }
-    .facts .lead .big { flex: 1 1 15rem; padding: 14px 16px; border: 1px solid var(--line); border-top: 4px solid var(--green); border-radius: var(--radius); background: var(--surface); }
-    .facts .lead strong, .facts .loss strong { display: block; font-size: 1.6rem; line-height: 1.15; margin-bottom: 6px; } /* the named sides wrap on a phone */
-    .facts .lead .caveat { flex-basis: 100%; color: var(--muted); }
-    .facts .loss { border-top: 4px solid var(--amber); }
-    .facts .sep { display: none; } /* the badge after it separates the label */
-    .pages { list-style: none; padding: 0; margin: 0; }
-    .pages li { padding: 8px 0; border-top: 1px solid var(--line); }
-    .pages li:last-child { border-bottom: 1px solid var(--line); }
-    /* A block link with padding: a 44 px target without the 44 px line-height that split wrapped lines apart. */
-    .pages a.go { display: inline-flex; align-items: flex-end; min-height: 44px; line-height: 1.45; font-size: 1.05rem; }
-    .pages .muted { display: block; }
-    details { margin-top: 24px; }
-    summary { padding: 12px 0; cursor: pointer; }
-    details a.go { line-height: 1.45; padding: 10px 0; }
-  </style>
+  <meta property="og:description" content="A free phone app that passes short signed messages by sound, so a family can say I am OK with no network. Tested in a fictional city, the Hollow." />
+  <link rel="stylesheet" href="/src/home/home.css" />
 </head>
 <body class="home">
-  <header>
-    <h1>STRATUM</h1>
-    <p class="lede">A warning before the power is cut, and word that your family is safe, with no network.</p>
-    <p>In the Hollow, a city underground, the Directorate holds the breakers and the network. The network is down, and power cuts come with no warning. STRATUM is a phone app that hears the grid weaken before a power cut, and passes short family messages by sound. No network needed.</p>
-  </header>
-
   <main>
-    <p class="start"><a class="cta" href="/src/district/judge.html">Start here: Judge mode</a></p>
-    <p class="muted small">The 90-second story on this screen. No microphone, works muted.</p>
+    <section class="hero" aria-labelledby="headline">
+      <div class="hero-text">
+        <h1 id="headline">Tell your family you are OK, with no network.</h1>
+        <p class="lede">A free phone app that passes short signed messages by sound, for shelters, metro stations and basements when a grid strike cuts the power and the network. Its demo city, the Hollow, is fictional.</p>
+        <p class="go-row">
+          <a class="cta" href="/src/district/judge.html">Watch the 90-second story</a>
+          <a class="btn" href="/src/phone/">Open the phone app</a>
+          <a class="btn-text" href="/src/district/coverage.html">See the evidence</a>
+        </p>
+        <p class="small gh-row"><a href="https://github.com/royalgillz/stratum">Source code on GitHub</a><span>free, MIT licence, no accounts, no server</span></p>
+      </div>
+      <figure class="hero-fig">
+        <div id="hp" class="hp" role="img" aria-label="A drawing of the phone app in the story: the grid's hum sags and the phone warns GREEN, then AMBER, then RED, then Ana's mother's I am OK arrives. SIMULATED."></div>
+        <figcaption class="small">In the story, Ana Reyes and her mother are a fictional demo family. A drawing, not a reading <span class="chip sim">SIMULATED</span></figcaption>
+        <button id="loop" type="button">Pause the drawing</button>
+      </figure>
+    </section>
 
-    <h2>What it changes</h2>
-    <ul class="facts">
-      <li class="lead"><span class="big"><strong>STRATUM 40% vs Directorate 0%</strong> of power cuts warned at least 10 minutes ahead <span class="tag">SIMULATED</span></span> <span class="big"><strong>STRATUM 85% vs Directorate 66%</strong> of need met for the worst-off tenth <span class="tag">SIMULATED</span></span> <span class="caveat">STRATUM against the Directorate's rule (the Directorate's rule issues no warnings, so its 0% is by rule; with Fair Share switched off, STRATUM warns 15%). Seven-day week, 20 seeds <span class="sep">·</span> <span class="tag">SIMULATED</span></span></li>
-      <li class="loss">Against us: in the stress week the warning gain is gone, <strong>STRATUM 0% vs Directorate 0%</strong> <span class="sep">·</span> <span class="tag">SIMULATED</span></li>
-      <li class="proof"><strong>Tested on a real phone</strong> (Galaxy Z Fold 7, Nov 19 2026): hum tiers at 30&nbsp;cm, a signed family OK to the District 7 gateway at 30&nbsp;cm, 1&nbsp;m and 3&nbsp;m, one relay hop, and installed and listening in Airplane mode <span class="sep">·</span> <span class="tag">LIVE</span></li>
-      <li><strong>Care:</strong> a decision aid, not a medical device, for children under five. A parent counts breaths and ticks five of the WHO chart's danger signs, gets GREEN, AMBER or RED, and can request medicine by sound. Danger-sign RED, the request and the 60-second count tested on the Fold 7 <span class="sep">·</span> <span class="tag">LIVE</span></li>
-    </ul>
-    <p class="small">One loop, all fifteen problems: <strong>hear and prove</strong> (hum tracker, Witness ledger) 1, 4, 9, 13, 14; <strong>pass on</strong> (Mesh) 7, 8, 10; <strong>share fairly</strong> (Fair Share) 2, 3, 5, 6, 11, 12, 15 · details in the coverage matrix.</p>
-
-    <h2>More</h2>
-    <ul class="pages">
-      <li><a class="go" href="/src/district/coverage.html">Coverage matrix</a><span class="muted">The fifteen problems: tier, mechanism and results, including those against us.</span></li>
-      <li><a class="go" href="/src/phone/">Phone app</a><span class="muted">Android, in Chrome. Hear the grid, message your family, count a child's breaths.</span>
-        <!-- public/qr-phone.svg, made once offline (Python venv outside the repo, pip install segno==1.6.6):
-             python -c "import segno; segno.make('https://stratum-nine-swart.vercel.app/src/phone/', error='m', micro=False).save('public/qr-phone.svg', scale=4, border=4, dark='#000', light='#fff', xmldecl=False, title='QR code: https://stratum-nine-swart.vercel.app/src/phone/')" -->
-        <div class="qr"><img src="/qr-phone.svg" width="164" height="164" alt="QR code that opens the phone app at stratum-nine-swart.vercel.app/src/phone/" /><p class="small">Scan with a second phone's camera, or type:<br /><code>stratum-nine-swart.vercel.app/src/phone/</code></p></div></li>
-      <li><a class="go" href="/src/district/">District 7</a><span class="muted">A SIMULATED week under two rules, side by side. On a laptop with a microphone, it hears real phones.</span></li>
-    </ul>
-
-    <details>
-      <summary>Developer spikes (early test pages, not the product)</summary>
-      <ul>
-        <li><a class="go" href="/spikes/emitter.html">Emitter</a> (laptop): 400 + 800 Hz hum</li>
-        <li><a class="go" href="/spikes/listener.html">Listener</a> (phone): hum tracker</li>
-        <li><a class="go" href="/spikes/packets.html">Packets</a> (both): ggwave, 25 bytes</li>
+    <section aria-labelledby="howTitle">
+      <h2 id="howTitle">How it works</h2>
+      <ul class="verbs">
+        <li>
+          <h3><span data-icon="listen"></span> Hear</h3>
+          <p>In the Hollow demo, the phone listens to the grid's hum (the faint sound that mains power makes) and warns GREEN, AMBER, then RED before a cut. On a real 50 Hz grid it is still research: 37.3 false warnings an hour on recorded grids <span class="chip replay">REPLAY</span></p>
+        </li>
+        <li>
+          <h3><span data-icon="relay"></span> Pass on</h3>
+          <p>"I am OK" or a need becomes a few seconds of sound, signed with the family's key: only the family can read it, and nobody can change it unnoticed. Phones that hear a message can pass it on.</p>
+        </li>
+        <li>
+          <h3><span data-icon="food"></span> Share fairly</h3>
+          <p>One rule shares power, water and food when there is not enough: life floors first (the least each person needs to live), then the worst-off. It is tested in District 7, a simulated district of the Hollow.</p>
+        </li>
       </ul>
-    </details>
+    </section>
+
+    <section class="proof" aria-labelledby="proofTitle">
+      <img src="/src/home/device-board.png" width="480" height="300" loading="lazy" alt="The test phone's Family board: member 231 heard recently, I am OK, sent 09:08 PM, level 3, sector A, power off, labelled LIVE." />
+      <div>
+        <h2 id="proofTitle">Tested on a real phone <span class="chip live">LIVE</span></h2>
+        <p class="small">Galaxy Z Fold 7, in Chrome, Nov 19 and 20 2026:</p>
+        <ul class="small">
+          <li>A signed family OK verified by the District 7 gateway at 30 cm, 1 m and 3 m: 10 of 10 at 1 m and 10 of 10 at 3 m. From only 10 trials, the failure rate could still be up to 26%.</li>
+          <li>Passed on by one relay hop; installed, then opened and listening in Airplane mode.</li>
+          <li>GREEN, AMBER and RED at 30 cm, hearing the story's hum from a laptop.</li>
+          <li>Breath Count (a decision aid, not a medical device, for children under five): a danger sign gave RED at once, and its medicine request by sound was verified.</li>
+        </ul>
+        <p class="small">Not tested on a device yet: a relay through a third phone.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="resultsTitle">
+      <h2 id="resultsTitle">What it changes in District 7</h2>
+      <p class="small">District 7 is a simulated district of 6 levels by 4 sectors. The same week runs under two rules: STRATUM's, and the Directorate's (the Hollow's fictional government: it cuts the deepest levels first and gives no warnings).</p>
+      <ul class="stats">
+        <li class="tile"><p class="t-num">40% <span class="vs">vs</span> 0%</p><p>of power cuts warned at least 10 minutes ahead, STRATUM against the Directorate's rule. That rule gives no warnings, so its 0% is by rule.</p><span class="chip sim">SIMULATED</span></li>
+        <li class="tile"><p class="t-num">85% <span class="vs">vs</span> 66%</p><p>of need met for the worst-off tenth of residents (power, water and food), STRATUM against the Directorate's rule.</p><span class="chip sim">SIMULATED</span></li>
+        <li class="tile loss"><p class="t-eyebrow">Against us</p><p class="t-num">0% <span class="vs">vs</span> 0%</p><p>of power cuts warned in the stress week, a week built to find where STRATUM loses: the warning gain is gone.</p><span class="chip sim">SIMULATED</span></li>
+      </ul>
+      <p class="small">Seven-day week, 20 seeds (the same week run with 20 different random draws). Every result, interval and loss: <a href="/src/district/coverage.html">the evidence page</a>.</p>
+      <h3 id="partsTitle">What each part adds <span class="chip sim">SIMULATED</span></h3>
+      <p class="small">STRATUM has three engines: Witness (the hum tracker and a ledger of what people measured), Mesh (messages by sound) and Fair Share (the sharing rule). Each bar pair runs the same 20 seeds with everything on, then with one engine off.</p>
+      <ul id="parts" class="parts" aria-labelledby="partsTitle" aria-busy="true"><li class="small">Loading the ablation results…</li></ul>
+    </section>
+
+    <section aria-labelledby="pagesTitle">
+      <h2 id="pagesTitle">See it working</h2>
+      <ul class="pages">
+        <li>
+          <svg class="thumb" viewBox="0 0 200 96" aria-hidden="true" focusable="false"><rect class="t-case" x="72" y="3" width="56" height="90" rx="10"/><rect class="t-green" x="80" y="13" width="40" height="13" rx="3"/><rect class="t-amber" x="80" y="31" width="40" height="13" rx="3"/><rect class="t-red" x="80" y="49" width="40" height="13" rx="3"/><path class="t-ink" d="M87 77l5 5 10-10"/></svg>
+          <a class="go" href="/src/district/judge.html">The 90-second story (judge mode)</a>
+          <p class="small">Ana's phone hears the grid sag and warns, then her mother's OK arrives by sound. No microphone needed; it works muted.</p>
+        </li>
+        <li>
+          <svg class="thumb" viewBox="0 0 200 96" aria-hidden="true" focusable="false"><path class="lamp-on" d="M16 8h17v12h-17zM35 8h17v12h-17zM54 8h17v12h-17zM73 8h17v12h-17zM16 22h17v12h-17zM35 22h17v12h-17zM54 22h17v12h-17zM73 22h17v12h-17zM16 36h17v12h-17zM35 36h17v12h-17zM54 36h17v12h-17zM73 36h17v12h-17zM108 8h17v12h-17zM127 8h17v12h-17zM146 8h17v12h-17zM165 8h17v12h-17zM108 22h17v12h-17zM127 22h17v12h-17zM146 22h17v12h-17zM165 22h17v12h-17zM108 36h17v12h-17zM127 36h17v12h-17zM146 36h17v12h-17zM165 36h17v12h-17z"/><path class="lamp-dim" d="M16 50h17v12h-17zM35 50h17v12h-17zM54 50h17v12h-17zM73 50h17v12h-17zM108 50h17v12h-17zM127 50h17v12h-17zM146 50h17v12h-17zM165 50h17v12h-17zM108 64h17v12h-17zM127 64h17v12h-17zM146 64h17v12h-17zM165 64h17v12h-17zM108 78h17v12h-17zM127 78h17v12h-17zM146 78h17v12h-17zM165 78h17v12h-17z"/><path class="lamp-off" d="M16 64h17v12h-17zM35 64h17v12h-17zM54 64h17v12h-17zM73 64h17v12h-17zM16 78h17v12h-17zM35 78h17v12h-17zM54 78h17v12h-17zM73 78h17v12h-17z"/></svg>
+          <a class="go" href="/src/district/">District 7</a>
+          <p class="small">A simulated week under two rules, side by side. On a laptop with a microphone, it also hears real phones.</p>
+        </li>
+        <li>
+          <svg class="thumb" viewBox="0 0 200 96" aria-hidden="true" focusable="false"><path class="t-track" d="M20 20h160M20 48h160M20 76h160"/><path class="t-bar" d="M30 20h120M60 48h90M40 76h50"/><rect class="mk-d" x="24" y="14" width="12" height="12" rx="1"/><circle class="mk-s" cx="150" cy="20" r="6.5"/><rect class="mk-d" x="54" y="42" width="12" height="12" rx="1"/><circle class="mk-s" cx="150" cy="48" r="6.5"/><rect class="mk-d" x="84" y="70" width="12" height="12" rx="1"/><circle class="mk-s" cx="40" cy="76" r="6.5"/></svg>
+          <a class="go" href="/src/district/coverage.html">The evidence (coverage matrix)</a>
+          <p class="small">Every problem from the brief with its result, its label, and the results against us.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="app" aria-labelledby="appTitle">
+      <div>
+        <h2 id="appTitle">The phone app</h2>
+        <p>Android, in Chrome. Say "I am OK" or ask for help by sound, see your family's board, count a child's breaths. It installs from the browser and works offline.</p>
+        <p class="open-app"><a class="cta" href="/src/phone/">Open the app</a></p>
+      </div>
+      <!-- public/qr-phone.svg, made once offline (Python venv outside the repo, pip install segno==1.6.6):
+           python -c "import segno; segno.make('https://stratum-nine-swart.vercel.app/src/phone/', error='m', micro=False).save('public/qr-phone.svg', scale=4, border=4, dark='#000', light='#fff', xmldecl=False, title='QR code: https://stratum-nine-swart.vercel.app/src/phone/')" -->
+      <div class="qr"><img src="/qr-phone.svg" width="164" height="164" alt="QR code that opens the phone app at stratum-nine-swart.vercel.app/src/phone/" /><p class="small">Scan with a second phone's camera, or type:<br /><code>stratum-nine-swart.vercel.app/src/phone/</code></p></div>
+    </section>
   </main>
+
+  <footer class="foot">
+    <p class="small">Made by one person, with the code, the data and every result in the open.</p>
+    <ul class="small">
+      <li><a href="https://github.com/royalgillz/stratum">Source code</a></li>
+      <li><a href="https://github.com/royalgillz/stratum/blob/main/LICENSE">MIT licence</a></li>
+      <li><a href="https://github.com/royalgillz/stratum/tree/main/docs">Docs</a></li>
+      <li><a href="https://github.com/royalgillz/stratum/issues">Contact: open an issue</a></li>
+      <li><a href="https://github.com/royalgillz/stratum/security/advisories/new">Report a security problem privately</a></li>
+      <li><a href="https://github.com/royalgillz">The maker on GitHub</a></li>
+    </ul>
+  </footer>
+  <script type="module" src="/src/home/home.ts"></script>
 </body>
 </html>
