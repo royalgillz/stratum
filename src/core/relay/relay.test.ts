@@ -124,7 +124,6 @@ describe('relay', () => {
     expect(rand.calls).toBe(6);
     hear(r, await heard({ nonce: 3 }));
     hear(r, await heard({ nonce: 40, hops: 0 }));
-    hear(r, await heard({ nonce: 50, type: TYPES.GRID_ALERT }, PUB), T, { state: 'LIVE', tier: 'GREEN' });
     hear(r, await heard({ type: 9, nonce: 60 }, A, false)); // not forwardable
     expect(rand.calls).toBe(6);
   });
@@ -140,34 +139,42 @@ describe('relay', () => {
 
     const g = await heard({ nonce: 7 });
     hear(r, g); // fires at T (slot 0)
-    expect(hear(r, g, T)).toBeNull(); // heard at the send time: too late to cancel
+    expect(hear(r, g, T)).toBeNull(); // heard at the send time: it may already be on air, so no cancel
+  });
+
+  // @spec RELAY-006
+  it('tells a queue whether a send that waited past its time is still wanted as it leaves', async () => {
+    const r = createRelay(stub(0.5)); // slot 2: due at T + 6000
+    const h = await heard();
+    const { id } = hear(r, h) as { id: string };
+    expect(r.wanted(id, T + 6000)).toBe(true);
+    expect(hear(r, h, T + 7000)).toBeNull(); // after its time: no cancel, the send may be on air
+    expect(r.wanted(id, T + 7000)).toBe(true); // leaving at the same moment: not heard before it
+    expect(r.wanted(id, T + 7001)).toBe(false); // still queued after the copy was heard: drop it
+    expect(r.wanted('00'.repeat(25), T)).toBe(true); // an identity not held
+
+    const c = createRelay(stub(0.5));
+    const g = await heard({ nonce: 8 });
+    const sent = hear(c, g) as { id: string };
+    expect(hear(c, g, T + 1000)).toEqual({ cancel: sent.id });
+    expect(c.wanted(sent.id, T + 6000)).toBe(false); // cancelled, and not wanted either
   });
 
   // @spec RELAY-007
-  it('relays a grid alert only when the tracker agrees or hears no hum', async () => {
-    const r = createRelay(stub());
-    const alert = (nonce: number) => heard({ type: TYPES.GRID_ALERT, nonce }, PUB);
-    expect(hear(r, await alert(1), T, { state: 'LIVE', tier: 'GREEN' })).toBeNull();
-    expect(hear(r, await alert(2), T, { state: 'CALIBRATING' })).toBeNull();
-    expect(hear(r, await alert(3), T, { state: 'LIVE' })).toBeNull();
-    expect(hear(r, await alert(4), T, { state: 'LIVE', tier: 'AMBER' })).not.toBeNull();
-    expect(hear(r, await alert(5), T, { state: 'LIVE', tier: 'RED' })).not.toBeNull();
-    expect(hear(r, await alert(6), T, NO_HUM)).not.toBeNull();
-    expect(hear(r, await alert(7), T, { state: 'PAUSED' })).toBeNull(); // not hearing is not "no hum"
-    expect(hear(r, await alert(7), T + 1000, NO_HUM)).toBeNull(); // counted while paused
+  it('relays a grid alert whatever the tracker reads, like any public packet', async () => {
+    const alert = await heard({ type: TYPES.GRID_ALERT, nonce: 1 }, PUB);
+    const readings = [
+      { state: 'LIVE', tier: 'GREEN' }, { state: 'LIVE', tier: 'AMBER' }, { state: 'LIVE', tier: 'RED' }, { state: 'LIVE' },
+      { state: 'CALIBRATING' }, NO_HUM, { state: 'PAUSED' },
+    ] as TrackerView[];
+    const actions = readings.map((tracker) => hear(createRelay(stub(0.5)), alert, T, tracker));
+    for (const a of actions) expect(a).toEqual(actions[0]);
+    expect(actions[0]).toMatchObject({ atMs: T + 6000 });
 
-    const once = await alert(1);
-    expect(hear(r, once, T + 1000, NO_HUM)).toBeNull(); // counted at its first hearing, so silent now
-
-    // The rule is for verified grid alerts only: other packets go out whatever the tracker reads.
-    let nonce = 10;
-    for (const tracker of [{ state: 'LIVE', tier: 'GREEN' }, { state: 'CALIBRATING' }] as TrackerView[]) {
-      expect(hear(r, await heard({ nonce: nonce++ }), T, tracker)).not.toBeNull(); // verified OK
-      expect(hear(r, await heard({ type: 0, nonce: nonce++ }, A, false), T, tracker)).not.toBeNull(); // foreign type 0
-      for (const type of [TYPES.HOLD_WATER, TYPES.ROUTE, TYPES.LEDGER_HEAD]) { // other verified public types
-        expect(hear(r, await heard({ type, nonce: nonce++ }, PUB), T, tracker)).not.toBeNull();
-      }
-    }
+    // A second hearing stays silent whatever the reading, as for any packet.
+    const r = createRelay(stub(0));
+    expect(hear(r, alert, T, { state: 'PAUSED' })).not.toBeNull();
+    expect(hear(r, alert, T + 1000, NO_HUM)).toBeNull();
   });
 
   // @spec RELAY-008
@@ -223,5 +230,26 @@ describe('relay', () => {
     expect(() => hear(lru, { bytes: long, decoded: foreign })).toThrow(RangeError);
     for (let i = 0; i < 4095; i++) hear(lru, fill(i));
     expect(hear(lru, h, T + 60_000)).toBeNull(); // still counted
+  });
+
+  // @spec RELAY-010
+  it('passes on at most 5 unchecked packets in any 60 s and never holds back the family\'s own', async () => {
+    const rand = stub();
+    const r = createRelay(rand);
+    const pub = (nonce: number, type: number = TYPES.REPORT) => heard({ type, nonce }, PUB);
+    const foreign = (nonce: number) => heard({ nonce }, A, false);
+    // Public packets (anyone can make them) and foreign ones (nobody here can check them) share the limit.
+    const five = [await pub(1), await foreign(2), await pub(3), await foreign(4), await pub(5, TYPES.GRID_ALERT)];
+    five.forEach((p, i) => expect(hear(r, p, T + i * 1000)).not.toBeNull());
+    const sixth = await foreign(6);
+    expect(hear(r, sixth, T + 59_000)).toBeNull(); // held back: no draw, but counted
+    expect(rand.calls).toBe(5);
+    expect(hear(r, sixth, T + 120_000)).toBeNull(); // a later hearing never sends
+    // Packets verified under the phone's own family key set pass and do not count.
+    for (let n = 0; n < 3; n++) expect(hear(r, await heard({ nonce: 100 + n }), T + 59_000)).not.toBeNull();
+    // The window slides: at T + 60 s the send heard at T has left it, the four after it have not.
+    expect(hear(r, await pub(7), T + 60_000)).not.toBeNull();
+    expect(hear(r, await pub(8), T + 60_000)).toBeNull();
+    expect(hear(r, await pub(9), T + 61_001)).not.toBeNull();
   });
 });
