@@ -32,12 +32,19 @@ The codec is pure. Randomness (nonce, key words) and the current time come in fr
 
 The payload is 6 bytes: member (1), status or codebook code (1), level 1–6 in the high 4 bits and sector within the level 0–3 in the low 4 bits (1), flags with bit 0 = power on (1), and a big-endian value (2). Adapters map level and sector to the `World.sectors` index as (level − 1) × 4 + sector.
 
-| Type | Code | Key set |
-| --- | --- | --- |
-| OK | 0 | family only |
-| NEED, REPORT, CODEBOOK | 1, 2, 3 | family or public, the sender's choice |
-| GRID_ALERT, HOLD_WATER, ROUTE, LEDGER_HEAD | 4, 5, 6, 7 | public only |
-| 8–15 | none | undefined, rejected |
+### Packet types: the one registry
+
+Every type number, in every packet version, is assigned in this table and nowhere else. The type is 4 bits, so there are 16. A type marked "assigned" has a number and an owner but no code yet: until its owner ships, every decoder rejects it as `type`, as it does 11 to 15. Version 4 (`docs/intent/codec4/codec4-design.md`) is designed and not built.
+
+| Type | Name | Key sets | Versions | Status |
+| --- | --- | --- | --- | --- |
+| 0 | OK | family only | 3, 4 | in use |
+| 1, 2, 3 | NEED, REPORT, CODEBOOK | family or public, the sender's choice | 3, 4 | in use |
+| 4, 5, 6, 7 | GRID_ALERT, HOLD_WATER, ROUTE, LEDGER_HEAD | public only (version 4: public or a steward key set) | 3, 4 | in use |
+| 8 | CATCH_UP | public only; sent with 0 hops left and never relayed | 3, 4 | assigned to the hold component (`HOLD`); PKT-009 is amended for it, RELAY-011 keeps it from being relayed |
+| 9 | TICKET | a distributor key set handed out in person | 4 only | assigned to the ticket component (`TICKET`) |
+| 10 | UPDATE_HINT | public only | 4 only | assigned to packet v4 (`CODEC4`): a version code and a fingerprint prefix, labelled unverified |
+| 11 to 15 | none | none | none | reserved: rejected as `type` |
 
 **LEDGER_HEAD payload.** A ledger digest carries no member, code or place. Its six payload bytes are the first 6 bytes of Witness's 16-byte `digest()`, in order: member, code, level and sector byte, flags, value high, value low. The receiver reads them back in the same order and shows 12 lowercase hex characters, which a reader compares with the first 12 characters of the digest on the sender's screen.
 
@@ -105,4 +112,6 @@ Decode never throws on bad bytes. Byte 16 is reported clamped to MAX_HOPS (4), s
 ## References
 
 - `docs/plan.md` § Packet v3; `docs/spikes.md` T2 (HKDF and HMAC verified in Chrome on Android and in Edge)
+- `docs/packet.md`: one packet taken apart byte by byte, the worked vector the codec tests assert
+- `docs/intent/codec4/codec4-design.md`: packet v4, designed and not built; version 3 stays as specified here
 - RFC 5869 (HKDF), RFC 2104 (HMAC)
