@@ -297,13 +297,12 @@ Every number shown or spoken comes from harness output or a live reading. None i
 - **Is the phone just a tuner?** A tuner shows pitch. This tracks millihertz changes in a hum, rejects windows with no signal, and is scored against reference traces on 130 real recordings.
 - **Frequency is the same everywhere. How does it warn my level?** Alone, it doesn't. The hum says when. The ledger of neighbours' power reports says who. A steady hum while your level is dark is the evidence.
 - **Can the Directorate forge messages?** Family messages carry a 64-bit authentication code under a key that never travels. A grid alert is passed on only if the receiving phone hears the same stress.
-- **Where is the AI?** A small sound model on the phone that counts coughs and hears a fan stop, with the network off. A rationing rule is not something to let a language model improvise.
+- **Where is the AI?** There is no model in the product. The cough counter was tried and dropped: it counted about 2 of 10 coughs in its phone test. The fan-stop alert is a plain level filter on the fan's sound band, not a model. A rationing rule is not something to let a language model improvise, and every part must run with the network off and be checkable by hand.
 - **Why trust the numbers?** Twenty seeds per condition, intervals shown, every parameter listed with a source or marked as an assumption, and three results published that go against us.
 - **Who enforces the fair plan?** Nobody can force the Directorate. The tool proves the pattern and lets a level share fairly what it controls.
 - **Is Breath Count medical advice?** No. It applies published thresholds for community health workers and tells you when to seek help.
 - **What comes next?** Cheap stairwell nodes, a real surface sniffer, and a field test of the packets in a real tunnel.
 
-If the sound model does not ship, the answer to "Where is the AI?" becomes: almost none, on purpose, because every part of this must run with the network off and be checkable by hand.
 
 ### Submission checklist
 
