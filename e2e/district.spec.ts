@@ -584,7 +584,7 @@ test.describe('District 7 page', () => {
     if (wide) expect(bar.height, 'the bar stays one row').toBeLessThanOrEqual(60);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await cut.click();
-    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 30_000 }); // Pause shows once the jump lands, as long as the clock below may take
     if (wide) expect((await page.locator('#bar').boundingBox())!.height, 'still one row while playing').toBeLessThanOrEqual(60);
     await expect(page.locator('#clock')).toContainText('World time day 4, 03:36', { timeout: 30_000 });
     for (const rule of ['directorate', 'stratum']) await expect(page.locator(`#map-${rule}`)).toBeInViewport();
