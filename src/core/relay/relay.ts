@@ -5,7 +5,8 @@ import { MAX_HOPS, SEEN_MAX, TYPES, type Decoded, type Reject } from '../packet/
 import type { Rng } from '../rng.ts';
 import type { TrackerState } from '../tracker/tracker.ts';
 
-export interface TrackerView { state: TrackerState; tier?: Tier } // a tracker Reading fits
+/** A tracker Reading fits; PAUSED: the phone is not hearing (page hidden or microphone silenced), so it has no reading. */
+export interface TrackerView { state: TrackerState | 'PAUSED'; tier?: Tier }
 export type RelayAction = { id: string; send: Uint8Array; atMs: number } | { cancel: string };
 
 // Every value below is listed in docs/params.md.

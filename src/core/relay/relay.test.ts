@@ -153,6 +153,8 @@ describe('relay', () => {
     expect(hear(r, await alert(4), T, { state: 'LIVE', tier: 'AMBER' })).not.toBeNull();
     expect(hear(r, await alert(5), T, { state: 'LIVE', tier: 'RED' })).not.toBeNull();
     expect(hear(r, await alert(6), T, NO_HUM)).not.toBeNull();
+    expect(hear(r, await alert(7), T, { state: 'PAUSED' })).toBeNull(); // not hearing is not "no hum"
+    expect(hear(r, await alert(7), T + 1000, NO_HUM)).toBeNull(); // counted while paused
 
     const once = await alert(1);
     expect(hear(r, once, T + 1000, NO_HUM)).toBeNull(); // counted at its first hearing, so silent now

@@ -1,9 +1,9 @@
-// Self-checks for the audio adapters: ggwave loopback through the real codec, and decimated hum.
+// Self-checks for the audio adapters: ggwave loopback through the real codec, decimated hum and the silence gate.
 import { describe, expect, it } from 'vitest';
 import { createDecoder, encode, TYPES } from '../core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import { createTracker } from '../core/tracker/tracker.ts';
-import { bandDb, decimator, fanBins } from './mic.ts';
+import { bandDb, decimator, fanBins, silenceGate } from './mic.ts';
 import { createModem } from './modem.ts';
 
 // The browser loads ggwave as a classic script. Here "type": "module" would treat it as ESM, so run it as CommonJS.
@@ -82,5 +82,33 @@ describe('audio adapters', () => {
         expect(bandDb(spectrum, fanBins(sr, N)) - total, `${tone} Hz at ${sr}`).toBeLessThan(-50);
       }
     }
+  });
+
+  it('holds a short dropout and passes it on with the sound after it; drops 2 s of digital silence and says so', () => {
+    const sr = 48000, gate = silenceGate(sr);
+    const block = (v: number) => new Float32Array(2048).fill(v);
+    const sound = block(0.01), zero = block(0), dither = block(1e-6), step = block(2 ** -15);
+    expect(gate.push(sound)).toEqual([sound]); // sound passes straight through
+    // A 1 s dropout is held, then passed on in order with the next block that has sound.
+    const dropout = Array.from({ length: 23 }, () => zero);
+    for (const z of dropout) expect(gate.push(z)).toEqual([]);
+    expect(gate.silent).toBe(false);
+    expect(gate.push(sound)).toEqual([...dropout, sound]);
+    // One 16-bit step is sound; anything smaller is silence. 2 s of it: silent, and none of it is passed on.
+    expect(gate.push(step)).toEqual([step]);
+    const blocks = Math.ceil((2 * sr) / 2048);
+    for (let k = 1; k <= blocks; k++) {
+      expect(gate.push(k % 2 ? zero : dither)).toEqual([]);
+      expect(gate.silent).toBe(k === blocks);
+    }
+    for (let k = 0; k < 100; k++) gate.push(zero);
+    expect(gate.silent).toBe(true);
+    // Sound returns: only the new block goes on, and the trailing silence in a block still counts toward the next run.
+    const tail = new Float32Array(2048);
+    tail[0] = 0.01;
+    expect(gate.push(tail)).toEqual([tail]);
+    expect(gate.silent).toBe(false);
+    for (let k = 1; k < blocks; k++) gate.push(zero);
+    expect(gate.silent).toBe(true); // 2,047 + 46 x 2,048 samples of silence reach 2 s
   });
 });

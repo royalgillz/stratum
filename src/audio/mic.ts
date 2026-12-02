@@ -25,6 +25,35 @@ export async function openMic(ctx: AudioContext, onBlock: (x: Float32Array) => v
 }
 
 /**
+ * Holds back digital silence (every sample under one 16-bit step) until it is known what it is. Under 2 s, a
+ * dropout: passed on, in order, with the next block that has sound. 2 s or more: the microphone is silenced
+ * (Android gives a page in the background only silence), so it is dropped and `silent` is true until sound
+ * returns. The hum tracker is fed what this passes on, so it never reads a silenced microphone as NO HUM.
+ */
+export function silenceGate(sampleRate: number) {
+  const limit = 2 * sampleRate;
+  let held: Float32Array[] = [], quiet = 0; // samples since the last one at or above one step
+  return {
+    get silent() { return quiet >= limit; },
+    /** The blocks to pass on now: none while silence is held or dropped. */
+    push(x: Float32Array): Float32Array[] {
+      let i = x.length;
+      while (i > 0 && Math.abs(x[i - 1]) < 2 ** -15) i--;
+      if (i === 0) {
+        quiet += x.length;
+        if (quiet < limit) held.push(x);
+        else held = [];
+        return [];
+      }
+      const out = quiet < limit ? [...held, x] : [x];
+      held = [];
+      quiet = x.length - i;
+      return out;
+    },
+  };
+}
+
+/**
  * Block-average decimator to about 8 kHz for the tracker: 6x less work at 48 kHz, and the
  * 800 Hz hum is far below the new Nyquist. Packet chirps (1.9–6.3 kHz) alias to 1.7–4 kHz,
  * clear of the 795–805 Hz band.
