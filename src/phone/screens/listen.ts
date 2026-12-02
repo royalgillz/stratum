@@ -37,7 +37,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 export function mountListen(root: HTMLElement) {
   root.innerHTML = `
     <h2>Listen to the grid</h2>
-    <p class="muted">Listens for the Hollow's 400 Hz grid hum. To try it, play judge mode (linked above) with Sound on, on a laptop or a second phone, and hold this phone about 30 cm from its speaker. Uses the microphone on this phone only. Nothing is recorded or uploaded.</p>
+    <p class="muted">Listens for the Hollow's 400 Hz grid hum. To try it, play judge mode (from the home page) with Sound on, on a laptop or a second phone, and hold this phone about 30 cm from its speaker. Uses the microphone on this phone only. Nothing is recorded or uploaded.</p>
     <button id="listenBtn">Start listening</button>
     <p id="tier" class="idle" role="status" aria-live="polite">Not listening yet</p>
     <p id="dev"></p>
@@ -59,7 +59,7 @@ export function mountListen(root: HTMLElement) {
     <p id="relayCount" role="status" aria-live="polite">Relaying starts when you tap Start listening.</p>
     <p class="muted">With no network, phones carry each other's messages a few metres at a time; this phone never decodes other families' messages, it only repeats them.</p>
     <label class="check"><input type="checkbox" id="vibrateOn" /> Vibrate on alerts</label>
-    <p class="muted">A different pattern for each alert: one long buzz at AMBER; three short and three long at RED; long, short, long for a fan stop; two short taps for a family need or a public water or route alert. RED and a fan stop buzz again every 30 s until you tap Seen. The screen stays on while listening. Phones without a vibration motor (and iPhones) skip the buzz; the alert still shows and is read out by a screen reader.</p>`;
+    <p class="muted">A different pattern for each alert: one long buzz at AMBER; three short and three long at RED; long, short, long for a fan stop; two short taps for a family need; three short taps for a public water or route alert. RED and a fan stop buzz again every 30 s until you tap Seen. The screen stays on while listening. Phones without a vibration motor (and iPhones) skip the buzz; the alert still shows and is read out by a screen reader.</p>`;
   const btn = $<HTMLButtonElement>('#listenBtn', root);
 
   const relayOn = $<HTMLInputElement>('#relayOn', root);
@@ -153,9 +153,10 @@ export function mountListen(root: HTMLElement) {
     const level = Number(app.place.level);
     odds.hidden = !(level && (r.tier === 'AMBER' || r.tier === 'RED'));
     if (!odds.hidden) put(odds, shared.line(level, r.tier as 'AMBER' | 'RED'));
-    if (tier.className !== (r.tier ?? '')) tier.className = r.tier ?? '';
+    const cls = r.state === 'NO_HUM' ? 'NO_HUM' : r.tier ?? '';
+    if (tier.className !== cls) tier.className = cls;
     if (r.state === 'NO_HUM') {
-      put(tier, 'NO HUM');
+      put(tier, TIER_TEXT.NO_HUM);
       put(dev, 'No 400 Hz grid hum heard. A normal room reads NO HUM: play judge mode with Sound on, nearby.');
     } else if (r.state === 'CALIBRATING') {
       put(tier, 'Calibrating…');

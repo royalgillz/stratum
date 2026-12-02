@@ -25,7 +25,8 @@ export interface Heard { decoded: Decoded; bytes: Uint8Array; at: number }
  *  kept reaching the app (unset until a block says). */
 export interface Paused { at: number; why: PauseWhy; cause: PauseWhy; heard?: boolean }
 
-type Events = { reading: Reading; packet: Heard; family: KeySet | null; listening: boolean; relayed: Uint8Array; fan: FanReading; paused: Paused; resumed: Gap };
+/** `arrival`: a message from another member of this family, heard for the first time. */
+type Events = { reading: Reading; packet: Heard; arrival: Heard; family: KeySet | null; listening: boolean; relayed: Uint8Array; fan: FanReading; paused: Paused; resumed: Gap };
 
 class App extends EventTarget {
   family: KeySet | null = null;
@@ -203,7 +204,9 @@ class App extends EventTarget {
     // A valid packet can still carry an impossible place (the codec allows 0..15): show nothing, as the shed ledger does.
     // A ledger digest carries no place: its six payload bytes are all digest.
     if (r.type !== TYPES.LEDGER_HEAD && (r.payload.level < 1 || r.payload.level > 6 || r.payload.sector > 3)) return;
-    this.emit('packet', { decoded: r, bytes, at: Date.now() });
+    const heard = { decoded: r, bytes, at: Date.now() };
+    this.emit('packet', heard);
+    if (this.family && r.keySet === this.family.id && !r.duplicate && r.payload.member !== this.member) this.emit('arrival', heard);
   }
 
   /** Plays packet bytes as sound after any packet already on air; resolves when playback ends. */
@@ -233,6 +236,36 @@ class App extends EventTarget {
 }
 
 export const app = new App();
+
+declare const __APP_VERSION__: string; // package.json's version (vite.config.ts)
+export const VERSION = __APP_VERSION__;
+
+/** What the active service worker says: `ready` once every file of its build is in its cache, and `build`, the
+ *  build's id (its cache name). Null with no worker (first visit still loading, dev, blocked) or no answer in time. */
+export async function offlineCopy(waitMs = 3000): Promise<{ ready: boolean; build: string } | null> {
+  const w = (await navigator.serviceWorker?.getRegistration().catch(() => undefined))?.active;
+  if (!w) return null;
+  const ch = new MessageChannel();
+  w.postMessage('ready?', [ch.port2]);
+  return new Promise((ok) => { ch.port1.onmessage = (e) => ok(e.data); setTimeout(ok, waitMs, null); });
+}
+
+/** Calls `show(apply)` when a newer build has installed and waits; `apply` (the Update tap) switches to it and reloads.
+ *  Nothing switches on its own: the worker never skips waiting unless told. */
+export async function onUpdate(show: (apply: () => void) => void) {
+  const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+  if (!reg) return;
+  const offer = (w: ServiceWorker) => show(() => {
+    w.addEventListener('statechange', () => { if (w.state === 'activated') location.reload(); });
+    w.postMessage('skip');
+  });
+  if (reg.waiting && reg.active) offer(reg.waiting);
+  reg.addEventListener('updatefound', () => {
+    const w = reg.installing;
+    // The first install has no active build to replace: it simply becomes the offline copy.
+    w?.addEventListener('statechange', () => { if (w.state === 'installed' && reg.active) offer(w); });
+  });
+}
 
 /** Time of day for a Unix minute, as the reader's clock shows it. */
 export const clock = (minute: number) => new Date(minute * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
