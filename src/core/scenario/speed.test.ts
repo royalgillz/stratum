@@ -5,8 +5,9 @@ import { sevenDay } from './seven-day.ts';
 
 describe('headless run speed', () => {
   // @spec SCEN-009
-  // SCEN-009 is a laptop budget; shared CI runners vary too much in speed, so CI skips the wall-time check (digest.test.ts still pins the output there).
-  it.skipIf(!!import.meta.env.CI).each([
+  // SCEN-009 is a laptop budget: it runs under npm run test:slow (--mode slow). Shared CI runners vary too much in speed,
+  // so CI skips the wall-time check (digest.test.ts still pins the output there).
+  it.runIf(import.meta.env.MODE === 'slow' && !import.meta.env.CI).each([
     ['directorate', 7, 3000],
     ['stratum', 7, 3000],
     ['directorate', 30, 10000],

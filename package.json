@@ -9,6 +9,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview --host",
     "test": "vitest run --passWithNoTests",
+    "test:slow": "vitest run --mode slow src/core/scenario/speed.test.ts src/core/adapters/index.test.ts src/district/district.test.ts",
     "typecheck": "tsc",
     "harness": "node harness/run.ts",
     "harness:ablations": "node harness/ablations.ts",
@@ -16,6 +17,9 @@
     "score:enf": "node harness/enf.ts",
     "score:gecco": "node harness/gecco.ts",
     "check": "node scripts/check.mjs",
+    "guard:dist": "node scripts/guard-dist.mjs",
+    "evidence:check": "node scripts/evidence-check.mjs",
+    "hooks": "node scripts/words.mjs --install",
     "e2e": "playwright test"
   },
   "devDependencies": {

@@ -20,13 +20,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck
       - name: Tests
         run: npm test
+      - name: Slow tests (checked multi-week runs)
+        run: npm run test:slow
       - name: Spec links and src/core rules
         run: npm run check
       - name: Build
@@ -39,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium

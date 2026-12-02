@@ -113,7 +113,8 @@ describe('audio clock', () => {
     }
   });
 
-  it('shows the demo sector going dark inside the Level 5 act under the Directorate and lit under STRATUM', () => {
+  // Two runs to hour 75: npm run test:slow (--mode slow), not the default run.
+  it.runIf(import.meta.env.MODE === 'slow')('shows the demo sector going dark inside the Level 5 act under the Directorate and lit under STRATUM', () => {
     for (const policy of ['directorate', 'stratum'] as const) {
       const run = createRun(sevenDay, 1, policy, { check: false });
       const act = run.script.acts.find((a) => a.title === 'Level 5 goes dark: deepest first')!;

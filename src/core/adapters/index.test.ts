@@ -316,7 +316,8 @@ describe('createAdapters', () => {
   });
 
   // @spec ADAPT-POLICY-002, ADAPT-POLICY-005, ADAPT-POLICY-007
-  it('writes only its own sub-fields, keyed s00 to s23, with pools at capacity times grid served, through checked seven-day and stress-week runs', () => {
+  // Two checked weeks under both policies, about 3 minutes: npm run test:slow (--mode slow), not the default run.
+  it.runIf(import.meta.env.MODE === 'slow')('writes only its own sub-fields, keyed s00 to s23, with pools at capacity times grid served, through checked seven-day and stress-week runs', () => {
     // The stress week reaches paths the seven-day run does not: four farm cut-offs, supply below every life floor, a sealed-band plan.
     for (const script of [sevenDay, stressWeek]) {
       for (const p of POLICIES) {
