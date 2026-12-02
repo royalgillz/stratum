@@ -51,6 +51,7 @@
 @keyframes ring { from { box-shadow: 0 0 0 0 var(--t); } to { box-shadow: 0 0 0 16px transparent; } }
 @media (prefers-reduced-motion: reduce) { .listen-card.pulse { animation: none; } }
 
+#fan:empty, #micinfo:empty { display: none; }
 #fan { font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; }
 #fan:focus { outline: none; }
 #fan:focus-visible { outline: 3px solid var(--accent); }

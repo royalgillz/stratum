@@ -70,6 +70,7 @@ const ROWS = ['hum', 'odds', 'fan', 'family'] as const;
 export function mountListen(root: HTMLElement) {
   root.innerHTML = `
     <h2>${t('listen.title')}</h2>
+    <div role="status"><button id="gap" class="notice" hidden><span id="gapText"></span><span class="muted">${t('listen.gapHide')}</span></button></div>
     <details id="yourLevel" class="yourlevel" hidden>
       <summary><span id="levelTitle">${t('listen.level.title')}: <span id="levelWord"></span></span><span class="sevdots" aria-hidden="true">${ROWS.map((r) => `<span id="dot-${r}" class="dot"></span>`).join('')}</span></summary>
       <div class="level-rows">${ROWS.map((r) => `<button id="row-${r}" class="level-row"><span class="dot" aria-hidden="true"></span><span></span></button>`).join('')}</div>
@@ -96,7 +97,6 @@ export function mountListen(root: HTMLElement) {
       <p id="relayCount" role="status" aria-live="polite"></p>
       <p class="threat muted">${t('listen.threat')}</p>
     </section>
-    <div role="status"><button id="gap" class="notice" hidden><span id="gapText"></span><span class="muted">${t('listen.gapHide')}</span></button></div>
     <p id="fan" role="status" aria-live="polite" tabindex="-1"></p>
     <p id="replay" class="muted">${esc(replaySummary())}</p>
     <details id="replayMore"><summary>${t('listen.replay.more')}</summary><p class="muted">${esc(replayText())}</p><p class="muted">${esc(replayDetails())}</p></details>
@@ -291,7 +291,8 @@ export function mountListen(root: HTMLElement) {
   mountSettings(() => ['time,t_s,level_db,baseline_db,floor_db,running_db,steady,state', ...fanLog].join('\n'));
 
   // Not hearing is never shown as a reading, so a silenced microphone never reads NO HUM, and the fan line waits too.
-  // On hearing again, the gap line says what was missed until it has been on screen for 60 s in all, or is tapped.
+  // On hearing again, the gap line (above the card, so it is seen) says what was missed until it has been on screen for
+  // 60 s in all, or is tapped.
   new IntersectionObserver(([e]) => (onScreen = e.isIntersecting)).observe(gapEl);
   setInterval(() => { if (!gapEl.hidden && onScreen && !document.hidden && ++seen >= GAP_SEEN_S) gapEl.hidden = true; }, 1000);
   gapEl.onclick = () => (gapEl.hidden = true);
