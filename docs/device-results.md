@@ -54,7 +54,7 @@ The same phone and laptop, the live site at main `d0a9670`, run sheet Parts I to
 | I | Fan off while talking: alert | | Not reported | |
 | J | Coughs counted (of 10) | close range | Fail | About 2 of 10 coughs counted, even close to the phone. Preview of branch `air/cough-ready` only; not merged, it stays experimental |
 | J | False counts in 5 min of talk, clap, drop | | Not reported | |
-| K | OK verified / sent | 30 cm, 1 m, 3 m | Pass | 10 of 10 verified at 1 m and 10 of 10 at 3 m, with no rejects (shipped codec, District 7 gateway); sends at 30 cm were verified too. Gateway log below (one run) |
+| K | OK verified / sent | 30 cm, 1 m, 3 m | Pass | 10 of 10 verified at 1 m and 10 of 10 at 3 m, with no rejects (shipped codec, District 7 gateway); sends at 30 cm were verified too. Gateway log below (one run). From only 10 trials at each distance, the failure rate could still be up to 26% (one-sided 95%, rule of three: 1 - 0.05^(1/n)) |
 | K | Clips filmed (A and F) | | Done | `tiers.mp4`: the Fold on Listen during judge mode's story; `send.mp4`: the Fold sending OK and the District 7 board |
 | L1 | Tap count: AMBER at about 50 taps | | Pass | AMBER at N = 47, on the phone |
 | L1 | Tap count: GREEN at about 30 taps | | Pass | GREEN at N = 35, on the phone |
@@ -74,6 +74,23 @@ The same phone and laptop, the live site at main `d0a9670`, run sheet Parts I to
 Gateway log, Part K (laptop, District 7): 10 consecutive lines "Verified OK from member 232 · LIVE", 5 s apart, from 6:59:28 pm to 7:00:18 pm, with no rejects.
 
 Also seen: on District 7, at the end of day 7 the clock line ("World time end of day 7 · grid 400.000 Hz, GREEN · Directorate rule, seed 1 · SIMULATED") stops and takes a while to continue. Not investigated.
+
+## Not tested on a device yet: wave 2 (Dec 2 2026)
+
+Everything below shipped after the Nov 19 and 20 runs. Until the founder's run (FT-08) is recorded here, each is "not tested on a device".
+
+| Check | Run sheet | Result |
+| --- | --- | --- |
+| The new phone shell (app bar, bottom tab bar, Settings sheet, first-run card) on the Galaxy Z Fold 7 inner and cover screens | Part H, Part N | Not tested on a device |
+| The alert banner's repeat buzz and flash every 30 s until Seen, on any tab | Part N | Not tested on a device |
+| Three short taps for a public HOLD WATER or ROUTE alert | Part L3 | Not tested on a device |
+| The "STRATUM is not listening" notice with the screen locked, and a tap on it opening the app | Part N | Not tested on a device |
+| PAUSED and Resume listening: screen off, a phone call during listening, the microphone permission revoked | Part A | Not tested on a device |
+| Judge mode heard at 30 cm after chaptering (Calibrate plays the calibration in real time) | Part A | Not tested on a device |
+| District 7's new layout: both maps on the inner screen, stacked on the cover screen | Part G | Not tested on a device |
+| The Ready offline chip and the Update prompt on the installed app | Part H | Not tested on a device |
+
+The Nov 20 pass of Part N2 (alert patterns, repeat, flash, wake lock) was on the earlier shell; it stays as recorded above.
 
 ## Not run on a device
 

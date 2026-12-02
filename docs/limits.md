@@ -16,6 +16,14 @@ Stated plainly, so nobody finds them for us.
   they control.
 - The Directorate baseline follows stated rules (deepest levels cut first, proportional rationing,
   daily lab tests, clinic counts, a daily bulletin). A different Directorate would give different numbers.
+- The page's "first difference" between the two rules counts what the maps print (lamp state and the H, F, W and M
+  marks), so for seeds 1 and 2 it is a medicine mark at day 2, 00:01, six hours before the first power difference.
+- A jump lands on the marked 60 s world step; one that lands inside a REAL TIME act plays the rest of the act at 1x. A
+  jump back replays the seed from the start (LIVE packets heard are injected again at time 0, as Restart does). The
+  marks are found by a pre-pass in 30 to 120 ms slices: a jump to a mark not yet found shows "Finding ..." until it is
+  (about 2 s of processor time on a laptop for the day-4 cut).
+- Sector notes hold for the seven-day week only and are hidden in the stress week. People at risk uses the 27.5 °C
+  working-area heat limit, not a survivability limit, and the 30% life floor (`docs/coverage.md`).
 - The world steps once a simulated minute. A plant trip collapses the hum at once, but the shed that
   follows lands on the next step, so in a real-time act the hum stays collapsed for up to a minute.
 - The grid model is linear and valid only inside the tracker band. A shortfall above 1.25% of load
@@ -87,6 +95,18 @@ Stated plainly, so nobody finds them for us.
 - Surface reception of 500 people a day for District 7 is an assumption, and it sets the length of the move.
 - Every model constant is an assumption unless `docs/params.md` gives a source.
 
+## Judge mode
+
+- **Play** fast-forwards the 30 s calibration through the same tracker and says so. A real phone listening to the
+  story cannot follow a fast-forward: press **Calibrate**, which plays it in real time (run sheet Part A). The 30 cm
+  pairing after chaptering is not yet retested on a device.
+
+## Small samples
+
+- Every all-success count is a small sample: 10 of 10 OKs at 1 m and at 3 m, the spike's 20 of 20, GECCO's 22 of 22.
+  The pages state each one's one-sided 95% upper bound (rule of three): from only 10 trials the failure rate could
+  still be up to 26%, from 20 up to 14%, from 22 up to 13%.
+
 ## What the warning cannot do
 
 - The hum shows when the grid is stressed. It cannot say which level will be cut. The ledger of
@@ -135,11 +155,14 @@ Stated plainly, so nobody finds them for us.
   again: if Android closes the hidden page, listening must be started again and that gap is not logged. A
   screen-on black pocket mode and an Android app that listens with the screen off are on the roadmap
   (`ROADMAP.md`), not built.
+- The "STRATUM is not listening" notice (off until turned on in Settings) is posted when the page hides while
+  listening, with its own buzz, and stays until tapped or until listening starts again. Android 8 and later may
+  ignore a web notice's vibration pattern and use the channel's own. The notice is not tested on a device.
 - A phone that is off misses what was sent meanwhile: relays pass a packet on within seconds, then forget it.
   Catch-up by sound is on the roadmap (`ROADMAP.md`).
 - Phone charging is treated as a small guaranteed minimum in the fair-share rule.
 - Battery relay boxes in stairwells are roadmap, not built.
-- Offline works only after one visit with network, and an update is picked up on the next visit with network; a page whose network takes more than 3 s to answer opens the saved copy instead.
+- Offline works only after one visit with network. The app then runs from its saved copy, online or not; a new version downloads on a later visit with network and runs only after **Update** is tapped (or once every STRATUM tab has closed). The **Ready offline** chip shows once every file is saved; About counts the requests that left the site, but sees only what the page loaded (Resource Timing), not the browser's own requests or an extension's.
 
 ## Sound messages
 
@@ -182,12 +205,15 @@ Stated plainly, so nobody finds them for us.
 - Tiers show a shape as well as colour (● GREEN, ▲ AMBER, ■ RED), and sound transfer needs no hearing from the user.
   In Chrome on Android the phone also vibrates while the page is on screen (not with the screen off; on the Galaxy
   Z Fold 7 the 200 ms buzz felt weak; 500 ms pulses were clearly felt on a retest). Each alert has its own pattern: one
-  long buzz at AMBER, three short and three long at RED, long-short-long for a fan stop, two short taps for a family need or the first
-  public water or route alert at a place (**Vibrate on alerts** on the Listen tab). RED and a fan stop buzz again every
+  long buzz at AMBER, three short and three long at RED, long-short-long for a fan stop, two short taps for a family need, three short taps for a public
+  water or route alert (**Vibrate on alerts** on the Listen tab). RED and a fan stop buzz again every
   30 s until **Seen** is tapped in the banner at the top of the page, or the alert clears. AMBER flashes the screen amber,
   RED and a fan stop flash it red (a static border under reduced motion). The screen is kept awake while listening,
   where the browser allows it. These patterns, the repeat, the flash and the wake lock were tested on the Galaxy Z Fold 7
-  and work; the buzz strength is set by the phone's own settings. A screen reader announces the
+  on Nov 20 and work; the buzz strength is set by the phone's own settings. Since Dec 2 one banner under the app bar
+  carries every alert on every tab, and public alerts have their own three-tap buzz: the new banner, its repeat and
+  the new buzz are not tested on a device. At 200% zoom on a small phone, an active banner plus the two-row tab bar
+  leave about half the screen for the tab. A screen reader announces the
   same events on any tab, a public alert with its sender count (`src/phone/alerts.ts`). iPhone browsers and Firefox
   for Android have no web vibration. The app was not tested with
   deaf, blind or non-reading users.

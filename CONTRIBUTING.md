@@ -19,11 +19,11 @@ Security problems go through [SECURITY.md](SECURITY.md), not a public issue.
 | Command | What it runs | Time on one Windows laptop |
 | --- | --- | --- |
 | `npm run typecheck` | `tsc` over the whole repo | under a minute |
-| `npm test` | Vitest: every unit test except the slow ones; includes `src/district/claims.test.ts` | about 2 min |
+| `npm test` | Vitest: every unit test except the slow ones; includes `src/district/claims.test.ts` | about 2 to 3 min |
 | `npm run test:slow` | wall-clock budgets and the checked multi-week runs (`speed.test.ts`, `adapters/index.test.ts`, `district.test.ts`) | about 4 to 7 min |
 | `npm run check` | spec links, `[x]` specs cited by a test, `src/core` rules, no em-dash in any tracked text file | seconds |
-| `npm run build`, then `npm run guard:dist` | the build, then the release guard: no key material, `.env` files, spike pages or locally excluded paths in `dist/` | about a minute |
-| `npm run e2e` | Playwright on seven projects (below) | about an hour with one worker |
+| `npm run build`, then `npm run guard:dist` | the build, then the release guard: no key material, `.env` files, spike pages or locally excluded paths in `dist/` | under a minute |
+| `npm run e2e` | Playwright on seven projects (below), 1,065 tests | 35 min with `--workers=2` |
 | `npm run evidence:check` | regenerates every file in `public/evidence/` and fails on any byte difference | about 26 min with two jobs |
 
 CI runs typecheck, both unit tiers, `check`, the build and the guard in one job, `evidence:check` in its own job, and

@@ -11,7 +11,7 @@ Sources: the packet codec (`src/core/packet`, design `docs/intent/packet/packet-
 - **Seizes:** takes a resident's phone, locked or unlocked.
 - **Does not have:** a family's six words, unless a person or a phone gives them up.
 
-Out of scope: malware on the phone, a compromised browser, and a modified app served by the host on any visit with network (pages load network-first over https; the saved copy is used only offline or when the network takes more than 3 s).
+Out of scope: malware on the phone and a compromised browser. The host is trusted on the first visit and for every update (see "The page itself" below).
 
 ## What is on air
 
@@ -69,13 +69,22 @@ The phone keeps in the browser's storage:
 
 - the family's six words, in plain text;
 - its member number, its chosen level and sector, and the nicknames given to family members;
-- the relay and vibration settings.
+- the relay and vibration settings, and the display and notice choices (night colours, readable font, the not-listening notice, the first-run card dismissed);
+- the listening log: the last 20 times listening stopped and started again, with the reason (screen off, microphone silenced, and so on).
 
-The inbox, the family board, the relay counts and the seen-set are kept in memory only and are gone when the page reloads or closes.
+The inbox, the family board, the alert history in Settings, the relay counts and the seen-set are kept in memory only and are gone when the page reloads or closes.
 
 So anyone holding the phone unlocked, or a copy of its browser data, can read the six words, then read every recorded packet of that family and send as the family. **Leave family** (Family tab) deletes the words; the member number, place and nicknames stay until the browser's site data is cleared. A locked phone is protected only as far as the phone's own lock protects browser data.
 
 The demo family's words in judge mode, District 7 and the run sheet (`abandon ability able about above absent`) are public, and so are the words of the family used in the Nov 19 and 20 device tests (`marine artist crucial donate census craft`, shown in the run sheet and the device screenshots). Never use either for a real family.
+
+## The page itself
+
+**Updates.** The first visit saves every file of the build on the phone (the service worker's cache). From then on every page, script and file comes from that saved build, so a changed server cannot change the running app. A new build downloads and waits: the app shows **New version ready: Update** and switches only when the user taps Update, or, as browsers do, once every STRATUM tab has closed. The limits: the first visit, and the build a user taps Update for, come from whoever serves the site; the browser always fetches the worker script (`sw.js`) from the server itself, so a changed worker is still trusted; and after every STRATUM tab closes, the next open runs the waiting build. Settings, About shows the version and build, and counts the requests that left the site (from Resource Timing: what the page loaded, not the browser's own requests or extensions). Signed releases are on the roadmap.
+
+**Content-Security-Policy.** The build puts a CSP meta tag first in every page: `default-src 'self'`; `script-src 'self' 'wasm-unsafe-eval'` plus the hash of each inline script (the worker registration line); `style-src 'self'` plus the hash of each inline style block; `connect-src 'self' data:`; `object-src 'none'`; `base-uri 'none'`; `form-action 'self'`. So nothing injected into a page runs, and a page can fetch only from its own site. The two exceptions are both for the sound modem: ggwave is WebAssembly (`'wasm-unsafe-eval'`) and loads its embedded module from a `data:` address. ggwave's start-up code built two functions from strings, which the policy blocks; the build replaces both with closures that do the same, and stops if the library no longer matches. A meta tag cannot set `frame-ancestors` or a report address: those need a response header from the host, which the site does not set yet.
+
+**Release guard.** `npm run guard:dist` fails the build if `dist/` holds key material (key and keystore files, or a PEM private key in any file), `.env` files, spike pages or any path the local git exclude file names. CI runs it after every build.
 
 ## What a user can do today
 

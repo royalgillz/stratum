@@ -16,9 +16,9 @@ Site: `https://stratum-nine-swart.vercel.app` (all links below start with it).
 
 1. Laptop: open `/src/district/judge.html`.
 2. Phone: open `/src/phone/`.
-3. Phone: tap the **Listen** tab, then **Start listening**. If Chrome asks, tap **Allow** for the
-   microphone.
-4. Laptop: click **Play the 90-second story**. Check that the button next to it says **Sound: on**. Do not press Skip: the listening phone needs the full 30 s calibration.
+3. Phone: tap the **Listen** tab (the tabs are along the bottom), then **Start listening**. If a card "New here?" is
+   on the screen, tap **Got it** first. If Chrome asks, tap **Allow** for the microphone.
+4. Laptop: press **Calibrate** (the first jump point on the story's control bar) with **Sound** pressed. Calibrate plays the 30 s calibration in real time, while **Play** fast-forwards it, which a listening phone cannot follow.
 5. Watch the phone. Do not move it. Expected, roughly:
    - 0 to 30 s: CALIBRATING
    - about 34 s: GREEN
@@ -26,6 +26,25 @@ Site: `https://stratum-nine-swart.vercel.app` (all links below start with it).
    - about 75 s: RED
    - about 82 s: NO HUM (the story cuts the power)
 6. Write down the times you saw each tier.
+
+The laptop's story runs in five steps after the calibration, "STEP 1 OF 5" to "STEP 5 OF 5": GREEN, AMBER, RED, Cut and
+OK arrives. Each step starts on judge mode's own tracker reading (or, for the last, the decoded OK), so the laptop's
+steps and the phone's tiers should change within a second or two of each other.
+
+### A2 (about 5 minutes): when the phone stops hearing
+
+The phone must say when it is not listening, never show NO HUM for a microphone it cannot hear.
+
+1. Phone: listening on **Listen**. Press the power button to turn the screen off, wait 30 s, turn it on again and
+   unlock. Expected: **PAUSED: not listening** with "Stopped HH:MM. Reason: screen off or app in background." and the
+   button reads **Resume listening**. Tap it: listening again, and a line such as "Listening stopped 21:04, resumed
+   21:05 (1 min not heard)".
+2. Phone: while listening, take or make a short phone call, then come back to Chrome. Expected: PAUSED with the reason
+   "microphone silenced" or "sound interrupted", then the same line after **Resume listening**.
+3. Phone: Chrome's address bar, the icon left of the address, **Permissions**, turn the microphone off, then back to
+   the page. Expected: PAUSED with the reason "microphone stopped". Allow the microphone again and tap **Resume
+   listening**.
+4. Open **Listening log** on the Listen tab, tap **Save listening log**, and send the CSV with your notes.
 
 If the phone never leaves CALIBRATING: move it to 15 cm, raise the laptop volume, and play again.
 
@@ -66,27 +85,31 @@ Leave the phone listening from Part A (Listen tab, **Pass on messages for others
 
 ## Part E (rung 2): judge mode with no phone
 
-1. Laptop: open `/src/district/judge.html`, click **Play the 90-second story**, mute the sound.
-2. Expected: the drawn phone goes CALIBRATING, GREEN, AMBER, RED, NO HUM, and at about 85 s an OK
-   arrives in its inbox. Every number on screen carries SIMULATED, LOOPBACK or LIVE.
+1. Laptop: open `/src/district/judge.html`. Before Play the drawn phone is on screen, reading **Ready**. Click
+   **Play the 90-second story**, then **Sound** so it is not pressed (a muted run).
+2. Expected: the calibration is fast-forwarded (the page says so), then the drawn phone goes GREEN, AMBER, RED, NO HUM,
+   and an OK arrives in its inbox. The story ends on a receipt of the run (AMBER and RED seconds before the cut, NO HUM
+   after it, 1 OK decoded from 25 bytes, SIMULATED) with focus on **Next: the evidence**. Every number on screen
+   carries SIMULATED, LOOPBACK or LIVE.
 
 ## Part F (rung 3, district): the phone's OK reaches District 7
 
 Close the laptop tab that played the second phone, so only the real phone sends.
 
-1. Laptop: open `/src/district/` and press **Ctrl+Shift+R** once, so the newest version loads.
-2. Laptop: scroll down to **Gateway: phones in this room**. In the **Family words** box, delete what is there and type
-   the six words shown on the phone's **Family** tab (for example `marine artist crucial donate census craft`).
-3. Laptop: click **Listen for phones**. If Chrome asks, click **Allow** for the microphone. The button greys out and the
-   line under it says "Listening".
+1. Laptop: open `/src/district/` and press **Ctrl+Shift+R** once, so the newest version loads. The week starts playing
+   on its own: press **Pause** (or any key) first.
+2. Laptop: under the maps, click the **Phones in this room** tab. In the **Family words** box, delete what is there and
+   type the six words shown on the phone's **Family** tab (for example `marine artist crucial donate census craft`).
+3. Laptop: click **Listen for phones** (in the **Heard by sound** tile under the maps). If Chrome asks, click **Allow**
+   for the microphone. The button greys out and the line under it says "Listening".
 4. Phone: tap **Report**. Set **Level** to `5` and **Sector** to `B`.
 5. Phone, 30 cm from the laptop: tap **I am OK**. In the dialog tap **Family only**, then **Send now**. Keep the phone
    still while it chirps (about 3 s).
-6. Laptop, within about 5 s, two things (you do not need to press Play):
+6. Laptop, within about 5 s, two things in the **Phones in this room** tab (you do not need to press Play):
    - under **Heard**, a line `Verified OK from member <number> · LIVE`
-   - under **Family board: the demo family** (just above the gateway), a row for that member marked LIVE
-7. Laptop: scroll to the top and click **STRATUM rule**, scroll back down: the LIVE row is still on the board. Scroll up,
-   click **Directorate rule**: still there. Click **Play**, wait 10 s: still there. Click **Pause**.
+   - under **Family board: the demo family**, a row for that member marked LIVE
+7. Laptop: in the control bar at the top, switch the rule to **STRATUM**: the LIVE row is still on the board. Switch to
+   **Directorate**: still there. Click **Play**, wait 10 s: still there. Click **Pause**.
 
 If the log says `Rejected: not this family`, the words in the laptop box differ from the phone's.
 
@@ -94,7 +117,9 @@ If the log says `Rejected: not this family`, the words in the laptop box differ 
 
 Laptop first (about 10 minutes), then a short pass on the phone.
 
-1. Laptop: on `/src/district/`, click **Restart** and scroll to **Results so far, fifteen problems**.
+1. Laptop: on `/src/district/`, press **Pause** if the week is playing on its own, click **Restart**, and open the
+   **Results** tab under the maps (**Results so far, fifteen problems**). Both rules' maps are on screen side by side
+   (stacked on a phone), each with its people-at-risk number above it.
    - Fifteen rows numbered **1.** to **15.**
    - Under each title: "higher is better" or "lower is better", then "figure: SIMULATED · Tier:" and one or more badges
      (Live, Modelled, Roadmap).
@@ -106,14 +131,13 @@ Laptop first (about 10 minutes), then a short pass on the phone.
    - each cell has a thin bar along its bottom edge (food store), and the **Surface:** line above L1 changes from
      "no reading yet" to a band
    - the table fills with numbers or words such as "no outbreak"
-3. At the end: the caption reads **Week ended · press Restart to replay** and the clock **end of day 7**. Click
-   **STRATUM rule**: the map and the table show the same week under STRATUM.
-4. Click **Stress week**. The caption starts **Stress week: built so STRATUM also loses.** Click **Play** and wait for
+3. At the end: the caption reads **Week ended · press Restart to replay** and the clock **end of day 7**. Switch the
+   rule to **STRATUM** in the control bar: the panels show the same week under STRATUM.
+4. Click **Stress week** in the control bar (under **More** on a phone). The caption starts **Stress week: built so STRATUM also loses.** Click **Play** and wait for
    **Week ended** (about 3 minutes). Check in the table:
    - row **13**: STRATUM's value is worse than the Directorate's
    - row **14**: the two values are the same
-5. Scroll to the top and click the **coverage matrix** link in the first paragraph (or open
-   `/src/district/coverage.html`). Check:
+5. Click **Evidence** in the site bar at the top (or open `/src/district/coverage.html`). Check:
    - fifteen cards, numbered 1 to 15, each with badges, **Mechanism:**, **Metric:** and a small table
    - the table rows are "Seven-day week, 20 seeds" and "Stress week, 20 seeds", each with a verdict under the name
      ("Directorate better", "STRATUM better" or "tie") and a value per rule; some have grey "beside it:" rows
@@ -127,8 +151,9 @@ Laptop first (about 10 minutes), then a short pass on the phone.
 
 ## Part H (should list): offline and install on the phone
 
-1. Phone, with Wi-Fi or data on: open `/src/phone/` in Chrome. Wait 5 s, then pull down to reload, and reload once more.
-   (The first visit saves the app on the phone; the reloads make sure the newest version is the one saved.)
+1. Phone, with Wi-Fi or data on: open `/src/phone/` in Chrome. Wait until the app bar at the top shows **Ready
+   offline**: every file is saved on the phone. If a bar says **New version ready**, tap **Update** and wait for the
+   chip again. (The app never switches to a new version on its own; Settings, About shows the version and build.)
 2. Chrome's three-dot menu (top right): tap **Add to Home screen** or **Install app**. In the box that opens tap
    **Install** (or **Add**, then **Add** again). Go to the home screen: a STRATUM icon (blue square, white bars) is there.
 3. Swipe down from the top of the screen and tap **Airplane mode**. Check that the Wi-Fi icon is off too (some phones
@@ -147,7 +172,7 @@ Phone model and Chrome version: Chrome three-dot menu, **Settings**, **About Chr
 
 You need a fan you can switch off: a desk fan, a box fan or a bathroom extractor. About 15 minutes.
 
-1. Phone: open `/src/phone/`, pull down to reload twice, tap **Listen**, **Start listening**.
+1. Phone: open `/src/phone/` (tap **Update** if a bar offers a new version), tap **Listen**, **Start listening**.
 2. Quiet room first, fan off, phone on the table: wait 1 minute. Under the reading, the Air line says
    **Fan: listening for a steady fan · LIVE**. It must not say "running".
 3. Switch the fan on, phone 1 m away, pointing at it. Within about 30 s the line says **Fan: running · LIVE**.
@@ -203,8 +228,8 @@ laptop speaker, bottom edge facing it). L5 at the end is optional and takes 15 m
 | L4 | Laptop and phone | `/src/district/` and `/src/phone/`, Family | 4 |
 | L5 (optional) | Laptop (three windows) and phone | as L2 and L3, then Ledger | 15 |
 
-Before you start: phone, open `/src/phone/` and pull down to reload twice (the newest version, and an empty ledger: it lives
-in the page's memory only).
+Before you start: phone, open `/src/phone/`, tap **Update** if a bar offers a new version, and pull down to reload once
+(an empty ledger: it lives in the page's memory only).
 
 ### L1: the 60-second tap count (phone alone)
 
@@ -229,8 +254,7 @@ seem to be missing"), you started late or stopped early: tap **Count again** and
 1. Phone: tap **Report**. Set **Level** to `3` and **Sector** to `A`. (The odds line shows only once a level is chosen.)
 2. Phone: tap **Listen**, then **Start listening** (allow the microphone if asked). Untick **Pass on messages for others** for
    the rest of Part L, so the phone's own relay chirps do not talk over the laptop.
-3. Laptop: open `/src/district/judge.html`, check the button says **Sound: on**, click **Play the 90-second story**. Do not
-   press Skip.
+3. Laptop: open `/src/district/judge.html` and press **Calibrate** (the first jump point on the story's control bar) with **Sound** pressed. Calibrate plays the 30 s calibration in real time, while **Play** fast-forwards it, which a listening phone cannot follow.
 4. Watch the phone. Under the tier and the "mHz below normal" line:
    - at GREEN (about 34 s): no odds line;
    - at AMBER (about 63 s): **Level 3: no data yet (needs reports from 3 phones)**;
@@ -275,16 +299,17 @@ Pass: the four HOLD WATER rows read 1, 1, 2 and 3 senders, "unconfirmed" on the 
 
 ### L4: the ledger digest by sound from District 7
 
-1. Laptop: open `/src/district/` in a new tab and press **Ctrl+Shift+R** once. Leave **Sound: off**: its hum
-   would reach the listening phone and end the stress event L5 needs.
-2. Click **STRATUM rule** at the top (the Directorate rule keeps no measured record, so it has no digest to send). Click
-   **Play**, wait about 20 s, click **Pause**.
-3. Scroll to **Ledger: measured beside official**. On the line "Head digest, first 16 bytes of the measured chain:" write down
-   the bold part (the first 12 characters).
-4. Scroll down to **Gateway: phones in this room** and click **Send ledger digest** (no need to click Listen for phones). The
+1. Laptop: open `/src/district/` in a new tab and press **Ctrl+Shift+R** once. The week starts playing on its own:
+   press **Pause**. Leave **Sound** (under **More**) not pressed: its hum would reach the listening phone and end the
+   stress event L5 needs.
+2. In the control bar, switch the rule to **STRATUM** (the Directorate rule keeps no measured record, so it has no
+   digest to send). Click **Play**, wait about 20 s, click **Pause**.
+3. Open the **Ledger** tab under the maps (**Ledger: measured beside official**). On the line "Head digest, first 16
+   bytes of the measured chain:" write down the bold part (the first 12 characters).
+4. In the same tab, click **Send ledger digest** (no need to click Listen for phones). The
    line under it reads **Playing digest XXXXXXXXXXXX of the SIMULATED STRATUM ledger…**, the laptop chirps about 3 s, then
    **Sent by sound: digest XXXXXXXXXXXX of the SIMULATED STRATUM ledger. A listening phone shows it in its Family tab inbox.**
-   If it says "Not sent: ...", check that **STRATUM rule** is shown, click **Play** again, wait longer, **Pause**, and send again.
+   If it says "Not sent: ...", check that the STRATUM rule is shown, click **Play** again, wait longer, **Pause**, and send again.
 5. Phone, still on **Family**, within about 10 s, a new row at the top of the inbox:
    **Public ledger digest heard: XXXXXXXXXXXX, compare with the District 7 screen · packet LIVE, sent HH:MM · public**
 
@@ -301,12 +326,12 @@ falls back to GREEN. Do not reload the phone page during L5: the ledger is in it
 2. In each of the three windows from L3: **Report** (level 3, sector A), **🔌 Power cut here**, choose **Everyone nearby**,
    **Send now**, waiting for the chirps to end each time.
 3. Phone: **Ledger**. Expected: **Reports heard (LIVE): ... 3 public** (more if you resent one).
-4. Laptop: in the judge tab click **Play the story again** (Sound on). Phone: **Listen**. As soon as the phone shows **● GREEN: normal** (about 34 s), close
+4. Laptop: in the judge tab click **Play again** if the story has ended, then **Calibrate** (Sound pressed). Phone: **Listen**. As soon as the phone shows **● GREEN: normal** (about 34 s), close
    the judge tab, before AMBER can come back. Note the time.
 5. Wait 11 minutes. Keep the phone screen on (tap it now and then) with Chrome and this page in front.
 6. Phone: **Ledger**. Expected: row **3**, under both **▲ AMBER** and **■ RED**: **67%** and "1 cut in 1 observed event". Other rows:
    "no data yet".
-7. Laptop: open `/src/district/judge.html`, **Play the 90-second story**. Phone: **Listen**. At AMBER the line reads
+7. Laptop: open `/src/district/judge.html`, **Calibrate** with **Sound** pressed. Phone: **Listen**. At AMBER the line reads
    **Level 3: cut in 1 of 1 past AMBER event, odds 67% · LIVE**; at RED **Level 3: cut in 1 of 1 past RED event, odds 67% · LIVE**.
 
 Pass: 67% on the Ledger tab and the same figure on the Listen line at AMBER and RED.
@@ -318,9 +343,10 @@ At the end of Part L: phone, **Listen**, tick **Pass on messages for others** ag
 District 7 tallies every report it hears by type and place, with the number of different senders. Phone 30 cm from the
 laptop, as in Part F.
 
-1. Laptop: open `/src/district/` and press **Ctrl+Shift+R** once. Scroll down to **Gateway: phones in this room** and click
-   **Listen for phones** (click **Allow** if Chrome asks). The line under it says "Listening". Just below the gateway, the
-   panel **Heard by sound: reports** reads "No reports heard yet."
+1. Laptop: open `/src/district/` and press **Ctrl+Shift+R** once, then **Pause** (the week plays on its own). Click
+   **Listen for phones** in the **Heard by sound** tile under the maps (click **Allow** if Chrome asks). The line under
+   it says "Listening". Open the **Phones in this room** tab: the panel **Heard by sound: reports** reads "No reports
+   heard yet."
 2. Phone: tap **Report**. Set **Level** to `2` and **Sector** to `A`.
 3. Phone: tap **🤒 People coughing or sick**. In the dialog tap **Everyone nearby**, type `3` in **How many people?**, tap
    **Send now**. Keep the phone still while it chirps (about 3 s).
@@ -339,11 +365,25 @@ Pass: both rows appear, each says 1 sender and unconfirmed, and the sick row say
 1. Phone: **Listen**. Below the relay lines, check that **Vibrate on alerts** is ticked. Keep the screen on with
    this page in front (Chrome buzzes only for a visible page you have tapped).
 2. Phone: tap **Start listening** if it is not listening already, then hold the phone in your hand, 30 cm from the laptop speaker.
-3. Laptop: open `/src/district/judge.html`, **Play the 90-second story** with **Sound: on**. Do not press Skip.
-4. Expected: one buzz when the phone shows **▲ AMBER** (about 63 s), three short buzzes at **■ RED**
-   (about 75 s), and no buzz while a tier stays the same.
+3. Laptop: open `/src/district/judge.html` and press **Calibrate** (the first jump point on the story's control bar) with **Sound** pressed. Calibrate plays the 30 s calibration in real time, while **Play** fast-forwards it, which a listening phone cannot follow.
+4. Expected: one long buzz when the phone shows **▲ AMBER** (about 63 s), three short and three long at **■ RED**
+   (about 75 s), and no buzz while a tier stays the same. A banner under the app bar shows each alert on every tab
+   until you tap **Seen**.
+5. At RED, do not tap Seen. Switch to the **Family** tab and wait: the banner stays at the top, and the phone buzzes
+   and flashes again about every 30 s until you tap **Seen** (or the alert ends; then a history line stays until Seen).
 
-Pass: one buzz at AMBER and three at RED. If there is no buzz at all, turn Do Not Disturb off and play again; note it. (An iPhone has no web vibration: skip Part N on one.)
+Pass: one buzz at AMBER and the RED pattern at RED, the banner on every tab, and the repeat every 30 s until Seen.
+
+### N3 (about 3 minutes): the not-listening notice
+
+1. Phone: **Settings** (top right), under **When listening stops** tap **Turn on the notice**, read the explanation, and
+   allow notifications when Chrome asks.
+2. **Listen**, **Start listening**. Lock the phone with the power button.
+3. Expected within a few seconds: a notice **STRATUM is not listening** that stays on the lock screen, with its own
+   buzz (long, pause, long). Tap it and unlock: the app opens on Listen, showing PAUSED and **Resume listening**.
+4. On the Fold 7, do it once on the cover screen with the phone folded, and once on the inner screen.
+
+Pass: the notice appears with the phone locked, and a tap opens the app. If there is no buzz at all, turn Do Not Disturb off and play again; note it. (An iPhone has no web vibration: skip Part N on one.)
 
 ## Results
 
@@ -395,3 +435,7 @@ Fill in this table, then copy it into docs/device-results.md with the laptop's g
 | M | Optional: sick report row, 3 people from 1 sender | 30 cm | Pass | Nov 20 |
 | M | Optional: fan stopped row, 1 sender, unconfirmed | 30 cm | Pass | Nov 20, on top |
 | N | Buzz once at AMBER, three times at RED | 30 cm | Pass | Nov 20, weak at 200 ms; retested at 500 ms: clearly felt |
+| A | Tiers with the chaptered story (Calibrate) | 30 cm | Not run yet | Wave 2 |
+| A2 | PAUSED and Resume listening: screen off, a call, microphone permission off | | Not run yet | Wave 2 |
+| N | Banner on every tab; buzz and flash again every 30 s until Seen | 30 cm | Not run yet | Wave 2 |
+| N3 | Not-listening notice with the phone locked; a tap opens the app (cover and inner screen) | | Not run yet | Wave 2 |

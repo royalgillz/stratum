@@ -69,6 +69,15 @@ or `assumption: true`.
 | Listening log size | 20 | gaps | phone | | true | The last 20 times listening stopped and resumed, kept on the phone |
 | Gap line time on screen | 60 | s | phone | | true | The line saying what a pause missed stays until it has been on screen this long in all, or is tapped |
 | Microphone block to the main thread | 2048 | samples | phone (audio) | | true | About 43 ms at 48 kHz: 23 messages a second instead of 375 for 128-sample blocks. The tracker and decoder get the same samples in the same order |
+| Alert buzz patterns (AMBER, RED, fan stop, family need) | [700]; [150, 100, 150, 100, 150, 250, 500, 150, 500, 150, 500]; [500, 150, 200, 150, 500]; [200, 150, 200] | ms on, off, on | phone (alerts) | | true | One long at AMBER; three short and three long at RED; long, short, long for a fan stop; two short taps for a family need. 500 ms pulses were clearly felt on the Galaxy Z Fold 7, 200 ms felt weak (`docs/device-results.md`, Part N) |
+| Public alert buzz (PUBLIC_BUZZ) | [200, 150, 200, 150, 200] | ms on, off, on | phone (alerts) | | true | Three short taps for a public HOLD WATER or ROUTE alert. Not tested on a device |
+| Not-listening notice buzz (NOTICE_BUZZ) | [1000, 300, 1000] | ms on, off, on | phone (alerts, sw.js) | | true | Two very long pulses, unlike any alert. Android 8 and later may use the notification channel's own pattern instead |
+| Alert repeat (REPEAT_MS) | 30 | s | phone (alerts) | | true | RED and a fan stop buzz and flash again this often until Seen |
+| Alert hold (HOLD_MS) | 3 | s | phone (alerts) | | true | A tier or listening state is said to a screen reader once it has held this long, so a flicker is not announced |
+| Send status shrink | 4 | s | phone | | true | The sticky send status shrinks to one line this long after each change; "Not sent" keeps its size |
+| Offline chip wait | 30 | s | phone | | true | How long the app bar waits for the worker's "every file saved" answer before leaving the Ready offline chip off; About gives up after 3 s |
+| District 7 worker slices | 120 per 200; 30 | ms of work per ms tick | District 7 (worker) | | true | 120 ms per 200 ms tick while a jump fast-forwards or the pre-pass runs paused; 30 ms while the week plays, so playing stays smooth |
+| District 7 time-lapse speeds | 1, 2, 5, 10 | x the kernel's time-lapse scale | District 7 | | true | Time-lapse acts only; REAL TIME acts always run at 1x |
 | Witness baseline window | 48 | readings | witness | | true | Per (kind, where) stream. Tune on GECCO |
 | Witness minimum baseline | 24 | readings | witness | | true | No judgement before this many are admitted |
 | Witness residual threshold | 4 | scale units | witness | | true | Exceeding when abs(x - median) / scale >= 4 |
