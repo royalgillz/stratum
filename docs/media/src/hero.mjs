@@ -13,12 +13,13 @@ const base = process.argv[2] ?? 'http://localhost:4173';
 const ffmpeg = process.env.FFMPEG ?? 'ffmpeg';
 const media = (f) => fileURLToPath(new URL(`../${f}`, import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), 'stratum-hero-'));
-// The page is laid out at 820 x 660 CSS px and drawn at 2x (page zoom), so the 960 px GIF is a downscale.
+// The page is laid out at 820 x 660 CSS px and drawn at 2x (page zoom), so the 800 px GIF (the width the README shows, under 3 MB) is a downscale.
 // 660 px holds the whole stage once the OK and its 25 bytes are in the inbox.
 const W = 820, H = 660, Z = 2, D = 0.4; // D: fade between cuts, in seconds
 
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: W * Z, height: H * Z }, colorScheme: 'dark', recordVideo: { dir: tmp, size: { width: W * Z, height: H * Z } } });
+// bypassCSP: the built page's policy would block the framing style tag below (the recording only, never the site).
+const ctx = await browser.newContext({ viewport: { width: W * Z, height: H * Z }, colorScheme: 'dark', bypassCSP: true, recordVideo: { dir: tmp, size: { width: W * Z, height: H * Z } } });
 const page = await ctx.newPage();
 const t0 = Date.now(); // the video starts with the page
 const now = () => (Date.now() - t0) / 1000;
@@ -30,7 +31,9 @@ await page.click('#play'); // plays all chapters; the calibration is fast-forwar
 await page.waitForTimeout(300); // Play scrolls the stage (control bar first) to the top of the page
 const box = await page.locator('#stage').boundingBox();
 await page.evaluate((dy) => scrollBy(0, dy), box.y - 12 * Z); // 12 px of air above the control bar
-const tier = await page.locator('#card .tc-word').boundingBox();
+// The card is redrawn on every reading, so a box can come back null for a detached copy: ask again.
+let tier = null;
+while (!tier) tier = await page.locator('#card .tc-word').boundingBox().catch(() => null);
 
 const when = async (selector) => { await page.waitForSelector(selector, { timeout: 120_000 }); return now(); };
 const card = (tier) => `#card .tiercard[data-tier=${tier}]`;
@@ -61,7 +64,7 @@ console.log({ lags, green, amber, red, ok });
 // little before their moment; the last fades into the first, so the GIF loops without a jump.
 const cuts = [[green + 1, green + 3.4], [amber - 0.9, amber + 1.8], [red - 0.9, red + 2.3], [ok - 0.8, ok + 2.6], [green + 1, green + 1 + D]];
 const lens = cuts.map(([a, b]) => b - a);
-let graph = `[0:v]fps=15,scale=960:-1:flags=lanczos,split=${cuts.length}${cuts.map((_, i) => `[c${i}]`).join('')};`;
+let graph = `[0:v]fps=12,scale=800:-1:flags=lanczos,split=${cuts.length}${cuts.map((_, i) => `[c${i}]`).join('')};`;
 graph += cuts.map(([a, b], i) => `[c${i}]trim=${a.toFixed(2)}:${b.toFixed(2)},setpts=PTS-STARTPTS[s${i}];`).join('');
 let last = 's0', len = lens[0];
 for (let i = 1; i < cuts.length; i++) {
