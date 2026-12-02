@@ -1,11 +1,10 @@
-/* District 7 page: judge.css supplies the tokens, themes and buttons; this adds the wide layout and the map. */
+/* District 7 and the coverage matrix: judge.css supplies the tokens, themes and buttons; this adds District 7's layout
+   and map (rules scoped to its own ids and classes) and, further down, the coverage matrix's cards and charts. */
 @import './judge.css'; /* imported, not linked: a built page puts linked sheets after its own, which would undo these overrides */
 body { max-width: 110rem; }
-input { font: inherit; min-height: 44px; padding: 0 8px; color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; }
-#seed { width: 5.5em; margin: 0 8px; }
+input, select { font: inherit; min-height: 44px; padding: 0 8px; color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; }
+#seed { width: 5.5em; }
 #words { display: block; width: 100%; max-width: 32rem; margin: 4px 0; }
-.seed { margin-right: 8px; }
-[aria-label=Run] { margin-right: 16px; }
 /* Pressed is a filled button (a mode switch, not focus); focus is an outline outside it, so a focused pressed button shows both. */
 button[aria-pressed=true] { font-weight: 700; background: var(--accent); color: var(--bg); border: 2px solid transparent; }
 .lbl { margin-right: 8px; font-weight: 600; }
@@ -16,34 +15,147 @@ button[aria-pressed=true] { font-weight: 700; background: var(--accent); color: 
   .key { forced-color-adjust: none; } /* the swatches keep the fixed colours the map keeps */
 }
 button:disabled { opacity: 0.6; }
-.act { font-size: 1.15rem; font-weight: 600; margin: 12px 0 0; }
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
-@media (max-width: 1000px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+/* District 7. One instruction line; a control bar that stays at the top while the page scrolls. */
+.d7-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); padding-top: 0; }
+.d7-head > h1 { margin: 4px 0; font-size: var(--step-2); }
+.d7-head > p { margin: 4px 0; max-width: none; }
+.bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); padding: 2px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.bar button { margin: 4px 0; }
+.bar .icon { width: 20px; height: 20px; margin-right: 6px; vertical-align: -4px; }
+.seg, .sel { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); }
+.rule { margin-left: auto; }
+/* The overflow menu: on a wide screen it holds Seed and Sound, the rest of its items sit in the bar. */
+.more { display: contents; }
+.more > .m { display: none; }
+.bar.open .more > .m { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* On a phone: Play, Restart, More and the glossary on one row, the rule switch on the next; the menu opens between them,
+   in the flow of the page, and the bar stops sticking while it is open so nothing is covered. */
+@media (max-width: 699px) {
+  .more { display: none; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+  .bar.open .more { display: flex; }
+  .more > .m { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .bar.open { position: static; }
+  .rule { flex-basis: 100%; margin-left: 0; }
+  .w-rule, .gl-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); }
+.status p { margin: 6px 0 0; }
+.act { font-size: 1.1rem; font-weight: 600; }
+#actWhy { margin: 4px 0; } /* under the maps, in the timeline: the status above them stays at two lines at most */
 
-#map { display: block; width: 100%; height: auto; max-height: max(18rem, min(62vh, calc(100vh - 485px))); /* all six levels above the fold on a 1366 x 768 laptop: the map starts about 455 px down (below the site bar, the nav and the what-to-do line), more with Linux fonts; on short screens (200% zoom) it scrolls instead of shrinking */ font: 13px system-ui, sans-serif; }
-#map text { fill: currentColor; }
-#map .axis { fill: var(--muted); font-weight: 700; }
-#map .marks { font-weight: 700; letter-spacing: 0.08em; }
-/* Lamp colours are the same in both themes: a lit sector looks lit either way. */
-#map .lit { color: #111; } #map .lit rect:first-of-type { fill: #f2c94c; }
-#map .dim { color: #fff; } #map .dim rect:first-of-type { fill: #7a6420; }
-#map .dark { color: #eee; } #map .dark rect:first-of-type { fill: #1c1c1c; }
+/* The two cross-sections side by side, the same scale; stacked on a phone. On a wide screen the details go in a
+   second column and the maps stay in view while they scroll. */
+@media (min-width: 1500px) {
+  .d7-main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); align-items: start; }
+  .maps { position: sticky; top: 60px; }
+}
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+@media (max-width: 699px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.xs { margin: 8px 0 0; padding: 2px; border-radius: var(--radius); }
+.xs.shown { outline: 2px solid var(--accent); }
+.xs figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); padding: 0 4px; }
+.rule-name { font-size: var(--step-1); font-weight: 700; }
+.risk .num { font-family: var(--mono); font-size: var(--step-3); font-variant-numeric: tabular-nums; }
+/* All six levels above the fold on a 1366 x 768 laptop: the height gives way before the width does. Map text is
+   18 units, so it is at least 12 px wherever a map is 320 px or wider. */
+.xs svg { display: block; width: 100%; height: auto; max-height: max(16rem, calc(100svh - 290px)); font: 18px var(--font); color: var(--fg); cursor: pointer; }
+.xs text { fill: currentColor; }
+.xs .axis { fill: var(--muted); font-weight: 700; }
+.xs .surface { font-weight: 700; }
+.xs .sky { fill: var(--surface); stroke: var(--line); }
+/* 2.5D: rock darkens with depth (in the dark theme too), a side face per level, the lift shaft between B and C. */
+.xs .rock { fill: #6b5a4b; }
+.xs .r1 { fill-opacity: .08; } .xs .r2 { fill-opacity: .14; } .xs .r3 { fill-opacity: .2; } .xs .r4 { fill-opacity: .26; } .xs .r5 { fill-opacity: .32; } .xs .r6 { fill-opacity: .38; }
+@media (prefers-color-scheme: dark) {
+  .xs .r1 { fill-opacity: .42; } .xs .r2 { fill-opacity: .35; } .xs .r3 { fill-opacity: .28; } .xs .r4 { fill-opacity: .21; } .xs .r5 { fill-opacity: .14; } .xs .r6 { fill-opacity: .08; }
+}
+.xs .side { fill: var(--muted); fill-opacity: .35; }
+.xs .shaft { fill: var(--muted); fill-opacity: .55; }
+/* The lamp ramp: the same in both themes, so a lit sector looks lit either way, and never the AMBER tier's hue. */
+.xs .lit { color: #111; } .xs .lit .fill { fill: var(--lamp-on); }
+.xs .dim { color: #fff; } .xs .dim .fill { fill: var(--lamp-dim); }
+.xs .dark { color: #eee; } .xs .dark .fill { fill: var(--lamp-off); }
 /* #888 is 3:1 against both page colours: it carries the edge where a fill does (lit on white, cut on near-black). */
-#map rect { stroke: #888; }
-#map .dark rect:first-of-type:not(.demo) { stroke-width: 2; }
-#map rect.demo { stroke: var(--accent); stroke-width: 4; }
+.xs .fill { stroke: #888; }
+.xs .dark .fill { stroke-width: 2; }
+/* The demo square: ink outside, a page-colour ring inside, so it reads on every fill in both themes. */
+.xs .demo-o { fill: none; stroke: var(--fg); stroke-width: 4; }
+.xs .demo-i { fill: none; stroke: var(--bg); stroke-width: 2; }
 /* No one blue is 3:1 against lit, trimmed and cut fills, so the bar is outlined in the cell's text colour. */
-#map rect.sump { fill: #2f80ed; stroke: currentColor; }
+.xs .sump { fill: var(--water); stroke: currentColor; }
 /* The food store in the cell's own text colour, so it reads on lit, trimmed and cut fills alike. */
-#map rect.food-track { fill: none; stroke: currentColor; }
-#map rect.food { fill: currentColor; stroke: none; }
-#map .surface { font-weight: 700; }
+.xs .food-track { fill: none; stroke: currentColor; }
+.xs .food { fill: currentColor; stroke: none; }
+.xs .marks { font-weight: 700; letter-spacing: 0.08em; }
+.tap { fill: #8b5a2b; stroke: currentColor; stroke-width: 1.2; }
+.xs .w { display: none; font-weight: 700; }
+@media (forced-colors: active) { .xs .w { display: inline; } .xs .tap { display: none; } }
+
+/* The timeline: a native range, the marks under its track. */
+.timeline { margin-top: var(--space-3); }
+.tl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); }
+.tl-head label { font-weight: 600; }
+.track { position: relative; }
+#scrub { display: block; width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; accent-color: var(--accent); }
+#ticks { position: absolute; left: 8px; right: 8px; top: 30px; height: 14px; pointer-events: none; } /* just under the rail; 8 px is half the thumb */
+.tick { position: absolute; top: 0; width: 2px; height: 9px; margin-left: -1px; background: var(--muted); }
+.tick.first, .tick.cut { width: 4px; height: 14px; margin-left: -2px; }
+.tick.first, .tk-key.first { background: var(--accent); }
+.tick.cut, .tk-key.cut { background: var(--fg); }
+.tk-key { display: inline-block; width: 4px; height: 12px; vertical-align: -1px; background: var(--muted); }
+.tk-key.ev { width: 2px; }
+#scrubHelp { margin: 4px 0; }
+@media (forced-colors: active) { .tick, .tk-key { forced-color-adjust: none; background: CanvasText; } .tick.first, .tk-key.first { background: Highlight; } }
+
+.levels { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); margin-top: var(--space-2); }
+.levels button { min-width: 48px; margin: 4px 0; padding: 0 10px; }
+.level-panel { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.level-panel h3 { margin: 4px 0 8px; }
+.level-panel thead th:first-child { color: var(--muted); font-size: var(--step--1); letter-spacing: 0.06em; }
 
 .legend { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .key { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; border: 1px solid #888; }
-.key.lit { background: #f2c94c; } .key.dim { background: #7a6420; } .key.dark { background: #1c1c1c; } .key.water { background: #2f80ed; }
+.key.lit { background: var(--lamp-on); } .key.dim { background: var(--lamp-dim); } .key.dark { background: var(--lamp-off); } .key.water { background: var(--water); }
 .key.food { height: 6px; vertical-align: 1px; border-color: var(--fg); background: linear-gradient(90deg, var(--fg) 50%, transparent 50%); }
+.key-tap { vertical-align: -3px; color: var(--fg); }
+
+/* KPI tiles: the same figure under both rules, each tile labelled. */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-3); margin: var(--space-4) 0 0; }
+.tile { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.tile h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 4px; font-size: var(--step--1); }
+.tile p { margin: 4px 0; }
+.tile .who { display: inline-block; min-width: 6.5em; color: var(--muted); font-size: var(--step--1); }
+.tile button { margin: 4px 0; }
+.tier { font-weight: 700; }
+.t-GREEN { color: var(--green); } .t-AMBER { color: var(--amber); } .t-RED { color: var(--red); }
+.lead-line { margin: var(--space-4) 0 0; font-size: var(--step-1); font-weight: 600; }
+
+/* "N of 15 scored so far": one chip per problem, solid once scored; a chip goes to its row. */
+.scored h2, .try h2 { margin: var(--space-4) 0 var(--space-2); font-size: var(--step-1); }
+.pchips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.pchips button { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 48px; margin: 0; padding: 0 10px; color: var(--muted); font-family: var(--mono); border-style: dashed; }
+.pchips button.on { color: var(--fg); background: var(--surface-2); border-style: solid; border-color: var(--fg); }
+.try ol { margin: 0; padding-left: 1.4em; }
+
+/* Tabs: Results, Ledger, Phones in this room. */
+.tabs { display: flex; flex-wrap: wrap; gap: 0 4px; margin: var(--space-5) 0 0; border-bottom: 1px solid var(--line); }
+.tabs [role=tab] { margin: 0; color: var(--muted); font-weight: 600; background: none; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
+.tabs [role=tab][aria-selected=true] { color: var(--fg); background: var(--surface); border-color: var(--line); box-shadow: inset 0 3px var(--accent); }
+@media (forced-colors: active) { .tabs [role=tab][aria-selected=true] { outline: 2px solid ButtonText; outline-offset: -4px; } }
+[role=tabpanel] > h2 { margin-top: var(--space-4); font-size: var(--step-1); }
+#metrics th:focus { outline-offset: -3px; }
+/* The ledger's columns: what phones and crews measured in the warm hue, what the Directorate published in the cool one. */
+#ledgerTable .measured { color: var(--measured); }
+#ledgerTable .official { color: var(--official); }
+#ledgerTable th.measured, #ledgerTable th.official { border-top: 3px solid currentColor; }
+
+dialog { max-width: min(36rem, calc(100vw - 32px)); padding: var(--space-4) var(--space-5); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+dialog h2 { margin-top: 0; }
+dialog dt { margin-top: 8px; font-weight: 700; }
+dialog dd { margin: 0 0 4px; }
 .badge { display: inline-block; padding: 0 7px; border: 1px solid var(--muted); border-radius: 999px; font-size: 0.75rem; font-weight: 700; color: var(--fg); }
 
 table { border-collapse: collapse; width: 100%; }
@@ -79,14 +191,12 @@ tbody th { font-weight: 400; }
   tbody td { overflow-wrap: break-word; } /* result cells widen to their longest word rather than split it with no hyphen */
   #metrics .metric { font-size: .85rem; } /* every number keeps its metric on a phone too */
   #metrics th b { hyphens: auto; hyphenate-limit-chars: 10 4 4; } /* only a long title word ("neighbourhood" at 344 px) breaks, at a real hyphen */
-  .lbl { width: 100%; } /* "Drawing:" and "Week:" on their own line, so each pair of buttons stays on one row */
 }
-/* The title and the page links share one line, so the map starts higher (all six levels above the fold on a 1366 x 768 laptop). */
+/* Coverage matrix header: the title and the page links share one line. */
 header { padding-top: 8px; }
 header > h1, header > nav { display: inline-block; vertical-align: middle; margin-right: 1rem; }
-header > h1 { font-size: 1.4rem; } /* the District 7 header keeps its height: the map's top-of-fold rule above counts on it */
-header > p { max-width: none; } /* full width, so the what-to-watch line stays two lines above the map */
-.layout h2 { font-size: 1.1rem; margin: 24px 0 8px; }
+header > h1 { font-size: 1.4rem; }
+header > p { max-width: none; }
 
 /* Coverage charts: two validated series hues (dataviz reference palette, slots 1 and 2), stepped for each theme.
    Shapes carry identity too: the Directorate a square, STRATUM a circle. */

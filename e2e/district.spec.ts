@@ -1,10 +1,41 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createDecoder, encode, payloadDigest, TYPES, type Decoded } from '../src/core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../src/core/packet/keys.ts';
 import { expectSoundLayout } from './layout.ts';
 
 const worldT = async (page: Page) => Number(await page.locator('#clock').getAttribute('data-t'));
 const column = (page: Page, n: 2 | 3) => page.locator(`#metrics td:nth-child(${n})`).allTextContents(); // 2: Directorate, 3: STRATUM
+const cellsOf = (page: Page, rule: 'directorate' | 'stratum') => page.locator(`#map-${rule} g.cell`);
+const narrow = (page: Page) => page.viewportSize()!.width < 700;
+const tab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
+
+/** Opens the overflow menu (Seed, Sound and Speed everywhere; Step and Week too on a phone) unless it is open. */
+async function more(page: Page) {
+  const b = page.getByRole('button', { name: 'More' });
+  if ((await b.getAttribute('aria-expanded')) === 'false') await b.click();
+}
+
+/** Tab key presses only, until the target has focus. */
+async function tabTo(page: Page, target: Locator, max = 60) {
+  for (let i = 0; i < max; i++) {
+    if (await target.evaluate((e) => e === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error('not reached by Tab');
+}
+
+/** WCAG contrast ratio of two rgb() strings. */
+function contrast(a: string, b: string) {
+  const lum = (c: string) => {
+    const [r, g, bl] = c.match(/\d+/g)!.slice(0, 3).map((x) => {
+      const v = Number(x) / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
+  return (x + 0.05) / (y + 0.05);
+}
 
 /** A real-codec OK, made here in Node as a phone makes it, under the given six words. */
 async function okBytes(words: string, member: number, type: number = TYPES.OK, code = 0) {
@@ -17,22 +48,43 @@ async function okBytes(words: string, member: number, type: number = TYPES.OK, c
 }
 
 test.describe('District 7 page', () => {
-  test('reachable from the home page; the week plays and the switch draws the other rule at the same world time, columns fixed', async ({ page }) => {
-    test.setTimeout(60_000);
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('main').getByRole('link', { name: 'District 7' }).click();
+  test('both rules side by side at the same moment, all six levels above the fold, map text at least 12 px', async ({ page }) => {
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'District 7', level: 1 })).toBeVisible();
-    // A nav row under the h1, and one line on what to do
-    const nav = page.getByRole('navigation', { name: 'Pages' }).getByRole('link');
-    await expect(nav).toHaveText(['Home', 'Judge mode', 'Coverage matrix', 'Phones in this room ↓']);
-    await expect(nav.last()).toHaveAttribute('href', '#boardTitle');
-    await expect(page.getByText('Press Play.', { exact: true })).toBeVisible();
-    await expect(page.locator('header')).toContainText("Watch the outlined ★ square, Ana's family (the demo family) on level 5, sector B: on day 4, under the Directorate's rule, their level goes dark");
+    await expect(page.locator('.instr')).toHaveText('Press Play and watch the starred square on level 5: the same week under two rules, at the same moment.');
+    await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0); // the site bar replaces the old nav row
+    for (const rule of ['directorate', 'stratum'] as const) {
+      await expect(cellsOf(page, rule)).toHaveCount(24, { timeout: 15_000 });
+      await expect(page.locator(`#map-${rule}`)).toHaveAttribute('aria-label', new RegExp(`^${rule === 'directorate' ? 'Directorate' : 'STRATUM'} rule, District 7 cross-section, SIMULATED: 0 people at risk;`));
+      await expect(page.locator(`#fig-${rule} figcaption`)).toContainText(`${rule === 'directorate' ? 'Directorate' : 'STRATUM'} rule 0 people at risk SIMULATED`);
+    }
+    const vp = page.viewportSize()!;
+    const [d, s] = [(await page.locator('#map-directorate').boundingBox())!, (await page.locator('#map-stratum').boundingBox())!];
+    if (narrow(page)) {
+      expect(s.y, 'stacked on a phone').toBeGreaterThanOrEqual(d.y + d.height - 1);
+    } else {
+      expect(Math.abs(s.y - d.y), 'side by side').toBeLessThanOrEqual(1);
+      expect(d.x + d.width).toBeLessThanOrEqual(s.x);
+      expect(s.y + s.height, 'both maps, all six levels, above the fold').toBeLessThanOrEqual(vp.height);
+      if (test.info().project.name === 'laptop') for (const b of [d, s]) expect(b.width, 'about 45% of a 1366 px screen each').toBeGreaterThan(0.4 * vp.width);
+    }
+    expect(d.y + d.height, 'the first map above the fold').toBeLessThanOrEqual(vp.height);
+    // Every word on both maps is at least 12 px on this screen.
+    const smallest = await page.evaluate(() => Math.min(...[...document.querySelectorAll<SVGSVGElement>('.xs svg')].flatMap((svg) => {
+      const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, k = Math.min(r.width / vb.width, r.height / vb.height);
+      return [...svg.querySelectorAll('text')].filter((t) => getComputedStyle(t).display !== 'none').map((t) => parseFloat(getComputedStyle(t).fontSize) * k);
+    })));
+    expect(smallest).toBeGreaterThanOrEqual(12);
+    await expect(page.locator('#fig-directorate')).toHaveClass(/shown/);
+    await expectSoundLayout(page);
+  });
+
+  test('Play and Pause; the rule switch moves the panels to the other rule at the same world time, columns fixed', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#act')).toContainText('The network is down · TIME-LAPSE x3600 · paused', { timeout: 15_000 });
     await expect(page.locator('#clock')).toContainText('World time day 1, 00:00');
     await expect(page.locator('#clock')).toContainText('SIMULATED');
-    await expect(page.locator('#map text')).not.toHaveCount(0);
-    await expect(page.locator('#map')).toHaveAttribute('aria-label', /SIMULATED/);
     await expect(page.locator('#metrics tr')).toHaveCount(15); // one row per adapter, p01 to p15
     for (const row of await page.locator('#metrics th').allTextContents()) expect(row).toContain('SIMULATED');
     await expect(page.locator('#board')).toContainText('Nothing heard from this family yet');
@@ -51,17 +103,22 @@ test.describe('District 7 page', () => {
 
     await page.getByRole('button', { name: 'STRATUM rule' }).click();
     await expect(page.getByRole('button', { name: 'STRATUM rule' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#fig-stratum')).toHaveClass(/shown/);
+    await expect(page.locator('#fig-directorate')).not.toHaveClass(/shown/);
     await expect(page.locator('#head-stratum')).toHaveText('STRATUM (shown)');
     await expect(page.locator('#head-directorate')).toHaveText('Directorate');
     await expect(page.locator('#clock')).toContainText('STRATUM rule');
+    await expect(page.locator('#lead')).toContainText('This run so far, STRATUM rule shown:');
     expect(await worldT(page)).toBe(t);
-    // The columns never swap: Directorate stays left and STRATUM right, whichever rule the map draws.
+    // The columns never swap: Directorate stays left and STRATUM right, whichever rule the panels show.
     expect(await column(page, 2)).toEqual(directorate);
     expect(await column(page, 3)).toEqual(stratum);
     await expectSoundLayout(page);
 
-    await page.getByRole('button', { name: 'Sound: off' }).click();
-    await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible();
+    await more(page);
+    const sound = page.getByRole('button', { name: 'Sound' });
+    await sound.click();
+    await expect(sound).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('the week plays end to end: level 6 goes dark, the sag shows on the clock and in the hum, and a restart replays', async ({ page }) => {
@@ -74,23 +131,21 @@ test.describe('District 7 page', () => {
     });
     const hum = (n: number) => page.evaluate((n) => (window as unknown as { humCalls: number[] }).humCalls.slice(-n), n);
     await page.goto('/src/district/?speed=10', { waitUntil: 'domcontentloaded' }); // test knob: ten real seconds per second
-    const cells = page.locator('#map g'), clock = page.locator('#clock');
+    const cells = cellsOf(page, 'directorate'), clock = page.locator('#clock');
     await expect(cells).toHaveCount(24, { timeout: 15_000 });
-    await expect(page.locator('#map rect.demo')).toHaveCount(1);
-    await expect(cells.nth(17).locator('rect.demo')).toHaveCount(1); // index (level - 1) * 4 + sector: level 5, B
-    await expect(cells.nth(17).locator('title')).toContainText('Level 5 sector B, demo family');
+    await expect(page.locator('#map-directorate .demo-o')).toHaveCount(1);
+    await expect(cells.nth(17).locator('.demo-o')).toHaveCount(1); // index (level - 1) * 4 + sector: level 5, B
+    await expect(cells.nth(17).locator('title')).toContainText("Level 5 (Cistern Row) sector B, demo family: power 100%");
+    await expect(cells.nth(17).locator('title')).toContainText("Ana Reyes's family lives here (the demo household). SIMULATED");
     await expect(cells.nth(17)).toContainText('★');
-    const vp = page.viewportSize()!;
-    if (vp.width > 1000) { // two columns: the whole cross-section is on the first screen
-      const box = (await page.locator('#map').boundingBox())!;
-      expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
-    }
+    await expect(cells.nth(0).locator('text')).toHaveCount(0); // a lit, quiet sector prints nothing
 
-    await page.getByRole('button', { name: 'Sound: off' }).click();
+    await more(page);
+    await page.getByRole('button', { name: 'Sound' }).click();
     await page.getByRole('button', { name: 'Play' }).click();
     // Checked in the page every frame: at ?speed these states last about a second, shorter than a Playwright poll under load.
     // The Directorate cuts the deepest level first: in the hour-30 shortfall level 6 C and D go dark.
-    await page.waitForFunction(() => [...document.querySelectorAll('#map g')].flatMap((g, i) => (g.classList.contains('dark') ? [i] : [])).join() === '22,23',
+    await page.waitForFunction(() => [...document.querySelectorAll('#map-directorate g.cell')].flatMap((g, i) => (g.classList.contains('dark') ? [i] : [])).join() === '22,23',
       null, { polling: 'raf', timeout: 30_000 });
     // The audio clock sags inside the REAL TIME act; pause there, from the page, before the act can end.
     await page.waitForFunction(() => {
@@ -117,8 +172,9 @@ test.describe('District 7 page', () => {
     await expect(page.locator('#actWhy')).toBeHidden();
     // p01: only STRATUM warns, so the Directorate's 0 is marked as set by its rule (p01.ts)
     await expect(page.locator('#metrics tr').first().locator('td')).toHaveText(['0% (no tool, by rule)', /^\d+%$/]);
+    await expect(page.locator('#scoredN')).toHaveText('15 of 15');
     await expectSoundLayout(page); // the week's longest figures
-    await page.getByRole('button', { name: 'Sound: on' }).click();
+    await page.getByRole('button', { name: 'Sound' }).click();
     await expect.poll(async () => (await hum(1))[0]).toBe(0);
 
     await page.getByLabel('Seed').fill('2');
@@ -130,7 +186,7 @@ test.describe('District 7 page', () => {
   });
 
   for (const scheme of ['light', 'dark'] as const) {
-    test(`${scheme}: fifteen metrics by problem with direction, tier and label; the script switch restarts on the stress week`, async ({ page }) => {
+    test(`${scheme}: fifteen metrics by problem with direction, tier and label; the week switch restarts on the stress week`, async ({ page }) => {
       test.setTimeout(90_000);
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto('/src/district/?speed=10', { waitUntil: 'domcontentloaded' });
@@ -146,10 +202,10 @@ test.describe('District 7 page', () => {
       for (const r of await rows.all()) await expect(r.locator('.badge').first()).toBeVisible();
       await expect(page.locator('#metrics td')).toHaveCount(30); // both policies side by side
       await expect(page.locator('#metrics td', { hasText: 'not yet run' })).toHaveCount(0);
-      await expect(page.locator('#map .surface')).toHaveText('Surface: no reading yet');
+      await expect(page.locator('#map-directorate .surface')).toHaveText('Surface: no reading yet');
       await expect(page.locator('#metrics tr').nth(7).locator('td')).toHaveText(['not started', 'not started']); // no placeholder 0 h
-      await expect(page.locator('#map rect.food-track')).toHaveCount(24);
-      await expect(page.getByText('food store, bottom edge', { exact: false })).toBeVisible();
+      for (const rule of ['directorate', 'stratum']) await expect(page.locator(`#map-${rule} rect.food-track`)).toHaveCount(24);
+      await expect(page.locator('.legend')).toContainText('food store');
       // The one line that matters stays open; the definitions fold under a 44 px summary
       await expect(page.getByText('Where the Directorate has no such tool its figure is 0 by rule, not measured.')).toBeVisible();
       // and it points from this one seed to the 20-seed results
@@ -161,15 +217,15 @@ test.describe('District 7 page', () => {
       await expect(defs).toBeHidden();
       await howTo.click();
       await expect(defs).toBeVisible();
-      await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Coverage matrix' })).toHaveAttribute('href', './coverage.html');
 
+      if (narrow(page)) await more(page); // Week sits in the menu on a phone
       const seven = page.getByRole('button', { name: 'Seven-day week' }), stress = page.getByRole('button', { name: 'Stress week' });
       await expect(seven).toHaveAttribute('aria-pressed', 'true');
       // Pressed reads as a mode switch: filled with the accent, the other button not; each pair has a visible label
       const accent = scheme === 'light' ? 'rgb(26, 79, 160)' : 'rgb(138, 180, 255)';
       await expect(seven).toHaveCSS('background-color', accent);
       await expect(stress).not.toHaveCSS('background-color', accent);
-      await expect(page.getByText('Drawing:', { exact: true })).toBeVisible();
+      await expect(page.getByText('Rule:', { exact: true })).toBeVisible();
       await expect(page.getByText('Week:', { exact: true })).toBeVisible();
       await expect(page.locator('#scriptNote')).toContainText('Seven-day week');
       await page.getByRole('button', { name: 'Play' }).click();
@@ -182,9 +238,11 @@ test.describe('District 7 page', () => {
       // Played to the end: the longest figures of the week must still fit every screen.
       await expect(page.getByRole('button', { name: 'Week ended' })).toBeDisabled({ timeout: 40_000 });
       await expect(page.locator('#metrics tr').nth(7).locator('td')).toHaveText(['no separations in this script', 'no separations in this script']);
+      await expect(page.locator('#map-directorate .surface')).toContainText('(official verdict)');
+      await expect(page.locator('#map-stratum .surface')).toContainText("(crews' quorum)");
+      await expect(cellsOf(page, 'directorate').nth(17).locator('title')).not.toContainText('Ana Reyes'); // the sector notes hold for the seven-day week only
       await expectSoundLayout(page);
       await page.getByRole('button', { name: 'STRATUM rule' }).click();
-      await expect(page.locator('#map .surface')).toContainText("(crews' quorum)");
       await expectSoundLayout(page);
       await seven.click();
       await expect(seven).toHaveAttribute('aria-pressed', 'true');
@@ -192,10 +250,11 @@ test.describe('District 7 page', () => {
     });
   }
 
-  test('a real-codec OK under the demo words reaches the board as LIVE under both rules; another family is rejected', async ({ page }) => {
+  test('a real-codec OK under the demo words reaches the board as LIVE under both rules; another family is rejected and counted', async ({ page }) => {
     test.setTimeout(60_000);
     // ?test exposes only the seam after the microphone and modem: CI has no real microphone.
     await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await tab(page, 'Phones in this room');
     await expect(page.getByLabel('Family words')).toHaveValue('abandon ability able about above absent');
     await page.waitForFunction(() => 'districtTest' in window);
     await page.getByRole('button', { name: 'Play' }).click();
@@ -207,6 +266,7 @@ test.describe('District 7 page', () => {
     await expect(log).toContainText('Verified OK from member 42 · LIVE');
     await expect(log).toContainText('Rejected: not this family (or damaged) · LIVE');
     await expect(log).not.toContainText(/[0-9a-f]{2} [0-9a-f]{2} [0-9a-f]{2}/); // never the bytes
+    await expect(page.locator('#kpi-live')).toHaveText('1 message heard · 1 packet rejected · 0 repeats heard');
 
     const board = page.locator('#board');
     await expect(board).toContainText('Member 42: I am OK, sent', { timeout: 10_000 });
@@ -214,7 +274,7 @@ test.describe('District 7 page', () => {
     await expect(board).not.toContainText('Member 43');
     await page.getByRole('button', { name: 'STRATUM rule' }).click();
     await expect(board).toContainText('Member 42: I am OK, sent');
-    await expect(board).toContainText('LIVE');
+    await expect(board.locator('.chip.live')).toHaveText('LIVE');
     // A Breath Count RED request from the same member: listed on the board too, while paused
     await page.getByRole('button', { name: 'Pause' }).click();
     await hear(await okBytes('abandon ability able about above absent', 42, TYPES.NEED, 0x10));
@@ -227,6 +287,7 @@ test.describe('District 7 page', () => {
     test.setTimeout(60_000);
     await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => 'districtTest' in window);
+    await tab(page, 'Phones in this room');
     const panel = page.locator('#reports');
     await expect(page.getByRole('heading', { name: 'Heard by sound: reports LIVE' })).toBeVisible();
     await expect(panel).toContainText('No reports heard yet.');
@@ -258,8 +319,10 @@ test.describe('District 7 page', () => {
     await expect(rows.nth(1)).toContainText('Fan stopped or air hot · level 4, sector C: 4 reports from 3 senders, confirmed (3 or more senders), newest sent');
     await expect(rows.nth(1)).not.toContainText('Cases heard');
     await expect(rows.nth(2)).toContainText('Public alert: Tunnel flooded or blocked here · level 6, sector D: 1 report from 1 sender, unconfirmed');
-    for (const r of await rows.all()) await expect(r.locator('.tag')).toHaveText('LIVE');
+    for (const r of await rows.all()) await expect(r.locator('.chip')).toHaveText('LIVE');
     await expect(panel).not.toContainText('Member 42');
+    // The LIVE tile counts every packet: the relayed copy is a repeat, never a rejection.
+    await expect(page.locator('#kpi-live')).toHaveText('8 messages heard · 0 packets rejected · 1 repeat heard');
     await expectSoundLayout(page);
   });
 
@@ -267,8 +330,9 @@ test.describe('District 7 page', () => {
     test.setTimeout(60_000);
     await page.goto('/src/district/?test&speed=10', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => 'districtTest' in window);
+    await tab(page, 'Ledger');
     const rows = page.locator('#ledgerRows tr'), digest = page.locator('#digest');
-    await expect(page.getByRole('heading', { name: 'Ledger: measured beside official SIMULATED' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ledger: measured beside official' })).toBeVisible();
     await expect(digest).toHaveText(/^[0-9a-f]{32}$/); // the empty chain's genesis head before any entry
     await page.getByRole('button', { name: 'Play' }).click();
     // Past day 2, 06:00: the Directorate's first water sample is back from the lab, beside STRATUM's hourly sensors.
@@ -285,12 +349,16 @@ test.describe('District 7 page', () => {
     await page.getByRole('button', { name: 'STRATUM rule' }).click();
     const water = rows.filter({ hasText: 'Tap water, organic carbon (mg/L), level' });
     await expect(water).toHaveCount(1);
+    await expect(water.locator('th')).toContainText(/level \d \((Gatehouse|Lamplight|Market Gallery|Long Gallery|Cistern Row|The Sump)\)/); // the place by its name
     await expect(water.locator('td')).toHaveText([/^\d+\.\d\d$/, /^\d+\.\d\d$/, /^[+-]?\d+\.\d\d$/]); // measured, official, gap
+    // Measured in the warm hue, official in the cool one (tokens.css), the same in the column heads
+    await expect(water.locator('td.measured')).toHaveCSS('color', 'rgb(160, 48, 106)');
+    await expect(water.locator('td.official')).toHaveCSS('color', 'rgb(74, 95, 120)');
+    await expect(page.locator('#ledgerTable th.measured')).toHaveCSS('border-top-color', 'rgb(160, 48, 106)');
     await expect(rows.filter({ hasText: 'Outbreak cases' })).toHaveCount(1);
     for (const row of await rows.locator('th').allTextContents()) expect(row).toContain('SIMULATED');
     await expect(page.locator('#ledgerChain')).toContainText(/STRATUM rule: [\d,]+ measured entries, [\d,]+ official entr(y|ies), each chained to the one before by SHA.256 · SIMULATED/);
     await expect(page.locator('#ledgerChain')).not.toContainText('No measured entries');
-    await expect(page.getByText('Anyone with a copy of the ledger can check this number')).toBeVisible();
     const shown = (await digest.textContent())!;
     expect(shown).toMatch(/^[0-9a-f]{32}$/);
     await expect(digest.locator('b')).toHaveText(shown.slice(0, 12));
@@ -317,21 +385,21 @@ test.describe('District 7 page', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/src/district/?speed=10', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(18, 18, 18)');
-    await expect(page.locator('#map g')).toHaveCount(24, { timeout: 15_000 });
+    await expect(cellsOf(page, 'directorate')).toHaveCount(24, { timeout: 15_000 });
     await page.getByRole('button', { name: 'Play' }).click();
     // Read in the page on the first frame with a cut sector: at ?speed it lasts about a second, and a pause can arrive after it.
     const cut = await page.waitForFunction(() => {
-      const text = document.querySelector('#map g.dark text'), sump = document.querySelector('#map g.dark rect.sump');
-      return text && sump && text.getBoundingClientRect().width > 0 && { fill: getComputedStyle(text).fill, sump: getComputedStyle(sump).stroke };
+      const text = document.querySelector('#map-directorate g.dark text'), sump = document.querySelector('#map-directorate g.dark rect.sump');
+      return text && sump && text.getBoundingClientRect().width > 0 && { fill: getComputedStyle(text).fill, sump: getComputedStyle(sump).stroke, says: text.textContent };
     }, null, { polling: 'raf', timeout: 30_000 }).then((h) => h.jsonValue());
-    expect(cut).toEqual({ fill: 'rgb(238, 238, 238)', sump: 'rgb(238, 238, 238)' }); // light text, and the sump bar outlined to match
+    expect(cut).toEqual({ fill: 'rgb(238, 238, 238)', sump: 'rgb(238, 238, 238)', says: '0%' }); // light text, and the sump bar outlined to match
     await page.getByRole('button', { name: 'Pause' }).click();
     for (const el of [page.getByRole('heading', { name: 'District 7', level: 1 }), page.locator('#act'), page.locator('#clock'),
-      page.getByText('L6', { exact: true }), page.getByText('power cut', { exact: true }), page.locator('#map g text').first(),
+      page.locator('#map-directorate .axis', { hasText: 'L6' }), page.locator('.legend'), page.locator('#map-directorate g.cell text').first(),
       page.locator('#metrics tr').first(), page.getByRole('button', { name: 'Directorate rule' })]) await expect(el).toBeVisible();
 
-    await page.locator('#seed').focus();
-    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab'); // Restart, Sound, then the pressed Directorate button
+    await page.getByRole('button', { name: 'STRATUM rule' }).focus();
+    await page.keyboard.press('Shift+Tab'); // the pressed Directorate button, by keyboard
     const pressed = page.getByRole('button', { name: 'Directorate rule' });
     await expect(pressed).toBeFocused();
     await expect(pressed).toHaveCSS('outline-style', 'solid');
@@ -339,29 +407,278 @@ test.describe('District 7 page', () => {
     await expectSoundLayout(page);
   });
 
-  test('High Contrast: the pressed rule button keeps a frame, and focus still shows on it', async ({ page }) => {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`${scheme}: the demo square's double stroke reads on every fill, and lamp fills never borrow a tier hue`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+      await expect(cellsOf(page, 'directorate')).toHaveCount(24, { timeout: 15_000 });
+      const c = await page.evaluate(() => {
+        const css = (sel: string, p: 'stroke' | 'fill') => getComputedStyle(document.querySelector(sel)!)[p];
+        return { outer: css('#map-directorate .demo-o', 'stroke'), inner: css('#map-directorate .demo-i', 'stroke'), page: getComputedStyle(document.body).backgroundColor,
+          lit: css('#map-directorate g.lit .fill', 'fill'), amber: getComputedStyle(document.documentElement).getPropertyValue('--amber').trim() };
+      });
+      expect(contrast(c.outer, c.inner), 'ink against the page-colour ring').toBeGreaterThanOrEqual(3);
+      expect(contrast(c.outer, c.page), 'ink against the page').toBeGreaterThanOrEqual(3);
+      expect(contrast(c.inner, c.lit) >= 3 || contrast(c.outer, c.lit) >= 3, 'one ring against a lit fill').toBe(true);
+      for (const fill of ['rgb(28, 28, 28)', 'rgb(110, 102, 86)']) expect(contrast(c.outer, fill) >= 3 || contrast(c.inner, fill) >= 3, `one ring against ${fill}`).toBe(true); // cut, trimmed
+      expect(c.lit).toBe('rgb(244, 236, 214)'); // --lamp-on, not the AMBER tier's hue
+      expect(c.amber).not.toBe('#f4ecd6');
+    });
+  }
+
+  test('High Contrast: the pressed rule button keeps a frame, focus still shows on it, and unsafe water shows as the letter W', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.emulateMedia({ forcedColors: 'active' });
-    await page.goto('/src/district/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
     const pressed = page.getByRole('button', { name: 'Directorate rule' });
     await expect(pressed).toHaveAttribute('aria-pressed', 'true');
     await expect(pressed).toHaveCSS('outline-style', 'solid');
     await expect(pressed).toHaveCSS('outline-offset', '-6px');
-    await page.locator('#seed').focus();
-    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab'); // Restart, Sound, then the pressed Directorate button
+    await page.getByRole('button', { name: 'STRATUM rule' }).focus();
+    await page.keyboard.press('Shift+Tab');
     await expect(pressed).toBeFocused();
     await expect(pressed).toHaveCSS('outline-offset', '3px'); // the focus outline, outside the button
     await expect(pressed).toHaveCSS('border-top-width', '3px'); // the pressed frame, now on the border
     await expect(pressed).toHaveCSS('border-top-style', 'solid');
+    // Day 3, 08:00: level 5's water is unsafe after the day-3 contamination (seven-day.ts); the tap gives way to its letter.
+    await page.locator('#scrub').fill('56');
+    const w = page.locator('#map-directorate text.w').first();
+    await expect(w).toBeVisible({ timeout: 30_000 });
+    await expect(w).toHaveText('W');
+    await expect(page.locator('#map-directorate .tap').first()).toBeHidden();
   });
 
-  test('the gateway opens the microphone, and a wrong word says so', async ({ page }) => {
+  test('the gateway opens the microphone from the Heard by sound tile, and a wrong word says so', async ({ page }) => {
     await page.goto('/src/district/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#kpi-live')).toHaveText('Nothing heard yet: listen, then send OK from a phone.');
     await page.getByRole('button', { name: 'Listen for phones' }).click();
     await expect(page.locator('#listenStatus')).toHaveText(/^Listening\./, { timeout: 15_000 });
+    await expect(page.locator('#kpi-live')).toHaveText('0 messages heard · 0 packets rejected · 0 repeats heard');
+    await tab(page, 'Phones in this room');
     await page.getByLabel('Family words').fill('abandon ability able about above zzz');
     await page.getByLabel('Family words').press('Enter');
     await page.getByLabel('Family words').blur();
     await expect(page.locator('#wordsErr')).toHaveText('"zzz" is not one of the family words.');
+    await expectSoundLayout(page);
+  });
+
+  test('District 7 plays on load, as a preview: the first key press stops it for good, Play takes over, reduced motion stays still', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto('/src/district/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#act')).toContainText('The network is down · TIME-LAPSE x3600 · playing on its own: any key or tap stops it', { timeout: 15_000 });
+    await expect.poll(() => worldT(page), { timeout: 15_000 }).toBeGreaterThan(3600); // no click: the week moves
+    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible(); // the preview keeps the button's name
+    await page.keyboard.press('Shift'); // any key
+    await expect(page.locator('#act')).toContainText('· paused');
+    const t = await worldT(page);
+    await page.waitForTimeout(1500);
+    expect(await worldT(page), 'stopped for good').toBe(t);
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect(page.locator('#act')).toHaveText('The network is down · TIME-LAPSE x3600');
+    await expect.poll(() => worldT(page), { timeout: 15_000 }).toBeGreaterThan(t);
+
+    // A tap on Play during the preview keeps the week running, now under the user's control.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#act')).toContainText('playing on its own', { timeout: 15_000 });
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect(page.locator('#act')).toHaveText(/^The network is down · TIME-LAPSE x3600$/);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#act')).toContainText('· paused', { timeout: 15_000 });
+    await page.waitForTimeout(1500);
+    expect(await worldT(page), 'no preview under reduced motion').toBe(0);
+  });
+
+  test('the timeline by keyboard only: arrows step an hour, Page Up and Page Down jump between marks, Home and End go to the ends, Jump to the cut', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#ticks .tick.first')).toHaveCount(1, { timeout: 30_000 }); // the pre-pass has found where the maps first differ
+    const scrub = page.locator('#scrub');
+    await tabTo(page, scrub);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => worldT(page)).toBe(2 * 3600);
+    await expect(scrub).toHaveAttribute('aria-valuetext', 'day 1, 02:00');
+    await page.keyboard.press('PageUp'); // the next mark: the outbreak at 06:00
+    await expect.poll(() => worldT(page)).toBe(6 * 3600);
+    await expect(scrub).toHaveAttribute('aria-valuetext', 'day 1, 06:00, Outbreak starts');
+    await page.keyboard.press('PageUp'); // the first difference: day 2, 00:01 for seed 1 (district.test.ts finds the same)
+    await expect.poll(() => worldT(page), { timeout: 20_000 }).toBe(24 * 3600 + 60);
+    await expect(scrub).toHaveAttribute('aria-valuetext', 'day 2, 00:01, The two maps first differ');
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => worldT(page), { timeout: 20_000 }).toBe(6 * 3600);
+    await page.keyboard.press('End');
+    await expect(page.locator('#clock')).toContainText('World time end of day 7', { timeout: 60_000 });
+    await page.keyboard.press('Home');
+    await expect.poll(() => worldT(page), { timeout: 20_000 }).toBe(0);
+    await expect(page.locator('#act')).toContainText('paused'); // a keyboard jump keeps the play state
+
+    const cut = page.getByRole('button', { name: 'Jump to the day-4 cut' });
+    await expect(cut).toBeVisible({ timeout: 30_000 }); // the pre-pass names the day once it finds the cut
+    await tabTo(page, cut);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#act')).toHaveText('Level 5 goes dark: deepest first · REAL TIME', { timeout: 30_000 });
+    await expect(page.locator('#clock')).toContainText('World time day 4, 03:36'); // the step the demo square goes dark, inside the REAL TIME act
+    await expect(cellsOf(page, 'directorate').nth(17)).toHaveClass(/dark/);
+    await expect(cellsOf(page, 'stratum').nth(17)).not.toHaveClass(/dark/); // STRATUM trims instead
+    await expect(page.locator('#risk-directorate')).not.toHaveText('0');
+    if (!narrow(page)) { // a REAL TIME act adds its why-line under the maps, not above them: the six levels stay above the fold
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const b = (await page.locator('#map-stratum').boundingBox())!;
+      expect(b.y + b.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+      await expect(page.locator('#actWhy')).toBeVisible();
+    }
+    await expectSoundLayout(page);
+  });
+
+  test('Step, the time-lapse speed (REAL TIME acts stay 1x), Jump to the first difference and the glossary', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await expect(cellsOf(page, 'directorate')).toHaveCount(24, { timeout: 15_000 });
+    if (narrow(page)) await more(page);
+    await page.getByRole('button', { name: 'Step 1 h' }).click();
+    await expect.poll(() => worldT(page)).toBe(3600);
+    await expect(page.locator('#act')).toContainText('paused');
+
+    const glossaryBtn = page.getByRole('button', { name: 'Glossary' });
+    await glossaryBtn.click();
+    const dialog = page.getByRole('dialog', { name: 'Glossary' });
+    await expect(dialog).toBeVisible();
+    for (const term of ['Tier', 'Hop', 'Ledger', 'Digest', 'REPLAY']) await expect(dialog.locator('dt', { hasText: term })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(glossaryBtn).toBeFocused();
+
+    await page.getByRole('button', { name: 'Jump to the first difference' }).click();
+    await expect.poll(() => worldT(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(24 * 3600 + 60);
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible(); // a jump plays from where it lands
+
+    await more(page);
+    await page.getByLabel('Time-lapse speed').selectOption('10');
+    await expect(page.locator('#act')).toContainText('TIME-LAPSE x36000');
+    // The hum sags in a 90 s REAL TIME act from hour 60: the speed select leaves it at 1x.
+    await page.locator('#scrub').fill('60');
+    const sag = 'The hum sags: under a minute of warning, too short to count · REAL TIME';
+    await expect(page.locator('#act')).toHaveText(sag, { timeout: 30_000 });
+    const t0 = await worldT(page);
+    await page.waitForTimeout(15_000);
+    expect(await worldT(page) - t0, 'one world step at most in 15 real seconds: 1x, not 10x').toBeLessThanOrEqual(60);
+    await expect(page.locator('#act')).toHaveText(sag);
+    await expectSoundLayout(page);
+  });
+
+  test('a level under both rules, by keyboard or by a click on the map, with its name and sector notes', async ({ page }) => {
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await expect(cellsOf(page, 'directorate')).toHaveCount(24, { timeout: 15_000 });
+    const l5 = page.getByRole('button', { name: 'L5 Cistern Row' }), panel = page.locator('#levelPanel');
+    await expect(panel).toBeHidden();
+    await tabTo(page, l5);
+    await page.keyboard.press('Enter');
+    await expect(l5).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel).toBeVisible();
+    await expect(page.locator('#levelTitle')).toHaveText('L5 Cistern Row, both rules at day 1, 00:00');
+    await expect(panel.locator('thead th')).toHaveText(['SIMULATED', 'Directorate', 'STRATUM']);
+    await expect(panel.locator('tbody tr')).toHaveCount(5);
+    await expect(panel.locator('tbody tr').first()).toHaveText('Power served, mean of 4 sectors100% (0 dark)100% (0 dark)');
+    await expect(page.locator('#levelNotes')).toHaveText("Sector B: Ana Reyes's family lives here (the demo household).");
+    await page.keyboard.press('Enter');
+    await expect(panel).toBeHidden();
+    await cellsOf(page, 'stratum').nth(21).click(); // L6 B, on the other map
+    await expect(page.locator('#levelTitle')).toHaveText('L6 The Sump, both rules at day 1, 00:00');
+    await expect(page.locator('#levelNotes')).toContainText('Sector A: The outbreak starts here on day 1, as in every level 6 sector.');
+    await expect(page.locator('.legend')).toBeVisible();
+    await page.getByText('How to read the map').click();
+    await expect(page.locator('#levelNames')).toHaveText('L1 Gatehouse, L2 Lamplight, L3 Market Gallery, L4 Long Gallery, L5 Cistern Row, L6 The Sump');
+    await expectSoundLayout(page);
+  });
+
+  test('tiles, the lead sentence and the scored chips follow the run; a chip goes to its row; a Try this list', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto('/src/district/?test&speed=10', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#scoredN')).toHaveText('0 of 15', { timeout: 15_000 });
+    await expect(page.locator('#lead')).toHaveText('This run so far, Directorate rule shown: no problem scored yet. SIMULATED');
+    const tiles = page.locator('.kpis .tile');
+    await expect(tiles).toHaveCount(4);
+    for (const t of await tiles.all()) await expect(t.locator('.chip')).toHaveCount(1); // every tile tagged
+    await expect(tiles.last().locator('.chip')).toHaveText('LIVE');
+    await expect(tiles.last()).toContainText('Nothing heard yet');
+    await expect(tiles.last().getByRole('button', { name: 'Listen for phones' })).toBeVisible();
+    await expect(page.locator('#kpi-grid')).toHaveText('Directorate ● GREENSTRATUM ● GREEN'); // one line per rule
+    await expect(page.locator('#kpi-grid .t-GREEN')).toHaveCount(2);
+    for (const rule of ['directorate', 'stratum']) await expect(page.locator(`#fig-${rule} .risk .chip`)).toHaveText('SIMULATED');
+    await expect(page.locator('.try li')).toHaveText([/^Press Play/, /^Switch the rule/, /Stress week/, /^Listen for phones/]);
+
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect.poll(() => worldT(page), { timeout: 30_000 }).toBeGreaterThan(36 * 3600); // past the first shortfall
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(page.locator('#lead')).toHaveText(/^This run so far, Directorate rule shown: STRATUM better on \d+ of \d+ scored problems; Directorate better on (none|\d+ \(problems? [\d, and]+\))(; \d+ tied)?\. SIMULATED$/);
+    await expect(page.locator('#lead')).not.toHaveAttribute('aria-live', /./); // read on demand, not announced
+    const n = Number((await page.locator('#scoredN').textContent())!.split(' ')[0]);
+    expect(n).toBeGreaterThan(0);
+    await expect(page.locator('.pchips button.on')).toHaveCount(n);
+    await expect(page.locator('.pchips button')).toHaveCount(15);
+    await expect(page.getByRole('button', { name: '1. Warn before power or air cuts: scored' })).toBeVisible();
+    await expect(page.locator('#kpi-power')).toContainText('Directorate');
+
+    await tab(page, 'Ledger');
+    await page.getByRole('button', { name: /^12\. Grow and share neighbourhood food/ }).click();
+    await expect(page.getByRole('tab', { name: 'Results' })).toHaveAttribute('aria-selected', 'true');
+    const th = page.locator('#row-p12 th');
+    await expect(th).toBeFocused();
+    await expect(th).toBeInViewport();
+    // The chips wrap on a narrow screen instead of scrolling it sideways.
+    const [first, last] = [(await page.locator('.pchips button').first().boundingBox())!, (await page.locator('.pchips button').last().boundingBox())!];
+    if (page.viewportSize()!.width < 400) expect(last.y, 'more than one row on a folded phone').toBeGreaterThan(first.y);
+    await expectSoundLayout(page);
+  });
+
+  test('the control bar: one row on a phone with the rule switch under it and a menu, sticky while the page scrolls; tabs by arrow keys', async ({ page }) => {
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await expect(cellsOf(page, 'directorate')).toHaveCount(24, { timeout: 15_000 });
+    const btn = (name: string) => page.getByRole('button', { name, exact: true });
+    const box = async (name: string) => (await btn(name).boundingBox())!;
+    const moreBtn = page.getByRole('button', { name: 'More' });
+    await expect(page.getByLabel('Seed')).toBeHidden(); // Seed and Sound sit in the menu on every screen
+    if (narrow(page)) {
+      const ys = await Promise.all(['Play', 'Restart', 'More', 'Glossary'].map(async (n) => Math.round((await box(n)).y)));
+      expect(new Set(ys).size, 'Play, Restart, More and the glossary on one row').toBe(1);
+      expect((await box('Directorate rule')).y).toBeGreaterThan(ys[0]!);
+      await expect(page.getByRole('button', { name: 'Seven-day week' })).toBeHidden();
+    } else {
+      await expect(page.getByRole('button', { name: 'Seven-day week' })).toBeVisible();
+    }
+    await moreBtn.click();
+    await expect(moreBtn).toHaveAttribute('aria-expanded', 'true');
+    for (const el of [page.getByLabel('Seed'), btn('Sound'), page.getByLabel('Time-lapse speed'), page.getByRole('button', { name: 'Seven-day week' })]) await expect(el).toBeVisible();
+    await expectSoundLayout(page);
+    await page.getByLabel('Seed').focus();
+    await page.keyboard.press('Escape');
+    await expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(moreBtn).toBeFocused();
+    await expect(page.getByLabel('Seed')).toBeHidden();
+
+    // The bar stays at the top of the screen while the maps and results scroll under it.
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect.poll(async () => Math.round((await page.locator('#bar').boundingBox())!.y)).toBe(0);
+    await expect(btn('Play')).toBeInViewport();
+    await expect(btn('Directorate rule')).toBeInViewport();
+
+    const results = page.getByRole('tab', { name: 'Results' });
+    await results.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'Ledger' })).toBeFocused();
+    await expect(page.getByRole('tab', { name: 'Ledger' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#panel-ledger')).toBeVisible();
+    await expect(page.locator('#panel-results')).toBeHidden();
+    await page.keyboard.press('End');
+    await expect(page.getByRole('tab', { name: 'Phones in this room' })).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowRight'); // wraps to the first
+    await expect(results).toBeFocused();
+    await expect(results).toHaveAttribute('tabindex', '0');
+    await expect(page.getByRole('tab', { name: 'Ledger' })).toHaveAttribute('tabindex', '-1');
     await expectSoundLayout(page);
   });
 });

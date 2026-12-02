@@ -13,57 +13,119 @@
   <script type="module" src="/src/shared/sitebar.ts"></script>
   <link rel="stylesheet" href="./district.css" />
 </head>
-<body>
-  <header>
+<body class="d7">
+  <header class="d7-head">
     <h1>District 7</h1>
-    <nav aria-label="Pages"><a class="go" href="/">Home</a> · <a class="go" href="./judge.html">Judge mode</a> · <a class="go" href="./coverage.html">Coverage matrix</a> · <a class="go" href="#boardTitle">Phones in this room ↓</a></nav>
-    <p><strong>Press Play.</strong> Same supply, two rules. Watch the outlined ★ square, Ana's family (the demo family) on level 5, sector B: on day 4, under the Directorate's rule, their level goes dark, deepest first. Switch Drawing to see STRATUM's rule on the same week. <span class="tag">SIMULATED</span></p>
-    <p class="small muted">6 levels, 4 sectors each. Real phones nearby can send OK by sound: those messages are <strong>LIVE</strong>.</p>
+    <p class="instr">Press Play and watch the starred square on level 5: the same week under two rules, at the same moment.</p>
   </header>
 
-  <div class="row">
-  <div class="row" role="group" aria-label="Run">
+  <div class="bar" id="bar">
     <button id="play" class="primary">Play</button>
-    <label class="row seed">Seed <input id="seed" type="number" min="1" max="4294967295" step="1" value="1" inputmode="numeric" /></label>
     <button id="restart">Restart</button>
-    <button id="sound">Sound: off</button>
-  </div>
-  <div class="row" role="group" aria-label="Rule shown">
-    <span class="lbl">Drawing:</span>
-    <button id="show-directorate" aria-pressed="true">Directorate rule</button>
-    <button id="show-stratum" aria-pressed="false">STRATUM rule</button>
-  </div>
-  <div class="row" role="group" aria-label="Week">
-    <span class="lbl">Week:</span>
-    <button id="script-seven-day" aria-pressed="true">Seven-day week</button>
-    <button id="script-stress-week" aria-pressed="false">Stress week</button>
-  </div>
+    <button id="more" aria-expanded="false">More</button>
+    <button id="glossary-open"><span aria-hidden="true">?</span><span class="gl-word"> Glossary</span></button>
+    <div class="more">
+      <button id="step" title="Pause, then go to the next whole hour (never past the start of the next act)">Step 1 h</button>
+      <label class="m sel">Time-lapse speed <select id="lapse"><option value="1">1x</option><option value="2">2x</option><option value="5">5x</option><option value="10">10x</option></select></label>
+      <div class="seg" role="group" aria-label="Week"><span class="lbl" aria-hidden="true">Week:</span><button id="script-seven-day" aria-pressed="true">Seven-day week</button><button id="script-stress-week" aria-pressed="false">Stress week</button></div>
+      <label class="m seed">Seed <input id="seed" type="number" min="1" max="4294967295" step="1" value="1" inputmode="numeric" /></label>
+      <button id="sound" class="m" aria-pressed="false">Sound</button>
+    </div>
+    <div class="seg rule" role="group" aria-label="Rule shown"><span class="lbl" aria-hidden="true">Rule:</span><button id="show-directorate" aria-pressed="true">Directorate<span class="w-rule"> rule</span></button><button id="show-stratum" aria-pressed="false">STRATUM<span class="w-rule"> rule</span></button></div>
   </div>
 
-  <p id="act" class="act" aria-live="polite"></p>
-  <p id="actWhy" class="small muted" hidden></p>
-  <p id="clock" class="small"></p>
+  <div class="status">
+    <p id="act" class="act" aria-live="polite"></p>
+    <p id="clock" class="small mono"></p>
+  </div>
 
-  <main class="layout">
-    <section aria-labelledby="mapTitle">
-      <h2 id="mapTitle">Cross-section <span class="tag">SIMULATED</span></h2>
-      <svg id="map" viewBox="0 0 412 452" preserveAspectRatio="xMinYMin meet" role="img"></svg>
-      <ul class="legend small">
-        <li><span class="key lit"></span> power on (% of demand served)</li>
-        <li><span class="key dim"></span> power trimmed</li>
-        <li><span class="key dark"></span> power cut</li>
-        <li><span class="key water"></span> sump fill, right edge</li>
-        <li><span class="key food"></span> food store, bottom edge (full: 3 days of ration)</li>
-        <li><b>Surface</b>: the band this rule states (official verdict or crews' quorum)</li>
-        <li><b>°</b> wet-bulb temperature, <b>H</b> above 27.5 °C</li>
-        <li><b>F</b> flooded, <b>W</b> unsafe tap water, <b>M</b> medicine sent for cases</li>
-        <li><b>★</b> outlined: Ana's family, level 5 sector B</li>
+  <main class="d7-main">
+    <section class="maps" aria-labelledby="mapsTitle">
+      <h2 id="mapsTitle" class="vh">Cross-sections, both rules at the same moment</h2>
+      <div class="pair" id="maps">
+        <figure class="xs" id="fig-directorate" data-rule="directorate">
+          <figcaption><span class="rule-name">Directorate rule</span> <span class="risk"><b class="num" id="risk-directorate">0</b> people at risk <span class="chip sim">SIMULATED</span></span></figcaption>
+          <svg id="map-directorate" viewBox="0 0 476 360" preserveAspectRatio="xMidYMin meet" role="img"></svg>
+        </figure>
+        <figure class="xs" id="fig-stratum" data-rule="stratum">
+          <figcaption><span class="rule-name">STRATUM rule</span> <span class="risk"><b class="num" id="risk-stratum">0</b> people at risk <span class="chip sim">SIMULATED</span></span></figcaption>
+          <svg id="map-stratum" viewBox="0 0 476 360" preserveAspectRatio="xMidYMin meet" role="img"></svg>
+        </figure>
+      </div>
+
+      <div class="timeline">
+        <div class="tl-head"><label for="scrub">Timeline</label> <span id="scrubText" class="small mono"></span></div>
+        <p id="actWhy" class="small" hidden></p>
+        <div class="track"><input type="range" id="scrub" min="0" max="168" step="1" value="0" aria-describedby="scrubHelp" /><div id="ticks" aria-hidden="true"></div></div>
+        <p id="scrubHelp" class="small">Arrow keys step an hour, Page Up and Page Down jump between the marks, Home and End go to the ends. Marks: <span class="tk-key first"></span> the maps first differ, <span class="tk-key cut"></span> the demo family's cut, <span class="tk-key ev"></span> shortfall, flood, outbreak.</p>
+        <div class="row"><button id="jump-cut">Jump to the cut</button><button id="jump-first">Jump to the first difference</button></div>
+      </div>
+
+      <div class="levels" role="group" aria-label="One level under both rules">
+        <span class="lbl" aria-hidden="true">Level:</span>
+      </div>
+      <section id="levelPanel" class="level-panel" aria-labelledby="levelTitle" hidden>
+        <h3 id="levelTitle"></h3>
+        <table><thead><tr><th scope="col">SIMULATED</th><th scope="col">Directorate</th><th scope="col">STRATUM</th></tr></thead><tbody id="levelRows"></tbody></table>
+        <p id="levelNotes" class="small"></p>
+      </section>
+
+      <ul class="legend small" aria-label="Map key">
+        <li><span class="key lit"></span> power on</li>
+        <li><span class="key dim"></span> trimmed (% served)</li>
+        <li><span class="key dark"></span> cut</li>
+        <li><span class="key water"></span> sump fill</li>
+        <li><span class="key food"></span> food store</li>
+        <li><b>H</b> heat, <b>F</b> flooded, <b>M</b> medicine sent</li>
+        <li><svg class="key-tap" viewBox="0 0 16 18" width="16" height="18" aria-hidden="true"><path class="tap" d="M0 3h11a2 2 0 0 1 2 2v5h-4v-3h-9zM4 0h4v3h-4zM11 12c1.5 2 2.5 3.2 2.5 4.2a2.5 2.5 0 0 1-5 0c0-1 1-2.2 2.5-4.2z"/></svg> unsafe tap water</li>
+        <li><b>★</b> Ana's family, L5 B</li>
       </ul>
+      <details class="small"><summary>How to read the map</summary>
+        <p>Six levels, surface to deep, four sectors each; the rock darkens with depth, and the lift shaft runs between B and C. A square prints text only when something is wrong: power trimmed (the share of demand served) or cut, <b>H</b> a wet-bulb above the 27.5 °C heat limit, <b>F</b> flooded, <b>M</b> medicine sent for cases, a brown tap (the letter <b>W</b> in high-contrast mode) for unsafe tap water.</p>
+        <p>The blue bar on the right edge is the sump; the bar on the bottom edge is the food store (full: 3 days of ration). The strip on top is the surface band each rule states: the official verdict, or the crews' quorum.</p>
+        <p>Levels: <span id="levelNames"></span>. Hover a square, or pick a level below the timeline, for its numbers under both rules.</p>
+        <p>People at risk: the people in sectors with no power, or above the heat limit. Real phones nearby can send OK by sound: those messages are LIVE.</p>
+      </details>
     </section>
 
-    <div>
-      <section aria-labelledby="metricsTitle">
-        <h2 id="metricsTitle">Results so far, fifteen problems <span class="tag">SIMULATED</span></h2>
+    <div class="side">
+      <section class="kpis" aria-labelledby="kpiTitle">
+        <h2 id="kpiTitle" class="vh">At a glance</h2>
+        <div class="tile"><h3>Grid <span class="chip sim">SIMULATED</span></h3><p id="kpi-grid"></p></div>
+        <div class="tile"><h3>Sectors dark or trimmed <span class="chip sim">SIMULATED</span></h3><p id="kpi-power"></p></div>
+        <div class="tile"><h3>Sectors with unsafe water <span class="chip sim">SIMULATED</span></h3><p id="kpi-water"></p></div>
+        <div class="tile live-tile"><h3>Heard by sound <span class="chip live">LIVE</span></h3>
+          <p id="kpi-live"></p>
+          <button id="listen">Listen for phones</button>
+          <p id="listenStatus" class="small" role="status"></p>
+        </div>
+      </section>
+
+      <p id="lead" class="lead-line"></p>
+
+      <section class="scored" aria-labelledby="scoredTitle">
+        <h2 id="scoredTitle"><span id="scoredN">0 of 15</span> scored so far <span class="chip sim">SIMULATED</span></h2>
+        <ul id="chips" class="pchips"></ul>
+      </section>
+
+      <section class="try" aria-labelledby="tryTitle">
+        <h2 id="tryTitle">Try this</h2>
+        <ol class="small">
+          <li>Press Play, then Jump to the cut: under the Directorate the starred square goes dark.</li>
+          <li>Switch the rule: the results, ledger and family board below follow it.</li>
+          <li>Pick Stress week (under More on a phone): a week built so STRATUM also loses.</li>
+          <li>Listen for phones, then send OK from a phone's Report tab.</li>
+        </ol>
+      </section>
+
+      <div class="tabs" role="tablist" aria-label="Details">
+        <button role="tab" id="tab-results" aria-selected="true" aria-controls="panel-results">Results</button>
+        <button role="tab" id="tab-ledger" aria-selected="false" aria-controls="panel-ledger" tabindex="-1">Ledger</button>
+        <button role="tab" id="tab-phones" aria-selected="false" aria-controls="panel-phones" tabindex="-1">Phones in this room</button>
+      </div>
+
+      <section role="tabpanel" id="panel-results" aria-labelledby="tab-results" tabindex="0">
+        <h2 id="metricsTitle">Results so far, fifteen problems</h2>
         <p id="scriptNote" class="small"></p>
         <p class="small">One seed, this run so far; the 20-seed results are in the <a href="./coverage.html">coverage matrix</a>. Where the Directorate has no such tool its figure is 0 by rule, not measured.</p>
         <details class="small"><summary>How to read this table</summary>
@@ -76,44 +138,51 @@
         </table>
       </section>
 
-      <section aria-labelledby="ledgerTitle">
-        <h2 id="ledgerTitle">Ledger: measured beside official <span class="tag">SIMULATED</span></h2>
-        <p class="small">Witness keeps two hash-chained lists for the rule shown: what sensors, crews and residents' reports measured, and what the Directorate announced. Each row is the latest value of one kind, at the place where the two differ most.</p>
+      <section role="tabpanel" id="panel-ledger" aria-labelledby="tab-ledger" tabindex="0" hidden>
+        <h2 id="ledgerTitle">Ledger: measured beside official</h2>
+        <p class="small">Two hash-chained lists for the rule shown: what sensors, crews and residents measured, and what the Directorate announced. One row per kind, where the two differ most.</p>
         <table id="ledgerTable">
-          <thead><tr><th scope="col">What</th><th scope="col">Measured</th><th scope="col">Official</th><th scope="col">Gap</th></tr></thead>
+          <thead><tr><th scope="col">What</th><th scope="col" class="measured">Measured</th><th scope="col" class="official">Official</th><th scope="col">Gap</th></tr></thead>
           <tbody id="ledgerRows"></tbody>
         </table>
         <p id="ledgerChain" class="small"></p>
-        <p class="small">Head digest, first 16 bytes of the measured chain: <code id="digest"></code> <span class="tag">SIMULATED</span></p>
-        <p class="small muted">Anyone with a copy of the ledger can check this number: change one old entry and the digest changes. Send ledger digest, below, plays the bold part by sound.</p>
-      </section>
-
-      <section aria-labelledby="boardTitle">
-        <h2 id="boardTitle">Family board: the demo family</h2>
-        <ul id="board" class="list"></ul>
-      </section>
-
-      <section aria-labelledby="gatewayTitle">
-        <h2 id="gatewayTitle">Gateway: phones in this room</h2>
-        <label for="words">Family words</label>
-        <input id="words" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" value="abandon ability able about above absent" />
-        <p class="small muted">A phone joins this family by typing the same six words on its Family tab, then sends OK from its Report tab.</p>
-        <p id="wordsErr" class="small" role="alert"></p>
-        <button id="listen">Listen for phones</button>
-        <p id="listenStatus" class="small" role="status"></p>
+        <p class="small">Head digest, first 16 bytes of the measured chain: <code id="digest" class="mono"></code> <span class="chip sim">SIMULATED</span></p>
+        <details class="small"><summary>How the digest works</summary>
+          <p>Anyone with a copy of the ledger can check this number: change one old entry and the digest changes. Send ledger digest plays the bold part by sound.</p>
+        </details>
         <button id="sendDigest">Send ledger digest</button>
         <p id="sendStatus" class="small" role="status"></p>
-        <h3>Heard <span class="tag">LIVE</span></h3>
-        <ul id="heard" class="list small" role="log"></ul>
       </section>
 
-      <section aria-labelledby="reportsTitle">
-        <h2 id="reportsTitle">Heard by sound: reports <span class="tag">LIVE</span></h2>
-        <p class="small muted">Every report and public alert this page hears, from any phone: one row per report and place, newest first. A report counts as confirmed at 3 different senders; public reports are not signed, so one phone can still pose as several.</p>
-        <ul id="reports" class="list"><li class="muted">No reports heard yet. Listen for phones above, then send a report from a phone's Report tab.</li></ul>
+      <section role="tabpanel" id="panel-phones" aria-labelledby="tab-phones" tabindex="0" hidden>
+        <h2 id="boardTitle">Family board: the demo family</h2>
+        <ul id="board" class="list"></ul>
+        <h3>Gateway</h3>
+        <label for="words">Family words</label>
+        <input id="words" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" value="abandon ability able about above absent" />
+        <p class="small">A phone joins this family by typing the same six words on its Family tab, then sends OK from its Report tab. Listen for phones is in the Heard by sound tile.</p>
+        <p id="wordsErr" class="small" role="alert"></p>
+        <h3>Heard <span class="chip live">LIVE</span></h3>
+        <ul id="heard" class="list small" role="log"></ul>
+        <h3 id="reportsTitle">Heard by sound: reports <span class="chip live">LIVE</span></h3>
+        <p class="small">Every report and public alert this page hears, one row per report and place, newest first. Confirmed at 3 different senders; public reports are not signed, so one phone can still pose as several.</p>
+        <ul id="reports" class="list"><li class="muted">No reports heard yet. Listen for phones, then send a report from a phone's Report tab.</li></ul>
       </section>
     </div>
   </main>
+
+  <dialog id="glossary" aria-labelledby="glossaryTitle">
+    <h2 id="glossaryTitle">Glossary</h2>
+    <dl>
+      <dt>Tier</dt><dd>How the grid hum reads on a phone: ● GREEN steady, ▲ AMBER sagging, ■ RED a cut is close, ○ NO HUM nothing heard.</dd>
+      <dt>Hop</dt><dd>One phone passing a packet on to the next by sound. A packet travels at most 4 hops.</dd>
+      <dt>Ledger</dt><dd>Two lists Witness keeps, each entry chained to the one before: what was measured, and what the Directorate announced.</dd>
+      <dt>Digest</dt><dd>A short fingerprint of the ledger: change one old entry and the digest changes.</dd>
+      <dt>REPLAY</dt><dd>A number from a real recording played back (grid hum, water sensors), not heard live.</dd>
+      <dt>LIVE and SIMULATED</dt><dd>LIVE: heard by this page from a real phone. SIMULATED: from the District 7 simulation.</dd>
+    </dl>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
 
   <script src="/vendor/ggwave/ggwave.js"></script>
   <script type="module" src="./district.ts"></script>
