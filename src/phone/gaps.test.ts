@@ -44,12 +44,11 @@ describe('listening log', () => {
 
   it('says when listening stopped and resumed and how long was not heard, with its label, the duration in one piece', () => {
     const at = (ms: number) => clock(Math.floor(ms / 60000));
-    const nb = (s: string) => s.replaceAll(' ', '\u00a0');
-    expect(gapLine(gap(0))).toBe(`Listening stopped ${at(T)}, resumed ${at(T + 26 * 60_000)} ${nb('(26 min not heard)')} · LIVE`);
-    expect(gapLine({ from: T, to: T + 40_000, why: 'silent' })).toMatch(/ \(40\u00a0s\u00a0not\u00a0heard\) · LIVE$/);
-    expect(gapLine(gap(0, 566))).toMatch(/ \(9\u00a0h\u00a026\u00a0min\u00a0not\u00a0heard\) · LIVE$/);
+    expect(gapLine(gap(0))).toBe(`Listening stopped ${at(T)}, resumed ${at(T + 26 * 60_000)} (26\u00a0min not heard) · LIVE`);
+    expect(gapLine({ from: T, to: T + 40_000, why: 'silent' })).toMatch(/ \(40\u00a0s not heard\) · LIVE$/);
+    expect(gapLine(gap(0, 566))).toMatch(/ \(9\u00a0h\u00a026\u00a0min not heard\) · LIVE$/);
     // Sound still reached a hidden page: messages were still decoded, so only the hum is said to be unchecked.
-    expect(gapLine({ ...gap(0), heard: true })).toBe(`Hum not checked ${at(T)} to ${at(T + 26 * 60_000)} ${nb('(26 min)')} · LIVE`);
+    expect(gapLine({ ...gap(0), heard: true })).toBe(`Hum not checked ${at(T)} to ${at(T + 26 * 60_000)} (26\u00a0min) · LIVE`);
   });
 
   it('saves the log as CSV: times, minutes paused, the reason and whether sound was still heard', () => {

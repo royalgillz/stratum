@@ -1,13 +1,14 @@
 // The listening log: when this phone stopped checking the hum and when it started again, so a user knows what was
 // missed. Kept on this phone only (the last 20); the page works without storage. Outside src/core.
 import { clock, store } from './app.ts';
+import { t } from './i18n.ts';
 
 export type PauseWhy = 'hidden' | 'silent' | 'ended' | 'audio';
 /** One pause in Unix ms, with the reason it started. `heard`: sound still reached the app (a hidden page on a laptop),
  *  so packets were still decoded and only the hum and the fan were not checked. */
 export interface Gap { from: number; to: number; why: PauseWhy; heard?: boolean }
 
-// No commas: these are CSV fields.
+// The CSV's reason field (English, no commas); the screen says it from the listen catalogue (listen.reason.*).
 export const WHY_TEXT: Record<PauseWhy, string> = {
   hidden: 'screen off or app in background',
   silent: 'microphone silenced', // digital silence, or the browser marks the track muted (a call or another app)
@@ -36,9 +37,9 @@ const span = (ms: number) => {
 const at = (ms: number) => clock(Math.floor(ms / 60000));
 const keep = (s: string) => s.replaceAll(' ', '\u00a0'); // one piece that a narrow screen never breaks
 
-export const gapLine = (g: Gap) => g.heard
-  ? `Hum not checked ${at(g.from)} to ${at(g.to)} ${keep(`(${span(g.to - g.from)})`)} · LIVE`
-  : `Listening stopped ${at(g.from)}, resumed ${at(g.to)} ${keep(`(${span(g.to - g.from)} not heard)`)} · LIVE`;
+/** "Listening stopped 1:05 PM, resumed 1:31 PM (26 min not heard) · LIVE", the duration in one piece. */
+export const gapLine = (g: Gap) =>
+  t(g.heard ? 'listen.gap.heard' : 'listen.gap.notHeard', { from: at(g.from), to: at(g.to), span: keep(span(g.to - g.from)) });
 
 export const gapCsv = (log: Gap[]) => ['stopped,resumed,minutes_paused,reason,sound_heard',
   ...log.map((g) => [new Date(g.from).toISOString(), new Date(g.to).toISOString(), ((g.to - g.from) / 60000).toFixed(1), WHY_TEXT[g.why], g.heard ? 'yes' : 'no'].join(','))].join('\n');

@@ -9,7 +9,7 @@ import { GAUGE_MAX, gauge, needle } from '../../shared/gauge.ts';
 import { esc } from '../../shared/tiercard.ts';
 import { VIBRATE_KEY, who } from '../alerts.ts';
 import { $, app, clock, offlineCopy, store, type Heard, type Noise, type Paused } from '../app.ts';
-import { addGap, gapCsv, gapLine, gaps, WHY_TEXT, type Gap } from '../gaps.ts';
+import { addGap, gapCsv, gapLine, gaps, type Gap } from '../gaps.ts';
 import { t, time } from '../i18n.ts';
 import { devText, doNow, plainState, replayDetails, replaySummary, replayText, tierWord, type DoState, type HumState } from '../tiers.ts';
 import { shared } from './ledger.ts';
@@ -216,7 +216,7 @@ export function mountListen(root: HTMLElement) {
     heardTier = false; // the gap breaks the run: a NO HUM after it is not a hum that stopped
     fan = null;
     points.push({ at: Date.now(), mHz: null });
-    put(dev, t('listen.stopped', { time: clock(Math.floor(p.at / 60000)), why: WHY_TEXT[p.why] }));
+    put(dev, t('listen.stopped', { time: clock(Math.floor(p.at / 60000)), why: t(`listen.reason.${p.why}`) }));
     fanEl.className = '';
     put(fanEl, t('listen.fan.paused'));
     gapEl.hidden = true;

@@ -143,7 +143,8 @@ test('a hidden page that still gets sound pauses only the hum; the gap line outl
   const reading = (t: string) => page.evaluate((t) => (window as unknown as W).testApp.dispatchEvent(new CustomEvent('reading', { detail: { t: 0, state: 'LIVE', snrDb: 20, label: 'LIVE', tier: t, deviationMHz: -10 } })), t);
   for (const t of ['GREEN', 'AMBER', 'RED', 'GREEN']) await reading(t);
   await expect(gap).toBeVisible();
-  // Gone once it has been on screen for 60 s.
+  // Gone once it has been on screen for 60 s (on a small screen Start listening scrolled the page: back to it first).
+  await gap.scrollIntoViewIfNeeded();
   await page.clock.runFor(58_000);
   await expect(gap).toBeVisible();
   await page.clock.runFor(3_000);
@@ -201,11 +202,11 @@ test('interrupted sound, a muted track and a stopped microphone pause with no au
   await expect(btn).toHaveText(ON, { timeout: 10_000 });
   expect(await opens(page)).toBe(2);
   await expect(gapText).toHaveText(/ \(9\sh\s26\smin\snot\sheard\) · LIVE$/);
-  // The duration never breaks across lines, even on the narrowest screen.
+  // The duration never breaks across lines, even on the narrowest screen (200% zoom).
   const lines = await gapText.evaluate((e) => {
     const n = e.firstChild!, s = n.textContent!, r = document.createRange();
     r.setStart(n, s.indexOf('('));
-    r.setEnd(n, s.indexOf(')') + 1);
+    r.setEnd(n, s.indexOf('min') + 3);
     return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size;
   });
   expect(lines).toBe(1);

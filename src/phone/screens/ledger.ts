@@ -112,8 +112,8 @@ app.on('packet', ({ decoded, at }: Heard) => shared.packet(decoded, at));
 export function mountLedger(root: HTMLElement) {
   root.innerHTML = `
     <h2>${t('odds.title')}</h2>
-    <p class="muted">${t('odds.intro')}</p>
     <div id="ledgerOut"></div>
+    <p class="muted">${t('odds.intro')}</p>
     <details><summary>${t('odds.how')}</summary><p class="muted">${t('odds.how.body')}</p></details>
     <p class="muted">${t('odds.memory')}</p>`;
 

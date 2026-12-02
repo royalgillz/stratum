@@ -99,4 +99,11 @@ export default {
   'log.title': 'Listening log',
   'log.body': 'When this phone stopped checking the hum (screen off, app in background, microphone silenced or stopped, sound interrupted) and started again, the last 20 times. Kept on this phone only and saved as a CSV file. Nothing is uploaded.',
   'log.save': 'Save listening log',
+  // The gap line after a pause ({span}: "26 min", kept in one piece) and why listening stopped.
+  'gap.heard': 'Hum not checked {from} to {to} ({span}) · LIVE',
+  'gap.notHeard': 'Listening stopped {from}, resumed {to} ({span} not heard) · LIVE',
+  'reason.hidden': 'screen off or app in background',
+  'reason.silent': 'microphone silenced',
+  'reason.ended': 'microphone stopped',
+  'reason.audio': 'sound interrupted (a call or the browser)',
 } satisfies Record<string, string>;
