@@ -54,6 +54,8 @@ The first phone in a family generates six words from a 2,048-word list (66 bits)
 
 HKDF-SHA-256 derives three 32-byte keys (Ktag, Kenc, Kmac) from the UTF-8 normalised words, with salt `STRATUM-v3` and info strings `tag`, `enc` and `mac`.
 
+**Keys at rest.** The validated words are imported once as two non-extractable Web Crypto base keys: an HKDF base, from which the three v3 keys are derived, and a PBKDF2 base, which packet v4 (`docs/intent/codec4/codec4-design.md`) starts from so nobody types the words again. A phone keeps the two base keys (IndexedDB on the phone, `src/phone/vault.ts`) instead of the words, and derives the same key set from a stored HKDF base as from the words, so it still decodes after a reload. Non-extractable means a script, the page's own included, cannot read the key bytes back; it does not stop someone who copies the browser's files off the phone from recovering them, and the base keys hold the words themselves. The codec never stores anything: keeping the base keys is the caller's job.
+
 **The public key set** is derived the same way from the published phrase `stratum public channel`. Anyone can read and forge public packets. The MAC still catches damage on air, and decode marks them `public`. Trust in public claims comes from elsewhere (tracker agreement, several distinct senders), not from this codec.
 
 ## Decode
@@ -73,7 +75,8 @@ Decode never throws on bad bytes. Byte 16 is reported clamped to MAX_HOPS (4), s
 
 ## Interface
 
-- `deriveKeys(words) → KeySet | { error: 'word-count' } | { error: 'unknown-word', word }`
+- `deriveKeys(words, id) → KeySet | { error: 'word-count' } | { error: 'unknown-word', word }`
+- `baseKeys(words) → { hkdf, pbkdf2 } | KeyError`: the two non-extractable base keys; `familyKeys(hkdf, id) → KeySet` derives the v3 keys from a stored HKDF base. `deriveKeys` is the two in a row.
 - `generateWords(random: Uint8Array(9)) → string[6]`, reading bits most-significant first, 11 per word
 - `encode(keys, { type, minute, nonce, hops, payload }) → Uint8Array(25)`. Throws RangeError for a field outside its range. It does not enforce which key set a type may use; decode does.
 - `digestPayload(digestHex) → Payload` puts the first 6 bytes of a hex digest into a LEDGER_HEAD payload; throws RangeError unless the input starts with 12 hex characters. `payloadDigest(payload) → string` reads the 12 hex characters back.
@@ -101,6 +104,7 @@ Decode never throws on bad bytes. Byte 16 is reported clamped to MAX_HOPS (4), s
 | Randomness | Supplied by the caller | `crypto.getRandomValues` inside the codec | Keeps `src/core` deterministic for seeded simulation |
 | Ledger digest on air | First 6 digest bytes in one packet | All 16 bytes over three packets, each with a part number | One packet is 2 to 3 s on air; 48 bits make an accidental match about 1 in 2.8 × 10^14; a public packet can be forged whatever its length, so more bytes add no trust |
 | Key material | Six generated words, validated on entry | User-chosen passphrase | People choose guessable passphrases; validation turns typos into errors instead of a silent wrong key |
+| Keys at rest | Two non-extractable base keys (HKDF and PBKDF2) kept by the phone; the words not kept by default | The words in plain storage; only the three derived v3 keys | Plain words are read by anyone holding the phone or running a script on the page; the derived v3 keys alone could not start v4's PBKDF2 chain without the words typed again |
 
 ## Open Questions & Future Decisions
 
