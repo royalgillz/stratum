@@ -1,6 +1,6 @@
-// District 7 page (docs/plan.md "Architecture"): the SIMULATED week from the worker, a policy switch, the hum
-// emitter, and the gateway that turns a real phone's OK, heard by the microphone, into a LIVE board entry.
-// Outside src/core.
+// District 7 page (docs/plan.md "Architecture"): the SIMULATED week from the worker drawn under both rules side by side,
+// a timeline with jumps, the hum emitter, and the gateway that turns a real phone's OK, heard by the microphone, into a
+// LIVE board entry. Outside src/core.
 import { createDecoder, digestPayload, encode, TYPES, type Decoded } from '../core/packet/codec.ts';
 import { tally } from '../core/tally/tally.ts';
 import { deriveKeys, publicKeys } from '../core/packet/keys.ts';
@@ -8,20 +8,22 @@ import { sevenDay } from '../core/scenario/seven-day.ts';
 import { stressWeek } from '../core/scenario/stress-week.ts';
 import { openMic } from '../audio/mic.ts';
 import { createModem } from '../audio/modem.ts';
+import { icon } from '../shared/icons.ts';
+import { GLYPH } from '../shared/tiercard.ts';
 import { needText, reportText, toMessage } from './gateway.ts';
+import { DEMO, levelRows, mapSvg, RULE, VIEWBOX, type Rule } from './map.ts';
+import { LEVEL_NAMES, SECTOR_NOTES } from './names.ts';
 import { badges, NOISE, PROBLEMS, show, ZERO_BY_RULE } from './problems.ts';
-import type { LedgerRow, ScriptName, Snapshot, ToWorker, View } from './snapshot.ts';
+import { lead, scored, type Cell, type LedgerRow, type MarkerId, type ScriptName, type Snapshot, type ToWorker } from './snapshot.ts';
 import { BANDS } from '../core/adapters/p13.ts';
-import { STOCK_DAYS } from '../core/world/lightfood/lightfood.ts';
 
-type Policy = keyof Snapshot['views'];
-const NAMES: Record<Policy, string> = { directorate: 'Directorate', stratum: 'STRATUM' };
+const RULES = ['directorate', 'stratum'] as const;
 const NOTES: Record<ScriptName, string> = {
   'seven-day': 'Seven-day week: the scripted week of the demo, with seed-varied event times and sizes.',
   'stress-week': "Stress week: built so STRATUM also loses. Supply falls below every life floor for a day, four levels lose their farms, and three of five surface crews lie. Expect STRATUM to lose on surface truth, its heat person-hours to rise far above the seven-day week's, everyone to fall below the food floor once the shared stores run out, and its trials to prove nothing lighter than the Directorate's (a tie on problem 14).",
 };
 const SCRIPTS = { 'seven-day': sevenDay, 'stress-week': stressWeek };
-const DEMO = sevenDay.demo, DEMO_S = (DEMO.level - 1) * 4 + DEMO.sector;
+const DEMO_ID = sevenDay.demo.id;
 const letter = (sector: number) => String.fromCharCode(65 + sector);
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -29,61 +31,131 @@ const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: '
 const send = (m: ToWorker) => worker.postMessage(m);
 const query = new URLSearchParams(location.search);
 if (query.has('speed')) send({ type: 'speed', n: Math.max(1, Number(query.get('speed')) || 1) }); // test knob: CI plays the week in seconds
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
-let shown: Policy = 'directorate', snap: Snapshot | null = null;
+let shown: Rule = 'directorate', snap: Snapshot | null = null, level = 0; // level 0: no level panel
 
-// Run controls and the switch
-$('play').onclick = () => send({ type: snap?.playing ? 'pause' : 'play' });
+const hhmm = (sec: number) => `${String(Math.floor(sec / 3600) % 24).padStart(2, '0')}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}`;
+const worldTime = (t: number) => `day ${Math.floor(t / 86400) + 1}, ${hhmm(t)}`;
+const put = (el: HTMLElement, s: string) => { if (el.textContent !== s) el.textContent = s; }; // live regions speak only on change
+const html = (el: HTMLElement, s: string) => { if (el.dataset.html !== s) { el.innerHTML = s; el.dataset.html = s; } }; // the browser re-serialises markup, so compare our own string
+
+// District 7 plays on load (DU23), as a preview: the Play button keeps its name, and the first key press, touch or focus
+// move stops it for good (rule 9). Not under reduced motion, in a hidden tab, or with a test knob (a fixed start).
+let auto = !query.has('test') && !query.has('speed') && !reduce.matches && document.visibilityState === 'visible';
+let settling = false; // the preview stopped, the worker has not said so yet: the button still reads Play
+const stopAuto = () => {
+  if (!auto) return;
+  auto = false;
+  settling = true;
+  send({ type: 'pause' });
+};
+for (const ev of ['pointerdown', 'keydown', 'focusin']) addEventListener(ev, stopAuto, { capture: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopAuto(); });
+if (auto) send({ type: 'play' });
+
+// Run controls
+let playLabel = 'Play', userPlaying = false;
+$('play').onclick = () => send({ type: playLabel === 'Pause' ? 'pause' : 'play' });
 // rng.ts takes the seed as 32 bits: clamp to that, and show the seed the run uses.
 const seedIn = () => {
   const box = $<HTMLInputElement>('seed'), n = Math.min(4294967295, Math.max(1, Math.floor(Number(box.value)) || 1));
   box.value = String(n);
   return n;
 };
-$('restart').onclick = () => send({ type: 'restart', seed: seedIn() });
-for (const k of ['seven-day', 'stress-week'] as const) $(`script-${k}`).onclick = () => send({ type: 'restart', seed: seedIn(), script: k });
-for (const p of ['directorate', 'stratum'] as const) {
+const restart = (script?: ScriptName) => { sought = null; send({ type: 'restart', seed: seedIn(), script }); };
+$('restart').onclick = () => restart();
+$('step').onclick = () => send({ type: 'step' });
+$<HTMLSelectElement>('lapse').onchange = (e) => send({ type: 'lapse', n: Number((e.target as HTMLSelectElement).value) });
+for (const k of ['seven-day', 'stress-week'] as const) $(`script-${k}`).onclick = () => restart(k);
+for (const p of RULES) {
   $(`show-${p}`).onclick = () => {
     shown = p;
-    for (const q of ['directorate', 'stratum']) $(`show-${q}`).setAttribute('aria-pressed', String(q === p));
+    for (const q of RULES) $(`show-${q}`).setAttribute('aria-pressed', String(q === p));
     if (snap) render(snap);
   };
 }
 
-const hhmm = (sec: number) => `${String(Math.floor(sec / 3600) % 24).padStart(2, '0')}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}`;
-const worldTime = (t: number) => `day ${Math.floor(t / 86400) + 1}, ${hhmm(t)}`;
-const put = (el: HTMLElement, s: string) => { if (el.textContent !== s) el.textContent = s; }; // live regions speak only on change
+// The overflow menu: Seed and Sound on a wide screen; on a phone also Step, Speed and Week. It opens in the flow of the page.
+const bar = $('bar'), more = $('more');
+more.insertAdjacentHTML('afterbegin', icon('settings', 20));
+const openMore = (on: boolean) => { bar.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); };
+more.onclick = () => openMore(!bar.classList.contains('open'));
+bar.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.classList.contains('open')) { openMore(false); more.focus(); } });
 
-function drawMap(v: View, p: Policy) {
-  const W = 90, H = 64, X = 36, Y = 42, F = W - 14, svg = $('map') as unknown as SVGSVGElement;
-  let out = [0, 1, 2, 3].map((c) => `<text x="${X + c * (W + 4) + W / 2}" y="34" text-anchor="middle" class="axis">${letter(c)}</text>`).join('');
-  const surface = v.surface === 'unknown' ? 'Surface: no reading yet' : `Surface: ${v.surface} (${p === 'directorate' ? 'official verdict' : "crews' quorum"})`;
-  out += `<text x="${X}" y="14" class="surface">${surface}</text>`;
-  v.cells.forEach((c, s) => {
-    const level = Math.floor(s / 4) + 1, x = X + (s % 4) * (W + 4), y = Y + (level - 1) * (H + 4);
-    const state = c.served >= 0.999 ? 'lit' : c.served > 0 ? 'dim' : 'dark';
-    const marks = [c.hot && 'H', c.flooded && 'F', c.unsafe && 'W', c.medicine && 'M'].filter(Boolean).join(' ');
-    const demo = s === DEMO_S;
-    if (s % 4 === 0) out += `<text x="2" y="${y + H / 2 + 5}" class="axis">L${level}</text>`;
-    out += `<g class="${state}"><title>Level ${level} sector ${letter(s % 4)}${demo ? ', demo family' : ''}: power ${Math.round(c.served * 100)}%, wet-bulb ${c.wetBulb.toFixed(1)} °C, sump ${Math.round(c.sump * 100)}%, food store ${c.food.toFixed(1)} days${c.flooded ? ', flooded' : ''}${c.unsafe ? ', unsafe water' : ''}${c.medicine ? ', medicine sent' : ''}. SIMULATED</title>
-      <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="4" class="${demo ? 'demo' : ''}"/>
-      <rect x="${x + W - 9}" y="${y + H - c.sump * (H - 4) - 2}" width="7" height="${c.sump * (H - 4)}" class="sump"/>
-      <rect x="${x + 2}" y="${y + H - 6}" width="${F}" height="4" class="food-track"/>
-      <rect x="${x + 2}" y="${y + H - 6}" width="${F * Math.min(1, c.food / STOCK_DAYS)}" height="4" class="food"/>
-      <text x="${x + 6}" y="${y + 17}">${demo ? '★ ' : ''}${Math.round(c.served * 100)}%</text>
-      <text x="${x + 6}" y="${y + 35}">${c.wetBulb.toFixed(1)}°</text>
-      <text x="${x + 6}" y="${y + 55}" class="marks">${marks}</text></g>`;
-  });
-  svg.innerHTML = out;
-  // Count and place: "2 sectors without power (L5 A, B; L6 C)", so a screen reader hears where, not only how many.
-  const n = (what: string, k: (c: View['cells'][number]) => boolean) => {
-    const by: string[][] = [[], [], [], [], [], []];
-    v.cells.forEach((c, s) => { if (k(c)) by[Math.floor(s / 4)].push(letter(s % 4)); });
-    const at = by.flatMap((ss, l) => (ss.length ? [`L${l + 1} ${ss.join(', ')}`] : [])).join('; ');
-    return `${v.cells.filter(k).length} ${what}${at ? ` (${at})` : ''}`;
+const glossary = $<HTMLDialogElement>('glossary');
+$('glossary-open').onclick = () => glossary.showModal();
+
+// Timeline: a native range in world hours, so arrow keys step an hour and Home and End go to the ends; Page Up and Page
+// Down jump between the marks. A jump fast-forwards in the worker; a REAL TIME act is landed on at its start.
+const scrub = $<HTMLInputElement>('scrub');
+let dragging = false, sought: number | null = null; // a seek the worker has not answered yet: a snapshot from before it must not move the thumb back
+const seek = (t: number) => { sought = t; send({ type: 'seek', to: t, play: userPlaying }); };
+scrub.addEventListener('pointerdown', () => { dragging = true; });
+scrub.addEventListener('input', () => put($('scrubText'), worldTime(Number(scrub.value) * 3600)));
+scrub.addEventListener('change', () => { dragging = false; seek(Number(scrub.value) * 3600); });
+scrub.addEventListener('keydown', (e) => {
+  if (!snap || (e.key !== 'PageUp' && e.key !== 'PageDown')) return;
+  e.preventDefault();
+  const from = sought ?? snap.ff ?? snap.views.directorate.t, ms = snap.markers;
+  const m = e.key === 'PageUp' ? ms.find((x) => x.at > from) : ms.filter((x) => x.at < from).at(-1);
+  if (m) seek(m.at);
+});
+const jump = (to: MarkerId) => { sought = null; send({ type: 'seek', to, play: true }); };
+$('jump-cut').onclick = () => jump('cut');
+$('jump-first').onclick = () => jump('first');
+
+// Levels: one level under both rules, from a button or a click on the level in either map.
+const levels = document.querySelector<HTMLElement>('.levels')!;
+levels.insertAdjacentHTML('beforeend', LEVEL_NAMES.map((n, i) => `<button id="lv-${i + 1}" aria-pressed="false" aria-label="L${i + 1} ${n}">L${i + 1}</button>`).join(''));
+const pick = (l: number) => {
+  level = level === l ? 0 : l;
+  for (let i = 1; i <= 6; i++) $(`lv-${i}`).setAttribute('aria-pressed', String(i === level));
+  if (snap) render(snap);
+  if (level) $('levelPanel').scrollIntoView({ block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' });
+};
+for (let i = 1; i <= 6; i++) $(`lv-${i}`).onclick = () => pick(i);
+$('maps').addEventListener('click', (e) => {
+  const g = (e.target as Element).closest<SVGGElement>('[data-level]');
+  if (g) pick(Number(g.dataset.level));
+});
+put($('levelNames'), LEVEL_NAMES.map((n, i) => `L${i + 1} ${n}`).join(', '));
+for (const r of RULES) $(`map-${r}`).setAttribute('viewBox', VIEWBOX);
+
+// Tabs (WAI-ARIA, automatic activation): Results, Ledger, Phones in this room.
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+const select = (tab: HTMLButtonElement, focus = false) => {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute('aria-controls')!).hidden = !on;
+  }
+  if (focus) tab.focus();
+};
+tabs.forEach((t, i) => {
+  t.onclick = () => select(t);
+  t.onkeydown = (e) => {
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    select(tabs[(to + tabs.length) % tabs.length]!, true);
   };
-  svg.setAttribute('aria-label', `District 7 cross-section, SIMULATED: ${[n('sectors without power', (c) => c.served === 0), n('trimmed', (c) => c.served > 0 && c.served < 0.999), n('flooded', (c) => c.flooded), n('with unsafe water', (c) => c.unsafe), n('above the heat limit', (c) => c.hot), n('with an empty food store', (c) => c.food < 0.05)].join(', ')}. ${surface}. The demo family's sector has ${Math.round(v.cells[DEMO_S].served * 100)}% power.`);
-}
+});
+
+// The results table: one row per problem, built once; render fills the two figures, so a focused row stays put.
+$('metrics').innerHTML = PROBLEMS.map(({ id, title, tier, metric, better }, i) =>
+  `<tr id="row-${id}"><th scope="row" tabindex="-1"><b>${i + 1}. ${title}</b><br><span class="metric">${metric}</span>${id === 'p09' ? `<br><b>${NOISE}, see the 30-day run in the coverage matrix</b>` : ''}`
+  + `<br><span class="small muted">${better} is better · figure: SIMULATED · Tier: ${badges(tier).map((b) => `<span class="badge">${b}</span>`).join(' ')}</span></th><td></td><td></td></tr>`).join('');
+$('chips').innerHTML = PROBLEMS.map(({ id, title }, i) => `<li><button class="pchip" data-id="${id}" aria-label="${i + 1}. ${title}: not scored yet"><span class="ok-ic"></span>${i + 1}</button></li>`).join('');
+$('chips').addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLElement>('.pchip');
+  if (!b) return;
+  select($<HTMLButtonElement>('tab-results'));
+  const th = $(`row-${b.dataset.id}`).querySelector('th')!;
+  th.scrollIntoView({ block: 'center', behavior: reduce.matches ? 'auto' : 'smooth' });
+  th.focus({ preventScroll: true });
+});
 
 // The ledger panel: what each kind measures, in plain words; a kind not listed shows its own name.
 const KINDS: Record<string, string> = {
@@ -93,65 +165,124 @@ const KINDS: Record<string, string> = {
 const band = (k: string) => k === 'surface.band';
 const num = (k: string, x: number | undefined) => (x === undefined ? 'none' : band(k) ? BANDS[x] ?? String(x) : Number.isInteger(x) ? x.toLocaleString() : x.toFixed(2));
 function ledgerRow({ kind, where, measured: m, official: o }: LedgerRow) {
-  const place = /^L\d$/.test(where) ? `, level ${where.slice(1)}` : '';
+  const place = /^L\d$/.test(where) ? `, level ${where.slice(1)} (${LEVEL_NAMES[Number(where.slice(1)) - 1]})` : '';
   const d = m === undefined || o === undefined ? 'none' : `${m - o > 0 ? '+' : ''}${band(kind) ? `${m - o} band${Math.abs(m - o) === 1 ? '' : 's'}` : num(kind, m - o)}`;
-  return `<tr><th scope="row">${KINDS[kind] ?? kind}${place}<br><span class="small muted">SIMULATED</span></th><td>${num(kind, m)}</td><td>${num(kind, o)}</td><td>${d}</td></tr>`;
+  return `<tr><th scope="row">${KINDS[kind] ?? kind}${place}<br><span class="small muted">SIMULATED</span></th><td class="measured">${num(kind, m)}</td><td class="official">${num(kind, o)}</td><td>${d}</td></tr>`;
 }
 
+const tierWord = (t: string) => `<span class="tier t-${t}"><span aria-hidden="true">${GLYPH[t as keyof typeof GLYPH]}</span> ${t}</span>`;
+const both = (f: (r: Rule) => string) => RULES.map((r) => `<span class="who">${RULE[r]}</span> ${f(r)}`).join('<br>');
+
 function render(s: Snapshot) {
-  const v = s.views[shown];
-  put($('play'), s.playing ? 'Pause' : s.done ? 'Week ended' : 'Play');
+  const v = s.views[shown], moving = s.ff !== null || s.finding !== null;
+  if (settling && !s.playing) settling = false;
+  userPlaying = s.playing && !auto && !settling;
+  // While a jump moves, Play means "keep playing when it lands"; the preview keeps the name Play.
+  playLabel = moving ? 'Play' : userPlaying ? 'Pause' : s.done ? 'Week ended' : 'Play';
+  put($('play'), playLabel);
   if (s.done && document.activeElement === $('play')) $('restart').focus(); // a disabled button drops focus to the page
-  $<HTMLButtonElement>('play').disabled = s.done;
+  $<HTMLButtonElement>('play').disabled = s.done && !moving;
   // The level-5 act's cut is the Directorate's: STRATUM trims instead.
   const title = s.act.title + (shown === 'stratum' && s.act.title.startsWith('Level 5 goes dark') ? ' (Directorate rule)' : '');
-  put($('act'), s.done ? 'Week ended · press Restart to replay'
-    : `${title} · ${s.act.mode === 'realtime' ? 'REAL TIME' : `TIME-LAPSE x${s.act.scale ?? 3600}`}${s.playing ? '' : ' · paused'}`);
+  const pace = s.act.mode === 'realtime' ? 'REAL TIME' : `TIME-LAPSE x${(s.act.scale ?? 3600) * s.lapse}`;
+  put($('act'), s.finding ? `Finding ${s.finding}…` : s.ff !== null ? `Fast-forward to ${worldTime(s.ff)}…` : s.done ? 'Week ended · press Restart to replay'
+    : `${title} · ${pace}${s.playing ? (auto ? ' · playing on its own: any key or tap stops it' : '') : ' · paused'}`);
   // Why the clock slows: a REAL TIME act plays the sag at the pace a phone hears it (docs/plan.md "Two clocks").
   const acts = SCRIPTS[s.script].acts, next = acts[acts.findIndex((a) => a.atH === s.act.atH) + 1];
   const why = $('actWhy');
-  why.hidden = s.done || s.act.mode !== 'realtime';
+  why.hidden = s.done || moving || s.act.mode !== 'realtime';
   put(why, why.hidden ? '' : `REAL TIME: the hum sags at the pace a real phone nearby hears it, so the world clock runs one second per second here.${next ? ` The time-lapse resumes after ${Math.round((next.atH - s.act.atH) * 3600)} s.` : ''}`);
   const clock = $('clock');
   clock.dataset.t = String(v.t);
-  put(clock, `World time ${s.done ? `end of day ${SCRIPTS[s.script].days}` : worldTime(v.t)} · grid ${v.f.toFixed(3)} Hz, ${v.tier} · ${NAMES[shown]} rule, seed ${s.seed} · SIMULATED`);
-  drawMap(v, shown);
+  put(clock, `World time ${s.done ? `end of day ${SCRIPTS[s.script].days}` : worldTime(v.t)} · grid ${v.f.toFixed(3)} Hz, ${v.tier} · ${RULE[shown]} rule, seed ${s.seed} · SIMULATED`);
   for (const k of ['seven-day', 'stress-week']) $(`script-${k}`).setAttribute('aria-pressed', String(k === s.script));
   put($('scriptNote'), NOTES[s.script]);
 
-  // The columns never swap: Directorate left, STRATUM right; the drawn rule is marked.
-  $('results').dataset.shown = shown;
-  for (const p of ['directorate', 'stratum'] as const) {
-    const head = p === shown ? `${NAMES[p]} <b>(shown)</b>` : NAMES[p], el = $(`head-${p}`);
-    if (el.innerHTML !== head) el.innerHTML = head;
+  // Both maps at the same world time; the rule shown in the panels below is outlined.
+  for (const r of RULES) {
+    const { svg, label } = mapSvg(s.views[r], r, s.script === 'seven-day'); // the sector notes hold for the seven-day week only
+    html($(`map-${r}`), svg);
+    $(`map-${r}`).setAttribute('aria-label', label);
+    put($(`risk-${r}`), s.views[r].atRisk.toLocaleString('en-US'));
+    $(`fig-${r}`).classList.toggle('shown', r === shown);
   }
-  const metrics = PROBLEMS.map(({ id, title, tier, metric, better }, i) => {
-    const m = v.metrics[id], cell = (p: Policy) => {
-      const x = s.views[p], r = x.metrics[id], zero = p === 'directorate' && r?.value === 0 && ZERO_BY_RULE[id];
-      return x.none[id] ?? (r ? show(r.value, r.unit) + (zero ? ` (${zero})` : '') : 'not yet run');
-    };
-    return `<tr><th scope="row"><b>${i + 1}. ${title}</b><br><span class="metric">${metric}</span>${id === 'p09' ? `<br><b>${NOISE}, see the 30-day run in the coverage matrix</b>` : ''}<br><span class="small muted">${better} is better · figure: ${m?.label ?? 'SIMULATED'} · Tier: ${badges(tier).map((b) => `<span class="badge">${b}</span>`).join(' ')}</span></th><td>${cell('directorate')}</td><td>${cell('stratum')}</td></tr>`;
-  }).join('');
-  if ($('metrics').innerHTML !== metrics) $('metrics').innerHTML = metrics;
 
-  const L = v.ledger, ledger = L.rows.map(ledgerRow).join('') || '<tr><td colspan="4" class="muted">No entries yet. Press Play.</td></tr>';
-  if ($('ledgerRows').innerHTML !== ledger) $('ledgerRows').innerHTML = ledger;
+  // Timeline
+  const end = SCRIPTS[s.script].days * 24;
+  scrub.max = String(end);
+  if (sought !== null && (s.ff === sought || v.t === sought)) sought = null;
+  if (!dragging) scrub.value = String(Math.floor((sought ?? s.ff ?? v.t) / 3600));
+  const here = s.markers.find((m) => m.at === v.t);
+  scrub.setAttribute('aria-valuetext', `${worldTime(v.t)}${here ? `, ${here.label}` : ''}`);
+  if (!dragging) put($('scrubText'), worldTime(v.t));
+  const ticks = $('ticks'), key = `${end} ${s.markers.map((m) => m.t).join()}`;
+  if (ticks.dataset.key !== key) { // positions set through the CSSOM, which a strict style-src allows (an inline style attribute it would block)
+    ticks.dataset.key = key;
+    ticks.replaceChildren(...s.markers.map((m) => {
+      const el = Object.assign(document.createElement('span'), { className: `tick ${m.id === 'first' || m.id === 'cut' ? m.id : 'ev'}`, title: `${worldTime(m.t)}: ${m.label}` });
+      el.style.left = `${(m.t / 3600 / end) * 100}%`;
+      return el;
+    }));
+  }
+  const cut = s.markers.find((m) => m.id === 'cut');
+  put($('jump-cut'), cut ? `Jump to the day-${Math.floor(cut.t / 86400) + 1} cut` : 'Jump to the cut');
+
+  // Level panel
+  const panel = $('levelPanel');
+  panel.hidden = !level;
+  if (level) {
+    put($('levelTitle'), `L${level} ${LEVEL_NAMES[level - 1]}, both rules at ${worldTime(v.t)}`);
+    html($('levelRows'), levelRows(s.views, level).map(([w, d, x]) => `<tr><th scope="row">${w}</th><td>${d}</td><td>${x}</td></tr>`).join(''));
+    const notes = s.script === 'seven-day' ? [0, 1, 2, 3].flatMap((i) => SECTOR_NOTES[(level - 1) * 4 + i] ? [`Sector ${letter(i)}: ${SECTOR_NOTES[(level - 1) * 4 + i]}.`] : []) : [];
+    put($('levelNotes'), notes.join(' '));
+  }
+
+  // KPI strip: the same three figures under both rules, SIMULATED
+  const count = (r: Rule, k: (c: Cell) => boolean) => s.views[r].cells.filter(k).length;
+  html($('kpi-grid'), both((r) => tierWord(s.views[r].tier)));
+  html($('kpi-power'), both((r) => `<b>${count(r, (c) => c.served === 0)}</b> dark, <b>${count(r, (c) => c.served > 0 && c.served < 0.999)}</b> trimmed`));
+  html($('kpi-water'), both((r) => `<b>${count(r, (c) => c.unsafe)}</b> of 24`));
+
+  // The lead sentence (not a live region) and the scored chips
+  put($('lead'), `${lead(s.views, shown)} SIMULATED`);
+  const done = new Set<string>(scored(v).map((p) => p.id));
+  put($('scoredN'), `${done.size} of 15`);
+  for (const b of document.querySelectorAll<HTMLElement>('.pchip')) {
+    const on = done.has(b.dataset.id!), i = PROBLEMS.findIndex((p) => p.id === b.dataset.id);
+    if (b.classList.contains('on') !== on) {
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-label', `${i + 1}. ${PROBLEMS[i]!.title}: ${on ? 'scored' : 'not scored yet'}`);
+      b.querySelector('.ok-ic')!.innerHTML = on ? icon('ok', 18) : '';
+    }
+  }
+
+  // The columns never swap: Directorate left, STRATUM right; the rule shown is marked.
+  $('results').dataset.shown = shown;
+  for (const p of RULES) html($(`head-${p}`), p === shown ? `${RULE[p]} <b>(shown)</b>` : RULE[p]);
+  for (const { id } of PROBLEMS) {
+    const row = $(`row-${id}`);
+    RULES.forEach((p, i) => {
+      const x = s.views[p], r = x.metrics[id], zero = p === 'directorate' && r?.value === 0 && ZERO_BY_RULE[id];
+      put(row.children[i + 1] as HTMLElement, x.none[id] ?? (r ? show(r.value, r.unit) + (zero ? ` (${zero})` : '') : 'not yet run'));
+    });
+  }
+
+  const L = v.ledger;
+  html($('ledgerRows'), L.rows.map(ledgerRow).join('') || '<tr><td colspan="4" class="muted">No entries yet. Press Play.</td></tr>');
   const entries = (n: number, what: string) => `${n.toLocaleString()} ${what} entr${n === 1 ? 'y' : 'ies'}`;
-  put($('ledgerChain'), `${NAMES[shown]} rule: ${entries(L.measured, 'measured')}, ${entries(L.official, 'official')}, each chained to the one before by SHA‑256 · SIMULATED`
+  put($('ledgerChain'), `${RULE[shown]} rule: ${entries(L.measured, 'measured')}, ${entries(L.official, 'official')}, each chained to the one before by SHA‑256 · SIMULATED`
     + (L.measured ? '' : ". No measured entries: the head digest is the empty chain's starting value, the same on every run, so it proves nothing yet."));
-  const digest = `<b>${L.digest.slice(0, 12)}</b>${L.digest.slice(12)}`;
-  if ($('digest').innerHTML !== digest) $('digest').innerHTML = digest;
+  html($('digest'), `<b>${L.digest.slice(0, 12)}</b>${L.digest.slice(12)}`);
 
   const rows = Object.entries(v.board).map(([member, e]) => {
     const when = e.label === 'LIVE' ? new Date(e.minute * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : worldTime(e.minute * 60);
-    return `<li><strong>Member ${member}</strong>: I am OK, sent ${when} · level ${e.level}, sector ${letter(e.sector)} · <span class="tag">${e.label}</span></li>`;
+    return `<li><strong>Member ${member}</strong>: I am OK, sent ${when} · level ${e.level}, sector ${letter(e.sector)} · <span class="chip ${e.label === 'LIVE' ? 'live' : 'sim'}">${e.label}</span></li>`;
   });
   // Requests (NEED) heard by the gateway: the runs give them no board row, so the page lists them under the OKs.
-  for (const [member, n] of needs) rows.push(`<li><strong>Member ${member}</strong>: ${n.text}, sent ${new Date(n.minute * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · level ${n.level}, sector ${letter(n.sector)} · <span class="tag">LIVE</span></li>`);
-  const board = $('board'), html = rows.join('') || '<li class="muted">Nothing heard from this family yet. Listen for phones below.</li>';
-  if (board.innerHTML !== html) board.innerHTML = html;
+  for (const [member, n] of needs) rows.push(`<li><strong>Member ${member}</strong>: ${n.text}, sent ${new Date(n.minute * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · level ${n.level}, sector ${letter(n.sector)} · <span class="chip live">LIVE</span></li>`);
+  html($('board'), rows.join('') || '<li class="muted">Nothing heard from this family yet. Press Listen for phones, in the Heard by sound tile.</li>');
 
-  hum?.set(v.f, soundOn && v.cells[DEMO_S].served > 0); // a dark level hears no hum
+  hum?.set(v.f, soundOn && v.cells[DEMO]!.served > 0); // a dark level hears no hum
 }
 
 worker.onmessage = (e: MessageEvent<Snapshot>) => render((snap = e.data));
@@ -165,7 +296,7 @@ const modem = () => (modemP ??= createModem(audio().sampleRate));
 
 $('sound').onclick = () => {
   soundOn = !soundOn;
-  put($('sound'), soundOn ? 'Sound: on' : 'Sound: off');
+  $('sound').setAttribute('aria-pressed', String(soundOn));
   if (!hum) {
     const c = audio(); // inside the click: browsers allow sound only after a gesture
     void c.resume();
@@ -191,7 +322,7 @@ $('sound').onclick = () => {
 let decode: ReturnType<typeof createDecoder> | null = null;
 const needs = new Map<number, { text: string; minute: number; level: number; sector: number }>(); // latest request per member
 async function useWords() {
-  const k = await deriveKeys($<HTMLInputElement>('words').value, DEMO.id); // the key set id is the household id, so an OK lands on its board
+  const k = await deriveKeys($<HTMLInputElement>('words').value, DEMO_ID); // the key set id is the household id, so an OK lands on its board
   decode = 'error' in k ? null : createDecoder([k], await publicKeys());
   put($('wordsErr'), 'error' in k ? (k.error === 'word-count' ? 'Type exactly six words.' : `"${k.word}" is not one of the family words.`) : '');
 }
@@ -205,6 +336,16 @@ function log(text: string) {
   while ($('heard').children.length > 20) $('heard').lastElementChild!.remove();
 }
 
+// The LIVE tile: what this page has heard by sound. "Packets rejected", never "forgeries": a rejected packet may be
+// another family's, damaged in the air, or too old.
+const counts = { heard: 0, rejected: 0, repeats: 0 };
+let listening = false;
+const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
+const renderLive = () => put($('kpi-live'), counts.heard + counts.rejected + counts.repeats === 0 && !listening
+  ? 'Nothing heard yet: listen, then send OK from a phone.'
+  : `${n(counts.heard, 'message')} heard · ${n(counts.rejected, 'packet')} rejected · ${n(counts.repeats, 'repeat')} heard`);
+renderLive();
+
 // Heard by sound: every report and public alert, tallied by src/core/tally; this page only renders the rows.
 const reports: Decoded[] = [];
 const hm = (minute: number) => new Date(minute * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -214,7 +355,7 @@ function renderReports(d: Decoded) {
   const el = (tag: string, text: string, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
   const rows = tally(reports).map((t) => {
     const x = reportText(t, hm(t.newest)), li = el('li', '');
-    li.append(el('strong', x.what), ` · ${x.detail} · `, el('span', 'LIVE', 'tag'), ...(x.cases ? [el('div', x.cases, 'cases')] : []));
+    li.append(el('strong', x.what), ` · ${x.detail} · `, el('span', 'LIVE', 'chip live'), ...(x.cases ? [el('div', x.cases, 'cases')] : []));
     return li;
   });
   if (rows.length) $('reports').replaceChildren(...rows);
@@ -225,6 +366,8 @@ async function heard(bytes: Uint8Array) {
   await ready;
   if (!decode) return log('Rejected: set six family words first');
   const d = await decode(bytes, Date.now()), r = toMessage(d, bytes);
+  counts['reject' in d ? 'rejected' : d.duplicate ? 'repeats' : 'heard']++;
+  renderLive();
   if (!('reject' in d) && !d.duplicate) renderReports(d);
   if (r.message) send({ type: 'inject', message: r.message });
   const h = r.message?.heard;
@@ -241,7 +384,7 @@ $('sendDigest').onclick = async () => {
     ? "Not sent: the Directorate rule keeps no measured record, only its own figures, so its digest is the empty chain's starting value. Click STRATUM rule at the top, then send."
     : "Not sent: the STRATUM rule has no measured entries yet, so its digest is only the empty chain's starting value. Press Play, wait, then send.");
   btn.disabled = true;
-  const hexed = v.ledger.digest.slice(0, 12), rule = NAMES[shown];
+  const hexed = v.ledger.digest.slice(0, 12), rule = RULE[shown];
   try {
     const c = audio(), resumed = c.resume(); // inside the click: browsers allow sound only after a gesture
     const nonce = crypto.getRandomValues(new Uint32Array(1))[0]! >>> 8; // packet design: a fresh nonce from a secure source
@@ -271,6 +414,8 @@ $('listen').onclick = async () => {
     const m = await modem();
     // shortcut: the hum is not lowered while a packet arrives (ggwave reports a packet only once complete); the 1.7 kHz low-pass keeps it out of the packet band
     await openMic(c, (x) => { for (const b of m.receive(x)) void heard(b); });
+    listening = true;
+    renderLive();
     put(btn, 'Listening');
     put(status, 'Listening. Hold a phone within about 1 m and send OK from its Report tab. Sound only: nothing is recorded.');
   } catch (e) {

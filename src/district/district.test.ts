@@ -7,9 +7,11 @@ import { sevenDay } from '../core/scenario/seven-day.ts';
 import { needText, toMessage } from './gateway.ts';
 import { badges, noEvent, PROBLEMS, show, winner } from './problems.ts';
 import { stressWeek } from '../core/scenario/stress-week.ts';
-import { audioClock, ledgerView, view, type AudioClock } from './snapshot.ts';
+import { atRisk, audioClock, cells, createPrepass, eventMarkers, landing, lead, ledgerView, mapsDiffer, scored, stepTo, view, type AudioClock, type View } from './snapshot.ts';
 import { createWitness } from '../core/witness/witness.ts';
 import { genesis, hex } from '../core/witness/ledger.ts';
+import { levelRows, mapSvg, VIEWBOX } from './map.ts';
+import type { Run } from '../core/scenario/run.ts';
 
 const WORDS = 'abandon ability able about above absent';
 const now = Date.UTC(2026, 10, 16, 12, 0);
@@ -111,7 +113,7 @@ describe('audio clock', () => {
         expect(w.grid.tier).toBe('GREEN');
       }
     }
-  });
+  }, 20_000); // about 1.5 s alone; over the 5 s default when the machine is busy
 
   // Two runs to hour 75: npm run test:slow (--mode slow), not the default run.
   it.runIf(import.meta.env.MODE === 'slow')('shows the demo sector going dark inside the Level 5 act under the Directorate and lit under STRATUM', () => {
@@ -190,4 +192,130 @@ describe('snapshot ledgerView', () => {
       measured: 6, official: 4, digest: w.digest(),
     });
   });
+});
+
+/** Both rules from one seed, as the worker runs them. */
+const pair = (script = sevenDay, seed = 1) => (['directorate', 'stratum'] as const).map((p) => createRun(script, seed, p, { check: false })) as [Run, Run];
+
+describe('people at risk', () => {
+  it('counts the people in sectors with no power or above the heat limit, each sector once', () => {
+    const run = createRun(sevenDay, 1, 'directorate', { check: false }), w = run.kernel.world;
+    expect(atRisk(cells(run))).toBe(0); // hour 0: every sector lit and cool
+    w.alloc.power.s23 = 0; // L6 D cut
+    w.sectors[5]!.wetBulb = 30; // L2 B above 27.5 °C
+    w.alloc.power.s05 = 0; // and cut: still counted once
+    w.sectors[9]!.people = 120;
+    w.alloc.power.s09 = 0.5 * w.alloc.power.s09!; // trimmed, not cut: not at risk
+    const people = w.sectors[23]!.people + w.sectors[5]!.people;
+    expect(atRisk(cells(run))).toBe(people);
+    expect(view(run, 'family').atRisk).toBe(people);
+  });
+});
+
+describe('the cross-section (map.ts)', () => {
+  it('draws each rule into its own map: 24 cells, text only on exceptions, the demo square, the rule in the label', () => {
+    const [d, s] = pair();
+    d.kernel.world.alloc.power.s22 = 0; // L6 C cut under the Directorate only
+    d.kernel.world.sectors[3]!.water.biocide = 0; // L1 D unsafe water
+    const v = { directorate: view(d, 'family'), stratum: view(s, 'family') };
+    const D = mapSvg(v.directorate, 'directorate', true), S = mapSvg(v.stratum, 'stratum', true);
+    expect(VIEWBOX).toBe('0 0 476 360');
+    for (const m of [D, S]) {
+      expect(m.svg.match(/<g class="cell /g)).toHaveLength(24);
+      expect(m.svg.match(/class="demo-o"/g)).toHaveLength(1); // the double stroke, once
+      expect(m.svg).toContain("Ana Reyes's family lives here"); // the sector note, in the cell title
+      expect(m.svg).toContain('Level 5 (Cistern Row) sector B, demo family');
+      expect(m.svg).toContain('Surface: no reading yet');
+    }
+    expect(D.label).toMatch(/^Directorate rule, District 7 cross-section, SIMULATED: 500 people at risk; 1 sectors without power \(L6 The Sump: C\)/);
+    expect(S.label).toMatch(/^STRATUM rule, District 7 cross-section, SIMULATED: 0 people at risk; 0 sectors without power,/);
+    // Text only on exceptions: the cut cell prints 0%, the unsafe one a tap and the W kept for forced colours; lit cells print nothing but the star.
+    const texts = (svg: string) => [...svg.matchAll(/<text(?! class="(?:axis|surface)")[^>]*>([^<]*)<\/text>/g)].map((x) => x[1]);
+    expect(texts(D.svg).sort()).toEqual(['0%', 'W', '★']);
+    expect(texts(S.svg)).toEqual(['★']);
+    expect(D.svg.match(/class="tap"/g)).toHaveLength(1);
+    expect(mapSvg(v.stratum, 'stratum', false).svg).not.toContain('Ana Reyes'); // the stress week: notes off
+  });
+
+  it('lists one level under both rules for the level panel', () => {
+    const [d, s] = pair();
+    d.kernel.world.alloc.power.s20 = 0;
+    d.kernel.world.alloc.power.s21 = 0;
+    const rows = levelRows({ directorate: view(d, 'family'), stratum: view(s, 'family') }, 6);
+    expect(rows.map((r) => r[0])).toEqual(['Power served, mean of 4 sectors', 'Hottest wet-bulb', 'Sectors with unsafe water', 'Food store, lowest sector', 'People at risk']);
+    expect(rows[0]).toEqual(['Power served, mean of 4 sectors', '50% (2 dark)', '100% (0 dark)']);
+    expect(rows[4]).toEqual(['People at risk', '1,000', '0']);
+  });
+});
+
+describe('the lead sentence and the scored count', () => {
+  const fake = (values: Record<string, number>, none: Record<string, string> = {}) =>
+    ({ metrics: Object.fromEntries(Object.entries(values).map(([id, value]) => [id, { value, unit: 'h', label: 'SIMULATED' }])), none }) as unknown as View;
+  it('reads each scored problem by its direction and leaves the unscored out', () => {
+    // p01 higher is better, p03 lower is better, p08 not scored yet, p11 higher (a tie)
+    const d = fake({ p01: 0, p03: 100, p08: 0, p11: 0.5 }, { p08: 'no separations yet' }), s = fake({ p01: 0.5, p03: 200, p08: 0, p11: 0.5 }, { p08: 'no separations yet' });
+    expect(scored(d).map((p) => p.id)).toEqual(['p01', 'p03', 'p11']);
+    expect(lead({ directorate: d, stratum: s }, 'stratum')).toBe('This run so far, STRATUM rule shown: STRATUM better on 1 of 3 scored problems; Directorate better on 1 (problem 3); 1 tied.');
+    const d2 = fake({ p03: 100, p05: 9 }), s2 = fake({ p03: 200, p05: 10 });
+    expect(lead({ directorate: d2, stratum: s2 }, 'directorate')).toBe('This run so far, Directorate rule shown: STRATUM better on 0 of 2 scored problems; Directorate better on 2 (problems 3 and 5).');
+    expect(lead({ directorate: fake({}), stratum: fake({}) }, 'directorate')).toBe('This run so far, Directorate rule shown: no problem scored yet.');
+  });
+});
+
+describe('timeline marks and jumps', () => {
+  it('marks each shortfall, the flood and the outbreak once, and lands a jump on a step', () => {
+    const s = createRun(sevenDay, 1, 'directorate', { check: false }).script; // the seed's concrete script
+    const ms = eventMarkers(s);
+    expect(ms.map((m) => m.id)).toEqual(['outbreak', 'shortfall', 'shortfall', 'shortfall', 'shortfall', 'flood']);
+    expect(ms.find((m) => m.id === 'outbreak')!.t).toBe(6 * 3600);
+    expect(ms.find((m) => m.id === 'flood')!.label).toBe('Flood starts, L6 C');
+    expect(ms.every((m) => m.at % 60 === 0 && m.at >= m.t)).toBe(true);
+    expect(landing(s, 60 * 3600)).toBe(60 * 3600); // the hum-sag act starts with its shortfall
+    expect(landing(s, 24 * 3600 + 1)).toBe(24 * 3600 + 60); // the next step
+    expect(landing(s, 9e9)).toBe(7 * 86400); // never past the end
+  });
+
+  it('jumps land where the pre-pass says: the first frame the maps differ, and the cut (stress week)', () => {
+    const pre = createPrepass(stressWeek, 1);
+    while (!pre.done()) pre.step();
+    const first = pre.found.find((m) => m.id === 'first')!, cut = pre.found.find((m) => m.id === 'cut')!;
+    expect([first.t, first.at]).toEqual([12 * 3600 + 60, 12 * 3600 + 60]);
+    expect(cut.label).toBe("Day-1 cut: the demo family's sector, L5 B, goes dark under the Directorate");
+    for (const m of [first, cut]) { // fresh runs, stepped the way the worker fast-forwards
+      const runs = pair(stressWeek);
+      stepTo(runs, m.at - 60);
+      const [before, beforeS] = runs.map(cells) as [ReturnType<typeof cells>, ReturnType<typeof cells>];
+      stepTo(runs, m.at);
+      expect(runs[0].kernel.world.t).toBe(m.at);
+      if (m.id === 'first') {
+        expect(mapsDiffer(before, beforeS)).toBe(false); // one step earlier the two maps print the same
+        expect(mapsDiffer(cells(runs[0]), cells(runs[1]))).toBe(true);
+      } else {
+        expect(before[17]!.served).toBeGreaterThan(0);
+        expect(cells(runs[0])[17]!.served).toBe(0);
+      }
+    }
+    // The time slice: stepTo stops when told to, and resumes from there.
+    const runs = pair(stressWeek);
+    let n = 0;
+    stepTo(runs, 3600, () => ++n > 5);
+    expect(runs[0].kernel.world.t).toBe(5 * 60);
+    expect(runs[1].kernel.world.t).toBe(5 * 60);
+  });
+
+  // The pre-pass to day 4 and two runs there: npm run test:slow (--mode slow), not the default run.
+  it.runIf(import.meta.env.MODE === 'slow')('the seven-day jump to the cut lands inside the REAL TIME Level 5 act, on the step the demo square goes dark', () => {
+    const pre = createPrepass(sevenDay, 1);
+    while (!pre.done()) pre.step();
+    const cut = pre.found.find((m) => m.id === 'cut')!, first = pre.found.find((m) => m.id === 'first')!;
+    expect(cut.label).toMatch(/^Day-4 cut/);
+    expect([first.at, cut.at]).toEqual([86460, 272160]); // day 2, 00:01 and day 4, 03:36
+    const runs = pair();
+    stepTo(runs, cut.at - 60);
+    expect(cells(runs[0])[17]!.served).toBeGreaterThan(0);
+    stepTo(runs, cut.at);
+    expect(runs[0].act()).toMatchObject({ title: 'Level 5 goes dark: deepest first', mode: 'realtime' });
+    expect(cells(runs[0])[17]!.served).toBe(0);
+    expect(cells(runs[1])[17]!.served).toBeGreaterThan(0.3); // STRATUM trims above the life floor instead
+  }, 60_000);
 });
