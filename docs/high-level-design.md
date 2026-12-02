@@ -71,6 +71,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | tracker | `src/core/tracker` | TRACK | 1 |
 | packet | `src/core/packet` | PKT | 7, 8, and all reports |
+| packet v4 (designed, not built; v3 stays the format on air until its switch rule is met) | `src/core/codec4` | CODEC4 | 7, 8, and all reports |
 | fairshare | `src/core/fairshare` | FAIR | 2, 3, 5, 6, 10, 11, 12, 14, 15 |
 | witness | `src/core/witness` | WIT | 1, 4, 9, 13 |
 | relay | `src/core/relay` | RELAY | 1 (grid alerts), 7, 8 |
@@ -84,6 +85,11 @@ flowchart LR
 | scenario and runner (with the scripts leaf: seed variation, the Level 5 act, the stress week) | `src/core/scenario` | SCEN | all modelled problems |
 
 `contracts.ts` is the boundary every component compiles against. It changes only by an explicit design decision.
+
+**Reserved spec IDs.** Set aside for specs not yet written, so two changes never take the same number; each is written
+with its component's code, within the 12-line limit. Tally: TALLY-005 to TALLY-007. Relay: RELAY-010 (a per-minute
+limit on passing on unverified and unknown-tag packets), RELAY-011 (CATCH_UP never relayed), RELAY-012 (steward key
+sets). Send queue, a new component: QUEUE-001 to QUEUE-005. Packet v4: CODEC4-001 to CODEC4-012.
 
 ## Key design decisions
 
