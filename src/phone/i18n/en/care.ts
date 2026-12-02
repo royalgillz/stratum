@@ -1,3 +1,48 @@
 // English strings for Breath Count (the Care screen): name -> text, where {name} marks a value t() fills in (src/phone/i18n.ts).
 export default {
+  title: 'Breath Count',
+  disclaimer: '<strong>A breath counter, not a medical device.</strong> It counts your taps for one minute and gives no advice. If you are worried, take the child to a health worker.',
+  threat: 'Counting makes no sound and sends nothing.',
+  countTitle: 'Count breaths for one minute',
+  how: 'Watch the chest or belly while the child is calm. Tap the big button once each time the chest rises.',
+  start: 'Start 60-second count',
+  again: 'Count again',
+  stop: 'Stop',
+  tap: 'Tap once per breath',
+  left: '{n} s left',
+  breaths: '{n} breaths',
+  breath: '1 breath',
+  missed: 'If you missed breaths, count again.',
+  counting: 'Counting for 60 seconds. Tap once per breath.',
+  secondsLeft: '{n} seconds left',
+  // The counter-only result for every live count: the number, no colour, no advice.
+  result: '{n} breaths in 60 s',
+  resultOne: '1 breath in 60 s',
+  compare: 'Compare with your chart.',
+  ignored: '{n} double taps ignored.',
+  invalid: 'Not valid, count again',
+  'why.short': 'The count stopped before one minute.',
+  'why.gap': 'Some breaths seem to be missing.',
+  'why.odd': 'This count looks wrong.',
+
+  // The Hollow's scripted fictional count: the only place the WHO-chart classifier runs (D-16).
+  anaTitle: "The story: Ana's count",
+  anaIntro: "In the fictional Hollow, Ana Reyes counts her two-year-old's breaths. The WHO chart this aid follows runs only on this scripted count, never on a live one.",
+  anaTry: "Try Ana's count (fictional)",
+  anaInputs: "Ana's child (fictional): {years} years {months} months, cough, no danger signs, {n} breaths counted in 60 s · SIMULATED",
+  rate: 'Rate: {n} breaths per minute (fast is {fast} or more at this age) · {label}',
+
+  // The medicine request: who gets it and what it needs, before the button.
+  needTo: 'Goes to: your family only, as about 3 s of sound. Anyone nearby hears the sound; only your family can read it.',
+  needReal: "This sends a real request for Ana's fictional child: your family's phones will show it.",
+  needFamilyOk: 'Family: joined.',
+  needFamilyNo: 'Family: none yet. Create or join one on the Family tab first.',
+  where: 'Sends for level {level}, sector {sector} (change on the Report tab).',
+  noPlace: 'Choose your level and sector on the Report tab first.',
+  request: 'Request medicine',
+  goFamily: 'Go to Family tab',
+  sending: 'Sending to your family for level {level}, sector {sector}… keep the phone still.',
+  sentAt: 'Medicine request sent to your family at {time}.',
+  noFamily: 'Join a family first (Family tab). Without a family key the request cannot be sent privately: anyone nearby could hear which level has a sick child.',
+  notSent: 'Not sent: sound could not play on this phone. Tap Request medicine again, or tell your family in person.',
 } satisfies Record<string, string>;

@@ -1,217 +1,202 @@
-// Breath Count (problem 10): a decision aid, not a medical device. All classification is in
-// src/core/care/breath.ts; this screen only collects the inputs and shows the result.
-import { classify, DISCLAIMER, needRequest, type BreathResult, type DangerSigns } from '../../core/care/breath.ts';
+// Breath Count (problem 10): a breath counter, not a medical device. Every live count gives the counter-only output
+// (the number, no colour, no advice). The WHO-chart classifier (src/core/care/breath.ts) runs only on the Hollow's
+// scripted fictional count, "Try Ana's count", labelled SIMULATED (D-16). Outside src/core.
+import { classify, DISCLAIMER, needRequest, type BreathResult } from '../../core/care/breath.ts';
 import { TYPES } from '../../core/packet/codec.ts';
+import { esc, tierCard, type CardTier } from '../../shared/tiercard.ts';
+import { buzz, COUNT_BUZZ } from '../alerts.ts';
 import { $, app } from '../app.ts';
-import { time } from '../i18n.ts';
+import { t, time } from '../i18n.ts';
 import { send } from '../send.ts';
 
-const SIGNS: [keyof DangerSigns, string][] = [
-  ['chestIndrawing', 'Chest indrawing (the lower chest pulls in when the child breathes in)'],
-  ['unableToDrink', 'Not able to drink or breastfeed'],
-  ['vomitsEverything', 'Vomits everything'],
-  ['convulsions', 'Convulsions (fits)'],
-  ['sleepyOrUnconscious', 'Unusually sleepy or unconscious'],
-];
-
-const HEAD: Record<string, string> = {
-  RED: '■ RED: danger',
-  AMBER: '▲ AMBER: fast breathing',
-  GREEN: '● GREEN: breathing not fast',
-  RECOUNT: '↻ RECOUNT: count again',
-  REFER_YOUNG: '✚ REFER: see a health worker',
-  NOT_ASSESSED: '○ NOT ASSESSED',
-  null: '✕ NOT FOR THIS CHILD',
-};
-
 const MINUTE = 60000;
-const SHORT = 'Decision aid, not a medical device. If you are worried, take the child to a health worker.';
+// shortcut: the core's count checks (breath.ts) copied here, since classify() needs an age; move them to a core count
+// export under a BREATH spec when src/core is next opened (LID).
+const DEBOUNCE_MS = 250, RATE_MIN = 10, RATE_MAX = 120, GAP_FACTOR = 3;
+const RING = 2 * Math.PI * 44; // the count ring's circumference, r = 44 in a 100 x 100 box
+
+/** A live count, checked as a count only (no chart, no age, no advice): taps closer than 250 ms are one double tap; a
+ *  count is not valid when it stopped before a minute, has a gap over 3 typical intervals (missed taps), or is under
+ *  10 or over 120. */
+export function counted(tapsMs: number[], elapsedMs: number): { breaths: number; ignored: number; why?: 'short' | 'gap' | 'odd' } {
+  const kept: number[] = [];
+  let ignored = 0;
+  for (const x of tapsMs) {
+    if (x >= MINUTE) break;
+    if (!kept.length || x - kept[kept.length - 1] >= DEBOUNCE_MS) kept.push(x);
+    else ignored++;
+  }
+  const breaths = kept.length;
+  if (elapsedMs < MINUTE) return { breaths, ignored, why: 'short' };
+  if (breaths < RATE_MIN || breaths > RATE_MAX) return { breaths, ignored, why: 'odd' };
+  const intervals = kept.slice(1).map((x, i) => x - kept[i]);
+  const median = [...intervals].sort((a, b) => a - b)[intervals.length >> 1];
+  const gaps = [kept[0], ...intervals, MINUTE - kept[kept.length - 1]];
+  return gaps.some((g) => g > GAP_FACTOR * median) ? { breaths, ignored, why: 'gap' } : { breaths, ignored };
+}
+
+/** The counter-only result card (HTML): "38 breaths in 60 s. Compare with your chart.", grey, with no label chip; a
+ *  count that is not valid shows no number at all. */
+export function countCard(c: ReturnType<typeof counted>) {
+  const [word, action] = c.why
+    ? [t('care.invalid'), `${t(`care.why.${c.why}`)} ${t('care.missed')}`]
+    : [c.breaths === 1 ? t('care.resultOne') : t('care.result', { n: c.breaths }), `${t('care.compare')}${c.ignored ? ` ${t('care.ignored', { n: c.ignored })}` : ''}`];
+  return `<div class="tiercard"><p class="tc-word">${esc(word)}</p><p class="tc-action">${esc(action)}</p></div>`;
+}
+
+/** Ana's scripted count (fictional): her two-year-old, cough, no danger signs, 46 even breaths in a minute. */
+export const ANA = { years: 2, months: 2, taps: Array.from({ length: 46 }, (_, i) => 650 + 1300 * i) };
+export const anaResult = (): BreathResult => classify({
+  ageMonths: ANA.years * 12 + ANA.months, cough: true, tapsMs: ANA.taps, elapsedMs: MINUTE, label: 'SIMULATED',
+  signs: { chestIndrawing: false, unableToDrink: false, vomitsEverything: false, convulsions: false, sleepyOrUnconscious: false },
+});
 
 export function mountCare(root: HTMLElement) {
-  const cut = DISCLAIMER.indexOf('. ') + 1; // only the first sentence is bold, so the age picker stays near the top
   root.innerHTML = `
-    <h2>Breath Count</h2>
-    <p id="disclaimer" class="disclaimer" role="note"><strong>⚠ ${DISCLAIMER.slice(0, cut)}</strong>${DISCLAIMER.slice(cut)}</p>
-    <fieldset>
-      <legend>1. Child's age</legend>
-      <div class="row">
-        <label>Years <select id="years"><option value="">Choose</option>
-          ${[0, 1, 2, 3, 4].map((y) => `<option>${y}</option>`).join('')}<option value="5">5 or older</option></select></label>
-        <label>Months <select id="months"><option value="">Choose</option>${Array.from({ length: 12 }, (_, m) => `<option>${m}</option>`).join('')}</select></label>
-      </div>
-    </fieldset>
-    <div id="steps" hidden>
-      <fieldset>
-        <legend>2. Does the child have cough or difficult breathing?</legend>
-        <label class="check"><input type="radio" name="cough" value="yes" /> Yes</label>
-        <label class="check"><input type="radio" name="cough" value="no" /> No</label>
-      </fieldset>
-      <fieldset>
-        <legend>3. Danger signs: tick any you see</legend>
-        ${SIGNS.map(([k, t]) => `<label class="check"><input type="checkbox" data-sign="${k}" /> ${t}</label>`).join('')}
-      </fieldset>
-      <div id="step4">
-        <h3>4. Count breaths for one minute</h3>
-        <p class="muted">Watch the chest or belly while the child is calm. Tap the big button once each time the chest rises.</p>
-        <button id="start" disabled aria-describedby="startWhy">Start 60-second count</button>
-        <p id="startWhy" class="muted">Answer question 2 first. Breaths are counted only for cough or difficult breathing.</p>
-      </div>
-      <div id="counter" hidden>
-        <p class="count"><span id="left">60 s left</span> · <span id="taps">0 breaths</span> · LIVE</p>
-        <button id="tap" class="tap">Tap once per breath</button>
-        <button id="stop">Stop</button>
-        <p class="muted">${SHORT}</p>
-      </div>
+    <h2>${t('care.title')}</h2>
+    <p id="disclaimer" class="info" role="note">${t('care.disclaimer')}</p>
+    <h3>${t('care.countTitle')}</h3>
+    <p class="instr">${t('care.how')}</p>
+    <div id="countBar" class="countbar">
+      <p class="count"><span id="left">${t('care.left', { n: 60 })}</span> · <span id="taps">${t('care.breaths', { n: 0 })}</span> · LIVE</p>
+      <button id="start">${t('care.start')}</button>
+      <button id="stop" hidden>${t('care.stop')}</button>
     </div>
+    <button id="tap" class="tap" hidden>
+      <svg class="ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle class="ring-bg" cx="50" cy="50" r="44"/><circle id="ringFg" class="ring-fg" cx="50" cy="50" r="44" stroke-dasharray="${RING}" stroke-dashoffset="${RING}" transform="rotate(-90 50 50)"/><text id="ringN" x="50" y="50" dominant-baseline="central" text-anchor="middle">0</text></svg>
+      <span>${t('care.tap')}</span>
+    </button>
+    <p class="muted">${t('care.missed')}</p>
     <p id="announce" class="sr-only" role="status" aria-live="polite"></p>
     <div id="result" class="result" tabindex="-1" hidden></div>
-    <div id="need" hidden>
-      <p id="careWhere"></p>
-      <button id="request">Request medicine</button>
-      <p id="careSent" role="status"></p>
-      <button id="careFamily" hidden>Go to Family tab</button>
-    </div>`;
+    <p class="threat muted">${t('care.threat')}</p>
+    <section id="ana" class="ana" aria-labelledby="anaTitle">
+      <h3 id="anaTitle">${t('care.anaTitle')}</h3>
+      <p class="muted">${t('care.anaIntro')}</p>
+      <button id="tryAna">${t('care.anaTry')}</button>
+      <div id="anaResult" class="result" tabindex="-1" hidden></div>
+      <div id="need" hidden>
+        <ul class="needs">
+          <li>${t('care.needTo')}</li>
+          <li id="needFamily"></li>
+          <li id="careWhere"></li>
+          <li>${t('care.needReal')}</li>
+        </ul>
+        <button id="request">${t('care.request')}</button>
+        <p id="careSent" role="status"></p>
+        <button id="careFamily" hidden>${t('care.goFamily')}</button>
+      </div>
+    </section>`;
 
-  const years = $<HTMLSelectElement>('#years', root), months = $<HTMLSelectElement>('#months', root);
-  const start = $<HTMLButtonElement>('#start', root), announce = $('#announce', root);
-  // Months matter only under one year (thresholds change at 2 and 12 months), so only then must they be chosen.
-  const ageMonths = () => (years.value === '' || (years.value === '0' && months.value === '') ? null : Number(years.value) * 12 + Number(months.value));
-  const cough = () => root.querySelector<HTMLInputElement>('input[name=cough]:checked')?.value;
-  const signs = () => Object.fromEntries(SIGNS.map(([k]) => [k, $<HTMLInputElement>(`[data-sign=${k}]`, root).checked])) as unknown as DangerSigns;
-  const counter = $('#counter', root);
-  let result: BreathResult | null = null;
-  let count: { tapsMs: number[]; elapsedMs: number } | null = null; // the last finished count, null while counting
-  let stopCount = () => {}; // ends a running count and discards its taps
-  let quiet = false; // finish() moves focus to the card, which reads it: the live region stays silent
-  // The place chosen on the Report tab; none chosen sends nothing (a guessed level would be a false location).
+  const start = $<HTMLButtonElement>('#start', root), stop = $<HTMLButtonElement>('#stop', root), tap = $<HTMLButtonElement>('#tap', root);
+  const announce = $('#announce', root), result = $('#result', root);
+  let stopCount = () => {}; // ends a running count
+
+  // Ana's request: who it goes to and what it needs, before the button.
   const lv = () => app.place.level, sc = () => app.place.sector;
-  const where = () => `level ${lv()}, sector ${String.fromCharCode(65 + Number(sc()))}`;
-  const NO_PLACE = 'Choose your level and sector on the Report tab first.';
-  const showWhere = () => ($('#careWhere', root).textContent = lv() && sc() ? `Sends for ${where()} (change on the Report tab).` : NO_PLACE);
-  new MutationObserver(showWhere).observe(root, { attributeFilter: ['hidden'] }); // back from the Report tab
-
-  function show(r: BreathResult) {
-    const box = $('#result', root);
-    // A ticked danger sign turns the card RED below the fold: bring it into view once.
-    if (r.classification === 'RED' && result?.classification !== 'RED') requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest' }));
-    result = r;
-    box.className = `result ${r.classification ?? ''}`;
-    const rate = r.rate === null ? 'Rate: no full minute counted yet' : `Rate: ${r.rate} breaths per minute`;
-    box.innerHTML = `<p class="head"></p><p class="card"></p><p class="rate"></p>`; // the disclaimer above stays on screen
-    $('.head', box).textContent = HEAD[String(r.classification)];
-    $('.card', box).textContent = r.card;
-    $('.rate', box).textContent = r.threshold === null || r.classification === 'NOT_ASSESSED' ? '' :
-      `${rate} (fast is ${r.threshold} or more at this age) · ${r.label}${r.ignoredTaps ? ` · ${r.ignoredTaps} double taps ignored` : ''}`;
-    box.hidden = false;
-    $('#need', root).hidden = !needRequest(r);
-    showWhere();
-    $('#careSent', root).textContent = $('#careSent', root).className = '';
-    $('#careFamily', root).hidden = true;
-    if (!quiet) announce.textContent = `${HEAD[String(r.classification)]}. ${r.card}`;
-  }
-
-  // The card shows as soon as the core can answer without a count: an age out of range, a danger sign
-  // (RED) or no cough (NOT ASSESSED). Otherwise it waits for a count. Inputs changed later re-classify.
-  const update = () => {
-    const age = ageMonths(), s = signs();
-    const inRange = age !== null && age >= 2 && age < 60;
-    if (!counter.hidden && (!inRange || cough() !== 'yes')) stopCount(); // the count no longer applies
-    $('#steps', root).hidden = !inRange;
-    months.closest('label')!.hidden = years.value === '5'; // months change nothing at five or older
-    months.options[0].text = years.value === '' || years.value === '0' ? 'Choose' : 'Optional';
-    // With no cough the card says NOT ASSESSED: no count step. Unanswered: say why Start is greyed.
-    $('#step4', root).hidden = cough() === 'no';
-    $('#startWhy', root).hidden = cough() === 'yes';
-    start.disabled = !inRange || cough() !== 'yes' || !counter.hidden;
-    if (age === null || (inRange && !count && cough() !== 'no' && !Object.values(s).some(Boolean))) {
-      $('#result', root).hidden = true; $('#need', root).hidden = true; result = null;
-      return;
-    }
-    show(classify({ ageMonths: age, cough: cough() === 'yes', tapsMs: count?.tapsMs ?? [], elapsedMs: count?.elapsedMs ?? 0, signs: s, label: 'LIVE' }));
+  const place = () => ({ level: lv(), sector: String.fromCharCode(65 + Number(sc())) });
+  const showNeeds = () => {
+    $('#needFamily', root).textContent = t(app.family ? 'care.needFamilyOk' : 'care.needFamilyNo');
+    $('#careWhere', root).textContent = lv() && sc() ? t('care.where', place()) : t('care.noPlace');
   };
-  root.addEventListener('change', update);
+  new MutationObserver(showNeeds).observe(root, { attributeFilter: ['hidden'] }); // back from the Report or Family tab
+  app.on('family', showNeeds);
 
   start.onclick = () => {
     const taps: number[] = [], t0 = performance.now();
     let said = 60;
-    const tap = $<HTMLButtonElement>('#tap', root);
-    count = null;
-    counter.hidden = false;
-    start.hidden = true; // a greyed Start above the tap target reads like a second control
-    update(); // hides an old card; a danger sign keeps RED on screen
-
-    $('#taps', root).textContent = '0 breaths';
-    announce.textContent = 'Counting for 60 seconds. Tap once per breath.';
+    result.hidden = true;
+    start.hidden = true;
+    stop.hidden = false;
+    tap.hidden = false;
+    $('#taps', root).textContent = t('care.breaths', { n: 0 });
+    $('#ringN', root).textContent = '0';
+    announce.textContent = t('care.counting');
     tap.focus();
 
     const tick = () => {
-      const left = Math.max(0, Math.ceil((MINUTE - (performance.now() - t0)) / 1000));
-      $('#left', root).textContent = `${left} s left`;
+      const ms = Math.min(MINUTE, performance.now() - t0), left = Math.ceil((MINUTE - ms) / 1000);
+      $('#left', root).textContent = t('care.left', { n: left });
+      $('#ringFg', root).setAttribute('stroke-dashoffset', String(RING * (1 - ms / MINUTE)));
       // Screen readers hear the time every 10 s only: a per-second live region would talk over the count.
       if (left < said && left % 10 === 0 && left > 0) {
         said = left;
-        announce.textContent = `${left} seconds left`;
+        announce.textContent = t('care.secondsLeft', { n: left });
       }
       if (left === 0) finish();
     };
     stopCount = () => {
       clearInterval(timer);
-      counter.hidden = true;
+      tap.hidden = stop.hidden = true;
       start.hidden = false;
+      announce.textContent = ''; // no stale "10 seconds left" left in the page
     };
     const finish = () => {
       stopCount();
-      count = { tapsMs: taps, elapsedMs: performance.now() - t0 };
-      start.textContent = 'Count again';
-      quiet = true;
-      update();
-      quiet = false;
-      // The focused tap button is now hidden: move focus to the result, or back to Start.
-      const box = $('#result', root);
-      (box.hidden ? start : box).focus();
+      start.textContent = t('care.again');
+      result.innerHTML = countCard(counted(taps, performance.now() - t0));
+      result.hidden = false;
+      buzz(COUNT_BUZZ);
+      result.focus(); // the focused tap target is hidden: the card is read out once, from focus
     };
     tap.onclick = () => {
       taps.push(performance.now() - t0);
-      $('#taps', root).textContent = `${taps.length} breath${taps.length === 1 ? '' : 's'}`;
+      $('#taps', root).textContent = taps.length === 1 ? t('care.breath') : t('care.breaths', { n: taps.length });
+      $('#ringN', root).textContent = String(taps.length);
     };
-    $<HTMLButtonElement>('#stop', root).onclick = finish;
+    stop.onclick = finish;
     const timer = setInterval(tick, 200);
     tick();
   };
 
+  // The scripted fictional count: the only place the chart classifies, and every number on it is SIMULATED.
+  let ana: BreathResult | null = null;
+  $<HTMLButtonElement>('#tryAna', root).onclick = () => {
+    ana = anaResult();
+    const box = $('#anaResult', root), c = ana.classification;
+    const tier: CardTier = c === 'RED' || c === 'AMBER' || c === 'GREEN' ? c : 'NO_HUM';
+    box.innerHTML = `<p class="muted">${esc(t('care.anaInputs', { years: ANA.years, months: ANA.months, n: ana.rate ?? 0 }))}</p>` +
+      tierCard(tier, tier, ana.card, 'SIMULATED') +
+      `<p>${esc(t('care.rate', { n: ana.rate ?? 0, fast: ana.threshold ?? 0, label: ana.label }))}</p><p class="info">${esc(DISCLAIMER)}</p>`;
+    box.hidden = false;
+    $('#need', root).hidden = !needRequest(ana);
+    $('#careSent', root).textContent = $('#careSent', root).className = '';
+    $('#careFamily', root).hidden = true;
+    showNeeds();
+    box.focus();
+  };
+
   $<HTMLButtonElement>('#careFamily', root).onclick = () => (location.hash = 'family'); // phone.ts switches tabs on hashchange
   $<HTMLButtonElement>('#request', root).onclick = async (e) => {
-    const btn = e.currentTarget as HTMLButtonElement, sent = $('#careSent', root), need = result && needRequest(result);
-    if (!need) return;
+    const btn = e.currentTarget as HTMLButtonElement, sent = $('#careSent', root), need = ana && needRequest(ana);
+    if (!need || btn.getAttribute('aria-disabled') === 'true') return;
     if (!app.family) {
       sent.className = 'err';
       $('#careFamily', root).hidden = false;
-      sent.textContent = 'Join a family first (Family tab). Without a family key the request cannot be sent privately: anyone nearby could hear which level has a sick child.';
+      sent.textContent = t('care.noFamily');
       return;
     }
     if (!lv() || !sc()) {
       sent.className = 'err';
-      sent.textContent = NO_PLACE;
+      sent.textContent = t('care.noPlace');
       return;
     }
     const unlock = app.audio(); // start sound inside the tap: iOS Safari allows it only there; send() reports a failure
     unlock.catch(() => {});
-    btn.disabled = true;
+    btn.setAttribute('aria-disabled', 'true'); // not disabled: focus stays on the button while it sends
     sent.className = '';
     try {
       await send({
         keys: 'family', type: TYPES.NEED,
         payload: { member: app.member, code: need.code, value: need.value, flags: 0, level: Number(lv()), sector: Number(sc()) },
-      }, { unlock, playing: () => (sent.textContent = `Sending to your family for ${where()}… keep the phone still.`) });
-      sent.textContent = `Medicine request sent to your family at ${time(Date.now())}.`;
+      }, { unlock, playing: () => (sent.textContent = t('care.sending', place())) });
+      sent.textContent = t('care.sentAt', { time: time(Date.now()) });
     } catch (err) {
       console.error(err);
       sent.className = 'err';
-      sent.textContent = 'Not sent: sound could not play on this phone. Tap Request medicine again, or tell your family in person.';
+      sent.textContent = t('care.notSent');
     } finally {
-      btn.disabled = false;
-      // Disabling the button dropped keyboard focus to the page; put it back.
-      if (document.activeElement === document.body) btn.focus();
+      btn.removeAttribute('aria-disabled');
     }
   };
 }
