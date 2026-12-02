@@ -47,7 +47,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Evidence regenerates unchanged (enf-whu is skipped: its recordings are not committed)
+      - name: "Evidence regenerates unchanged (enf-whu is skipped: its recordings are not committed)"
         run: npm run evidence:check -- --jobs 4
 
   # Three shards in parallel: the whole suite is about 1,000 tests, near half an hour on one runner.
