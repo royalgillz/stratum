@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { encode } from '../core/packet/codec.ts';
+import { deriveKeys, type KeySet } from '../core/packet/keys.ts';
+import { HEARD_YOU, replyMessage } from './codebook.ts';
 import {
   app, dailyMember, freshRows, heardCsv, LOG_MAX_AGE_MS, LOG_MAX_ROWS, NOISE_REJECTS, NOISE_WINDOW_MS, noisy, ownHeard,
   packetId, SELF_GRACE_MS, SEND_STORES, type LogRow, type Noise,
@@ -86,6 +89,19 @@ describe('heard-packet log', () => {
     expect(app.exportHeardLog().trim().split('\n').at(-1)).toMatch(/^\d{4}-.*Z,OK,,0,version$/);
     app.keepLog = false;
     expect(app.exportHeardLog()).toBe('time,type,key_set,hops,reject\n');
+  });
+});
+
+describe('replies', () => {
+  it('a family member\'s reply comes only as the reply event, never as a message or news to alert on', async () => {
+    const words = 'abandon ability able about above absent';
+    expect(await app.join(words)).toBeNull();
+    const fam = (await deriveKeys(words, 'family')) as KeySet, seen: string[] = [];
+    for (const e of ['packet', 'arrival', 'reply'] as const) app.on(e, () => seen.push(e));
+    const m = replyMessage(HEARD_YOU, 0x1234, (app.member + 1) & 255); // another member, no place: level 0
+    await app.receive(await encode(fam, { type: m.type, minute: Math.floor(Date.now() / 60000), nonce: 77, hops: 3, payload: m.payload }));
+    expect(seen).toEqual(['reply']);
+    app.leave();
   });
 });
 
