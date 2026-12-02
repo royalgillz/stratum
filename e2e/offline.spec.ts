@@ -4,10 +4,13 @@ import { expectSoundLayout } from './layout.ts';
 // The Hollow has no network: after one visit online, every page must open and run from the service worker's cache.
 test.use({ serviceWorkers: 'allow' });
 
-/** First visit online until the service worker controls the page (precache done), then reload with no network. */
+/** Waits until this build's worker is active, so every file is in its cache (it activates only after the precache). */
+const saved = (page: Page) => page.waitForFunction(async () => (await navigator.serviceWorker.ready).active?.state === 'activated', null, { timeout: 20_000 });
+
+/** First visit online until the precache is done, then reload with no network. */
 async function reloadOffline(page: Page, path: string) {
   await page.goto(path, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 20_000 });
+  await saved(page);
   await page.context().setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   expect(await page.evaluate(() => navigator.onLine)).toBe(false);
@@ -27,6 +30,21 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
+test('the Ready offline chip shows only while every file of this build is saved', async ({ page }) => {
+  await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
+  const chip = page.locator('.appbar').getByText('Ready offline');
+  await expect(chip).toBeVisible({ timeout: 20_000 }); // the first visit: once the precache is done
+  await expectSoundLayout(page);
+  // A cleared cache (storage pressure, or the user) is no offline copy: the chip goes on the next load.
+  await page.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('tab', { name: 'Listen' })).toBeVisible();
+  await page.waitForTimeout(1000); // the worker's answer takes a few milliseconds; give it time to be wrong
+  await expect(chip).toBeHidden();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.locator('#version')).toContainText('Not every file is saved yet');
+});
+
 test('District 7 offline after one visit: Play runs the simulation, the coverage matrix loads its evidence', async ({ page }) => {
   test.setTimeout(60_000);
   await reloadOffline(page, '/src/district/');
@@ -43,24 +61,27 @@ test('judge mode offline after one visit: the story plays', async ({ page }) => 
   await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/, { timeout: 10_000 });
 });
 
-test('a network that connects but never answers: the saved page opens after the 3 s limit', async ({ page, context }) => {
+test('a network that connects but never answers: the saved page opens at once, from the cache', async ({ page, context }) => {
   await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 20_000 });
-  await context.route('**/src/phone/', () => {}); // never answered; Playwright sees the service worker's own fetches
+  await saved(page);
+  await context.route('**/src/phone/', () => {}); // never answered; the worker does not ask the network for a saved page
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 10_000 });
   await expect(page.getByRole('tab', { name: 'Listen' })).toBeVisible();
 });
 
 test('an update keeps only the newest older cache, and the new copy wins over the older one', async ({ page }) => {
   await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 20_000 });
+  await saved(page);
   const { keys, body } = await page.evaluate(async () => {
     const asset = document.querySelector<HTMLScriptElement>('script[type=module]')!.src; // under /assets/, served cache first
     for (const k of await caches.keys()) await caches.delete(k); // so the install below makes the newest cache, as a deploy does
     await caches.open('stratum-old1');
     await (await caches.open('stratum-old2')).put(asset, new Response('stale'));
-    const w = (await navigator.serviceWorker.register('/sw.js?deploy')).installing!; // a new script URL installs a new worker, as a deploy does
-    await new Promise((r) => w.addEventListener('statechange', () => { if (w.state === 'activated') r(0); })); // after its activate handler, not at controllerchange
+    const reg = await navigator.serviceWorker.register('/sw.js?deploy'); // a new script URL installs a new worker, as a deploy does
+    const w = reg.installing ?? reg.waiting!;
+    await new Promise((r) => { if (w.state === 'installed') r(0); else w.addEventListener('statechange', () => { if (w.state === 'installed') r(0); }); });
+    w.postMessage('skip'); // the Update tap
+    await new Promise((r) => w.addEventListener('statechange', () => { if (w.state === 'activated') r(0); })); // after its activate handler
     return { keys: await caches.keys(), body: await (await fetch(asset)).text() };
   });
   expect(keys).toEqual(['stratum-old2', expect.stringMatching(/^stratum-[0-9a-f]{12}$/)]);

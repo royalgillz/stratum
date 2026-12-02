@@ -1,0 +1,6 @@
+/* Family (screens/family.ts) */
+.words { font-size: 1.2rem; font-weight: 600; overflow-wrap: anywhere; }
+.board li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.board li > div { flex: 1 1 14rem; min-width: 0; }
+.board .stale { font-weight: 700; color: var(--amber); }
+.board .alert { font-weight: 700; } .board .alert.RED { color: var(--red); } .board .alert.AMBER { color: var(--amber); }

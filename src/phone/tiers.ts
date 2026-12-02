@@ -1,7 +1,8 @@
 // Tier words and the deviation line, shared by the phone Listen tab and judge mode so both say the same thing.
 import enf from '../../public/evidence/enf-whu.json'; // bundled at build time, so the REPLAY figures show offline
 
-export const TIER_TEXT = { GREEN: '● GREEN: normal', AMBER: '▲ AMBER: WARNING, grid under strain', RED: '■ RED: DANGER, cut likely soon' } as const;
+/** NO_HUM is grey and never a tier: no hum heard says nothing about the grid. */
+export const TIER_TEXT = { GREEN: '● GREEN: normal', AMBER: '▲ AMBER: WARNING, grid under strain', RED: '■ RED: DANGER, cut likely soon', NO_HUM: '○ NO HUM' } as const;
 
 export const CALIBRATING_TEXT = 'Learning this grid’s normal sound, about 30 s.';
 

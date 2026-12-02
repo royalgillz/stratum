@@ -1,0 +1,9 @@
+/* Care, Breath Count (screens/care.ts) */
+.disclaimer { border: 2px solid var(--amber); padding: 8px 12px; margin: 8px 0; }
+fieldset .check { display: flex; }
+.count { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; margin: 8px 0; }
+.tap { display: block; width: 100%; min-height: 160px; margin: 8px 0; font-size: 1.4rem; font-weight: 700; touch-action: manipulation; }
+.result { border: 2px solid var(--line); border-left-width: 8px; padding: 4px 12px; margin: 12px 0; overflow-wrap: anywhere; }
+.result .head { font-size: 1.3rem; font-weight: 700; margin: 8px 0; }
+.result.GREEN { border-color: var(--green); } .result.AMBER { border-color: var(--amber); } .result.RED, .result.REFER_YOUNG { border-color: var(--red); }
+.result.RED .head, .result.REFER_YOUNG .head { color: var(--red); }

@@ -1,5 +1,10 @@
 import { expect, type Page } from '@playwright/test';
 
+/** Storage with the phone's first-run card already dismissed, so specs start on the screen itself (playwright.config.ts). */
+export const seenFirstRun = (origin: string) => ({ cookies: [], origins: [{ origin, localStorage: [{ name: 'stratum.firstrun', value: 'done' }] }] });
+/** No storage at all: a first visit. */
+export const FIRST_VISIT = { cookies: [], origins: [] };
+
 /** Layout rules every page meets on every viewport (project UI rule). */
 export async function expectSoundLayout(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -31,4 +36,27 @@ export async function expectQr(page: Page) {
     await expectSoundLayout(page);
   }
   await page.emulateMedia({ colorScheme: 'light' });
+}
+
+/** The phone's bottom tab bar: every tab at least 48 px tall and wide, labels fully shown and never overlapping, the
+ *  bar inside the screen at the bottom, and the page able to scroll its last line clear of it. */
+export async function expectTabBar(page: Page) {
+  const r = await page.evaluate(() => {
+    const box = (e: Element) => e.getBoundingClientRect();
+    const tabs = [...document.querySelectorAll('[role=tab]')].map((t) => ({ t: box(t), l: box(t.querySelector('.tab-label')!), clip: (t.querySelector('.tab-label') as HTMLElement).scrollWidth > (t.querySelector('.tab-label') as HTMLElement).clientWidth + 1 }));
+    const bar = box(document.querySelector('.tabs')!), pad = parseFloat(getComputedStyle(document.body).paddingBottom);
+    return { tabs, bar, pad, vw: innerWidth, vh: innerHeight };
+  });
+  const overlap = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  for (const [i, { t, l, clip }] of r.tabs.entries()) {
+    expect(t.height, `tab ${i} height`).toBeGreaterThanOrEqual(48);
+    expect(t.width, `tab ${i} width`).toBeGreaterThanOrEqual(48);
+    expect(clip, `tab ${i} label cut off`).toBe(false);
+    expect(l.left >= t.left - 1 && l.right <= t.right + 1, `tab ${i} label inside its tab`).toBe(true);
+    for (const o of r.tabs.slice(i + 1)) expect(overlap(l, o.l), 'tab labels overlap').toBe(false);
+  }
+  expect(Math.round(r.bar.bottom)).toBe(r.vh);
+  expect(r.bar.left).toBeGreaterThanOrEqual(0);
+  expect(r.bar.right).toBeLessThanOrEqual(r.vw);
+  expect(r.pad, 'the page can scroll its end above the bar').toBeGreaterThanOrEqual(r.bar.height);
 }

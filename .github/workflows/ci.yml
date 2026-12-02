@@ -49,7 +49,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: UI on desktop, laptop, tablet, phone and Fold 6 viewports
+      - name: UI on desktop, laptop, tablet, phone and Fold 6 viewports, and the phone app at 200% zoom
         run: npm run e2e
       - uses: actions/upload-artifact@v4
         if: failure()
