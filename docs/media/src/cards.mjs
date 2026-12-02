@@ -9,7 +9,7 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
 for (const name of ['hear', 'mesh', 'care', 'ledger', 'district']) {
   await page.goto(new URL(`${name}.html`, here).href);
-  // An <img> cannot take the page's colour (the icons draw in currentColor), so put the SVG markup in its place.
+  // An <img> cannot take the page's colour (inside one, the icons' currentColor is their own blue), so put the SVG markup in its place.
   const src = await page.getAttribute('.icon img', 'src');
   await page.$eval('.icon img', (img, svg) => { img.outerHTML = svg; }, readFileSync(new URL(src, here), 'utf8'));
   // Nothing may be clipped: every box and every line of text stays inside the card.

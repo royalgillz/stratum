@@ -55,8 +55,9 @@ if (Math.max(...lags) - Math.min(...lags) > 0.3 || lag > 3) throw new Error(`can
 const { green, amber, red, ok } = Object.fromEntries(Object.entries(shown).map(([k, t]) => [k, t - lag]));
 console.log({ lags, green, amber, red, ok });
 
-// Four cuts, each a little before its moment; the last fades into the first, so the GIF loops without a jump.
-const cuts = [[green - 1, green + 1.8], [amber - 0.9, amber + 1.8], [red - 0.9, red + 2.3], [ok - 0.8, ok + 2.6], [green - 1, green - 1 + D]];
+// Four cuts: GREEN opens once its LIVE caption is up (frame 0 is what shows before the GIF plays), the others a
+// little before their moment; the last fades into the first, so the GIF loops without a jump.
+const cuts = [[green + 1, green + 3.4], [amber - 0.9, amber + 1.8], [red - 0.9, red + 2.3], [ok - 0.8, ok + 2.6], [green + 1, green + 1 + D]];
 const lens = cuts.map(([a, b]) => b - a);
 let graph = `[0:v]fps=15,scale=960:-1:flags=lanczos,split=${cuts.length}${cuts.map((_, i) => `[c${i}]`).join('')};`;
 graph += cuts.map(([a, b], i) => `[c${i}]trim=${a.toFixed(2)}:${b.toFixed(2)},setpts=PTS-STARTPTS[s${i}];`).join('');

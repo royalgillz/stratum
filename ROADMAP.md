@@ -11,7 +11,7 @@ Where STRATUM goes next. The principles stay fixed: works with no network, no se
 
 ## Next
 
-- **Pocket mode.** A black full-screen view that keeps listening with the screen on, with a battery log, so a LIVE battery figure on the Fold 7 replaces today's estimate.
+- **Pocket mode.** A black full-screen view that keeps listening with the screen on, with a battery log, so the Fold 7 gets its first LIVE battery figure (today battery use while listening is not measured).
 - **Catch-up by sound.** A phone that was off asks once when it comes back; phones and the District 7 gateway that heard its family's messages in the last 24 hours play them again. Delivered late, labelled late. District 7 gains a matching SIMULATED metric.
 - **District 7 as the hero.** A larger cross-section with depth, both rules side by side on the same week, a decision for the viewer to make in the story, and a closing card.
 - **A 3D view of District 7.** An isometric view of the same simulated state, drawn with no new dependency, behind a Map | 3D switch. The 2D map stays the default and the accessible source of truth.

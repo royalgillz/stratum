@@ -11,7 +11,7 @@ Sources: the packet codec (`src/core/packet`, design `docs/intent/packet/packet-
 - **Seizes:** takes a resident's phone, locked or unlocked.
 - **Does not have:** a family's six words, unless a person or a phone gives them up.
 
-Out of scope: malware on the phone, a compromised browser, and a modified app served when the site is first installed (it is installed once over https, with network).
+Out of scope: malware on the phone, a compromised browser, and a modified app served by the host on any visit with network (pages load network-first over https; the saved copy is used only offline or when the network takes more than 3 s).
 
 ## What is on air
 
@@ -75,7 +75,7 @@ The inbox, the family board, the relay counts and the seen-set are kept in memor
 
 So anyone holding the phone unlocked, or a copy of its browser data, can read the six words, then read every recorded packet of that family and send as the family. **Leave family** (Family tab) deletes the words; the member number, place and nicknames stay until the browser's site data is cleared. A locked phone is protected only as far as the phone's own lock protects browser data.
 
-The demo family's words in judge mode, District 7 and the run sheet (`abandon ability able about above absent`) are public. Never use them for a real family.
+The demo family's words in judge mode, District 7 and the run sheet (`abandon ability able about above absent`) are public, and so are the words of the family used in the Nov 19 and 20 device tests (`marine artist crucial donate census craft`, shown in the run sheet and the device screenshots). Never use either for a real family.
 
 ## What a user can do today
 
