@@ -59,19 +59,19 @@ One loop, three steps.
 
 The phone's microphone follows the grid hum (400 Hz in the Hollow, tracked on its 800 Hz harmonic). After 30 s of calibration it shows GREEN; as the pitch sags it warns AMBER, then RED, before the cut. With no hum it says NO HUM and never guesses. A fan-stop alert listens for the air on the same microphone. *Like a car engine labouring uphill: the note drops before it stalls.*
 
-<img src="docs/media/cards/hear.png" width="420" alt="Explainer card: the phone hears the grid hum sag before a power cut and warns GREEN, AMBER, RED.">
+<img src="docs/media/cards/hear.png" width="420" alt="Card 1, Hear: the phone follows the grid hum and warns AMBER, then RED, as it sags. 31.2 mHz typical error on 130 recordings of a real 50 Hz grid, REPLAY.">
 
 ### <img src="docs/media/icons/mesh.svg" width="28" height="28" alt=""> <img src="docs/media/icons/care.svg" width="28" height="28" alt=""> 2. Pass it on
 
 "I am OK", a need, a report or a Breath Count medicine request becomes one 25-byte signed packet, about 2 to 3 seconds of sound. Phones that hear it pass it on, each at most once and at most 4 hops. Only the family can read a family message, and nobody can change one unnoticed. *Like a sealed note passed along a queue.*
 
-<img src="docs/media/cards/mesh.png" width="400" alt="Explainer card: a 25-byte signed packet travels by sound from phone to phone, relayed hop by hop."> <img src="docs/media/cards/care.png" width="400" alt="Explainer card: Breath Count, a 60-second tap count for a child under five, with a medicine request sent by sound.">
+<img src="docs/media/cards/mesh.png" width="400" alt="Card 2, Pass on: a 25-byte packet plays as 2 to 3 seconds of tones and any phone that hears it can pass it on. 10 of 10 signed OK messages verified at 1 m and 10 of 10 at 3 m, LIVE."> <img src="docs/media/cards/care.png" width="400" alt="Card 3, Care: tap once per breath for 60 seconds, checked against the WHO chart; a decision aid, not a medical device. 47 breaths at age 1 gave AMBER, LIVE.">
 
 ### <img src="docs/media/icons/ledger.svg" width="28" height="28" alt=""> <img src="docs/media/icons/district.svg" width="28" height="28" alt=""> 3. Prove it, share fairly
 
 Reports heard by sound are tallied by place, with a count of different senders. A hash-chained ledger keeps what residents measured beside what was announced. One fair-share rule divides scarce power, water, food, space and light: life floors first, then the worst-off. District 7, a SIMULATED district of 6 levels by 4 sectors, scores it all against the Directorate's rule. *Like filling the lowest glass first.*
 
-<img src="docs/media/cards/ledger.png" width="400" alt="Explainer card: a hash-chained ledger stores what residents measured beside what was announced, and its digest is sent by sound."> <img src="docs/media/cards/district.png" width="400" alt="Explainer card: District 7, a simulated cross-section of 6 levels by 4 sectors, run under the Directorate's rule and STRATUM's.">
+<img src="docs/media/cards/ledger.png" width="400" alt="Card 4, Prove: measured values sit beside official ones in a hash-chained ledger whose digest plays by sound. The phone showed digest fd297d64609f, packet LIVE, ledger SIMULATED."> <img src="docs/media/cards/district.png" width="400" alt="Card 5, Share fairly: District 7 runs the Directorate's rule and STRATUM's on the same week. Worst-off tenth, need met: 66% then 85%; stress week 50% then 63%, SIMULATED.">
 
 ## Architecture
 
