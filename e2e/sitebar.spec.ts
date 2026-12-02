@@ -77,14 +77,4 @@ test.describe('site bar', () => {
       for (const file of ['/mark.svg', '/apple-touch-icon.png', '/og.png']) expect((await page.request.get(file)).status(), file).toBe(200);
     });
   }
-
-  test('the manifest lists any-purpose and maskable icons, and every one is served', async ({ page }) => {
-    const manifest = await (await page.request.get('/manifest.webmanifest')).json();
-    expect(manifest.icons.map((i: { purpose: string }) => i.purpose)).toEqual(['any', 'any', 'maskable']);
-    for (const i of manifest.icons) {
-      const r = await page.request.get(i.src);
-      expect(r.status(), i.src).toBe(200);
-      expect(r.headers()['content-type']).toBe('image/png');
-    }
-  });
 });

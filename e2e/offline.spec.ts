@@ -75,7 +75,8 @@ test('the manifest is linked from every page and Chrome can install from it', as
   const m = await (await request.get('/manifest.webmanifest')).json();
   expect(m).toMatchObject({ name: 'STRATUM', start_url: '/src/phone/', display: 'standalone' });
   expect((await request.get(m.start_url)).ok()).toBe(true);
-  expect(m.icons.map((i: { sizes: string }) => i.sizes)).toEqual(['192x192', '512x512']); // Chrome needs both
+  // Chrome needs both sizes; Android crops the maskable one to its own shape.
+  expect(m.icons.map((i: { sizes: string; purpose: string }) => `${i.sizes} ${i.purpose}`)).toEqual(['192x192 any', '512x512 any', '512x512 maskable']);
   for (const icon of m.icons) {
     const r = await request.get(icon.src);
     expect(r.ok()).toBe(true);
