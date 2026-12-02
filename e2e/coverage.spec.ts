@@ -81,7 +81,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('heading', { name: /Results against us/ })).toBeVisible();
       await expectSoundLayout(page);
 
-      await page.getByRole('link', { name: 'District 7' }).click();
+      await page.locator('header').getByRole('link', { name: 'District 7' }).click();
       await expect(page.getByRole('heading', { name: 'District 7', level: 1 })).toBeVisible();
       await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Coverage matrix' }).click();
       await expect(cards(page)).toHaveCount(15, { timeout: 15_000 }); // the page script still comes from the preview server, which stalls under load

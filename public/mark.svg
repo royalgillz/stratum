@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>STRATUM</title>
+  <rect id="bg" width="512" height="512" rx="112" fill="#1a4fa0"/>
+  <g id="art" stroke-linecap="round" fill="none">
+    <path d="M126 144h260M156 220h200M216 372h80" stroke="#fff" stroke-width="40"/>
+    <path d="M151 296q26.25-48 52.5 0t52.5 0t52.5 0t52.5 0" stroke="#8ab4ff" stroke-width="36" stroke-linejoin="round"/>
+  </g>
+</svg>

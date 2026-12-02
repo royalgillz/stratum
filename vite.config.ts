@@ -4,7 +4,7 @@ import { configDefaults, defineConfig, type Plugin } from 'vitest/config';
 
 // Offline: after the build writes dist, list every file in it and write dist/sw.js, whose cache name
 // is a hash of all their contents, so each deploy gets a new cache; older ones are deleted, all but the newest.
-// Build only, so dev never registers a worker; every page gets the manifest link and the registration.
+// Build only, so dev never registers a worker; every page gets the manifest link and the registration (theme-color is in each page's head).
 function offline(): Plugin {
   let out = '';
   return {
@@ -13,7 +13,6 @@ function offline(): Plugin {
     configResolved: (c) => { out = resolve(c.root, c.build.outDir); },
     transformIndexHtml: () => [
       { tag: 'link', attrs: { rel: 'manifest', href: '/manifest.webmanifest' }, injectTo: 'head' },
-      { tag: 'meta', attrs: { name: 'theme-color', content: '#1a4fa0' }, injectTo: 'head' },
       { tag: 'script', children: "if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');", injectTo: 'body' },
     ],
     async closeBundle() {

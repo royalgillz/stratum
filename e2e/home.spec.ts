@@ -16,7 +16,7 @@ test('home page says where and what STRATUM is, judge mode first, one result wit
   await expect(page.locator('.facts li').nth(2)).toContainText(/^Tested on a real phone \(Galaxy Z Fold 7, Nov 19 2026\).* · LIVE$/);
   await expect(page.locator('.facts li').nth(3)).toContainText(/^Care: a decision aid, not a medical device, for children under five\..* · LIVE/);
   await expect(page.getByText('One loop, all fifteen problems')).toBeVisible();
-  const links = page.locator('a:visible');
+  const links = page.locator('main a:visible'); // the site bar has its own spec
   await expect(links).toHaveText(['Start here: Judge mode', 'Coverage matrix', 'Phone app', 'District 7']);
   // The way in is the filled button at the top of the first screen.
   const start = await links.first().evaluate((e) => ({ bg: getComputedStyle(e).backgroundColor, bottom: e.getBoundingClientRect().bottom }));
@@ -24,7 +24,7 @@ test('home page says where and what STRATUM is, judge mode first, one result wit
   expect(start.bottom).toBeLessThanOrEqual(page.viewportSize()!.height);
   for (const a of await links.all()) expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expectQr(page);
-  const qr = (await page.getByRole('img', { name: /^QR code/ }).boundingBox())!, phone = (await page.getByRole('link', { name: 'Phone app' }).boundingBox())!;
+  const qr = (await page.getByRole('img', { name: /^QR code/ }).boundingBox())!, phone = (await page.getByRole('main').getByRole('link', { name: 'Phone app' }).boundingBox())!;
   expect(qr.y - (phone.y + phone.height), 'the QR code sits by the Phone app link').toBeLessThan(120);
   await expect(page.getByRole('link', { name: 'Emitter' })).toBeHidden();
   await page.getByText('Developer spikes').click();

@@ -20,7 +20,7 @@ test.describe('District 7 page', () => {
   test('reachable from the home page; the week plays and the switch draws the other rule at the same world time, columns fixed', async ({ page }) => {
     test.setTimeout(60_000);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('link', { name: 'District 7' }).click();
+    await page.getByRole('main').getByRole('link', { name: 'District 7' }).click();
     await expect(page.getByRole('heading', { name: 'District 7', level: 1 })).toBeVisible();
     // A nav row under the h1, and one line on what to do
     const nav = page.getByRole('navigation', { name: 'Pages' }).getByRole('link');
