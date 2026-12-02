@@ -2,12 +2,61 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { configDefaults, defineConfig, type Plugin } from 'vitest/config';
 
+const sha256 = async (s: string) =>
+  `'sha256-${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))))}'`;
+
+/** The Content-Security-Policy for a built page. Inline scripts and style blocks are allowed by their own hashes, so the
+ *  service-worker registration line (and any inline style block a page keeps) runs and nothing injected does.
+ *  Exceptions, each one needed:
+ *  - script-src 'wasm-unsafe-eval': ggwave runs as WebAssembly.
+ *  - connect-src data: ggwave fetches its own wasm from a data: URL first (and decodes it by hand if that fails).
+ *  - style-src-attr 'unsafe-inline': the coverage dumbbells place their labels with a style attribute (charts.ts).
+ *  A meta tag cannot set frame-ancestors or report-uri; those need a response header. */
+export async function csp(html: string) {
+  const hashes = async (re: RegExp) => [...new Set(await Promise.all([...html.matchAll(re)].map((m) => sha256(m[1]))))].join(' ');
+  const scripts = await hashes(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g), styles = await hashes(/<style[^>]*>([\s\S]*?)<\/style>/g);
+  return [
+    "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval'${scripts && ` ${scripts}`}`, `style-src 'self'${styles && ` ${styles}`}`,
+    "style-src-attr 'unsafe-inline'", "connect-src 'self' data:", "object-src 'none'", "base-uri 'none'",
+  ].join('; ');
+}
+
+// ggwave's embind builds two kinds of function from strings at start-up (named wrappers, and an invoker per bound C++
+// function), which a CSP without 'unsafe-eval' blocks. The built copy gets both as closures that do the same, as
+// Emscripten itself builds them with DYNAMIC_EXECUTION=0; the vendored file stays as shipped (scripts/build.test.ts
+// runs the patched copy with Function removed).
+const EVAL_FREE: [RegExp, string][] = [
+  [/function createNamedFunction\(name,body\)\{[^}]*?new Function\([\s\S]*?\)\(body\)\}/g,
+    'function createNamedFunction(name,body){var f=function(){"use strict";return body.apply(this,arguments)};Object.defineProperty(f,"name",{value:makeLegalFunctionName(name)});return f}'],
+  [/function craftInvokerFunction\(humanName,argTypes,classType,cppInvokerFunc,cppTargetFunc\)\{[\s\S]*?var invokerFunction=new_\(Function,args1\)\.apply\(null,args2\);return invokerFunction\}/g,
+    `function craftInvokerFunction(humanName,argTypes,classType,cppInvokerFunc,cppTargetFunc){var argCount=argTypes.length;
+if(argCount<2){throwBindingError("argTypes array size mismatch! Must at least get return value and 'this' types!")}
+var isClassMethodFunc=argTypes[1]!==null&&classType!==null,needsDestructorStack=false,off=isClassMethodFunc?0:1,returns=argTypes[0].name!=="void";
+for(var i=1;i<argTypes.length;++i){if(argTypes[i]!==null&&argTypes[i].destructorFunction===undefined){needsDestructorStack=true;break}}
+return createNamedFunction(humanName,function(){
+if(arguments.length!==argCount-2){throwBindingError("function "+humanName+" called with "+arguments.length+" arguments, expected "+(argCount-2)+" args!")}
+var destructors=needsDestructorStack?[]:null,wired=[cppTargetFunc];
+if(isClassMethodFunc)wired.push(argTypes[1].toWireType(destructors,this));
+for(var i=0;i<argCount-2;++i)wired.push(argTypes[i+2].toWireType(destructors,arguments[i]));
+var rv=cppInvokerFunc.apply(null,wired);
+if(needsDestructorStack){runDestructors(destructors)}else{for(var i=isClassMethodFunc?1:2;i<argTypes.length;++i){if(argTypes[i].destructorFunction!==null)argTypes[i].destructorFunction(wired[i-off])}}
+if(returns)return argTypes[0].fromWireType(rv)})}`],
+];
+/** ggwave.js without its two string-built functions; throws if the source no longer has each exactly once. */
+export function patchGgwave(src: string) {
+  for (const [re, fn] of EVAL_FREE) {
+    if ((src.match(re) ?? []).length !== 1) throw new Error(`vite.config.ts: ggwave.js changed; check ${re.source.slice(9, 30)} before building`);
+    src = src.replace(re, () => fn);
+  }
+  return src;
+}
+
 // Offline: after the build writes dist, list every file in it and write dist/sw.js, whose cache name is a hash of all
 // their contents, so each deploy gets a new cache; older ones are deleted, all but the newest.
 // No silent switch: a new build installs and waits; it takes over when the page sends 'skip' (the Update button) or,
 // as browsers do, once every tab of the old one has closed. Until then every page runs from the active build's cache.
 // The browser always fetches sw.js itself, so a changed worker is still trusted: signed releases cover more (8D.5).
-// Build only, so dev never registers a worker; every page gets the manifest link and the registration.
+// Build only, so dev never registers a worker; every page gets the manifest link, the registration and its CSP.
 function offline(): Plugin {
   let out = '';
   return {
@@ -19,6 +68,8 @@ function offline(): Plugin {
       { tag: 'script', children: "if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');", injectTo: 'body' },
     ],
     async closeBundle() {
+      const gg = join(out, 'vendor/ggwave/ggwave.js');
+      writeFileSync(gg, patchGgwave(readFileSync(gg, 'utf8')));
       const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== 'sw.js')
         .map((f) => '/' + relative(out, join(f.parentPath, f.name)).replaceAll('\\', '/')).sort();
       const all = await new Blob([files.join(), ...files.map((f) => readFileSync(join(out, f)) as Uint8Array<ArrayBuffer>)]).arrayBuffer();
@@ -63,10 +114,17 @@ self.addEventListener('notificationclick', (e) => {
   };
 }
 
+/** The CSP meta tag, first in every built page's head; computed after every other tag is in place. */
+const policy = (): Plugin => ({
+  name: 'stratum-csp',
+  apply: 'build',
+  transformIndexHtml: { order: 'post', handler: async (html) => html.replace(/<head>/, `<head>\n  <meta http-equiv="Content-Security-Policy" content="${await csp(html)}" />`) },
+});
+
 // Multi-page: the home page, the phone page, the District 7 page, its coverage matrix and judge mode.
 // The spike pages are served by npm run dev only and never ship.
 export default defineConfig({
-  plugins: [offline()],
+  plugins: [offline(), policy()],
   define: { __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) },
   build: {
     rolldownOptions: {

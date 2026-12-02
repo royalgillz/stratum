@@ -75,9 +75,10 @@ export function mountLedger(root: HTMLElement) {
       ? shared.html(app.lastReading?.tier)
       : `<p id="ledger-empty">Not listening. Start listening on the Listen tab: this phone then records the
           stress events it hears and the power reports neighbours send.</p>
-        <button onclick="location.hash = 'listen'">Go to Listen</button>`;
+        <button id="goListen">Go to Listen</button>`;
     if (html !== shown) out.innerHTML = shown = html;
   }
+  out.onclick = (e) => { if ((e.target as HTMLElement).closest('#goListen')) location.hash = 'listen'; }; // no inline handler: the CSP blocks those
 
   app.on('reading', render);
   app.on('packet', render);
