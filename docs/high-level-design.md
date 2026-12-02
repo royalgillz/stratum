@@ -89,9 +89,8 @@ flowchart LR
 `contracts.ts` is the boundary every component compiles against. It changes only by an explicit design decision.
 
 **Reserved spec IDs.** Set aside for specs not yet written, so two changes never take the same number; each is written
-with its component's code, within the 12-line limit. Tally: TALLY-005 to TALLY-007. Relay: RELAY-010 (a per-minute
-limit on passing on unverified and unknown-tag packets), RELAY-011 (CATCH_UP never relayed), RELAY-012 (steward key
-sets). Send queue, a new component: QUEUE-001 to QUEUE-005. Packet v4: CODEC4-001 to CODEC4-012.
+with its component's code, within the 12-line limit. Relay: RELAY-011 (CATCH_UP never relayed), RELAY-012 (steward key
+sets). Packet v4: CODEC4-001 to CODEC4-012.
 
 ## Key design decisions
 
