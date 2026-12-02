@@ -33,6 +33,10 @@ jobs:
         run: npm run check
       - name: Build
         run: npx vite build
+      - name: Release guard (no keys, .env files, spikes or local-only files in dist)
+        run: npm run guard:dist
+      - name: Evidence regenerates unchanged
+        run: npm run evidence:check
 
   e2e:
     runs-on: ubuntu-latest

@@ -46,12 +46,13 @@ self.addEventListener('fetch', (e) => {
   };
 }
 
-// Multi-page: the hello page, the phone page, the District 7 page, its coverage matrix, judge mode and the throwaway spike pages.
+// Multi-page: the home page, the phone page, the District 7 page, its coverage matrix and judge mode.
+// The spike pages are served by npm run dev only and never ship.
 export default defineConfig({
   plugins: [offline()],
   build: {
     rolldownOptions: {
-      input: ['index.html', 'src/phone/index.html', 'src/district/index.html', 'src/district/judge.html', 'src/district/coverage.html', 'spikes/emitter.html', 'spikes/listener.html', 'spikes/packets.html'],
+      input: ['index.html', 'src/phone/index.html', 'src/district/index.html', 'src/district/judge.html', 'src/district/coverage.html'],
     },
   },
   test: {
