@@ -241,13 +241,13 @@ declare const __APP_VERSION__: string; // package.json's version (vite.config.ts
 export const VERSION = __APP_VERSION__;
 
 /** What the active service worker says: `ready` once every file of its build is in its cache, and `build`, the
- *  build's id (its cache name). Null with no worker (first visit still loading, dev, blocked) or no answer in 3 s. */
-export async function offlineCopy(): Promise<{ ready: boolean; build: string } | null> {
+ *  build's id (its cache name). Null with no worker (first visit still loading, dev, blocked) or no answer in time. */
+export async function offlineCopy(waitMs = 3000): Promise<{ ready: boolean; build: string } | null> {
   const w = (await navigator.serviceWorker?.getRegistration().catch(() => undefined))?.active;
   if (!w) return null;
   const ch = new MessageChannel();
   w.postMessage('ready?', [ch.port2]);
-  return new Promise((ok) => { ch.port1.onmessage = (e) => ok(e.data); setTimeout(ok, 3000, null); });
+  return new Promise((ok) => { ch.port1.onmessage = (e) => ok(e.data); setTimeout(ok, waitMs, null); });
 }
 
 /** Calls `show(apply)` when a newer build has installed and waits; `apply` (the Update tap) switches to it and reloads.

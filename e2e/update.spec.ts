@@ -39,13 +39,15 @@ test.afterAll(() => new Promise<void>((ok) => server.close(() => ok())));
 test('a second build waits: the saved one keeps running until Update is tapped', async ({ page }) => {
   next = false;
   await page.goto(`${origin}/src/phone/`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.appbar').getByText('Ready offline')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.appbar').getByText('Ready offline')).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveTitle('STRATUM phone');
   const build = async () => {
     await page.getByRole('button', { name: 'Settings' }).click();
-    const v = (await page.locator('#version').textContent({ timeout: 5000 }))!;
+    const v = page.locator('#version');
+    await expect(v).toHaveText(/build [0-9a-z]+\. /); // filled once the worker answers
+    const id = (await v.textContent())!.match(/build ([0-9a-z]+)\. /)?.[1];
     await page.keyboard.press('Escape');
-    return v.match(/build (\S+)\./)?.[1];
+    return id;
   };
   const first = await build();
   expect(first).toMatch(/^[0-9a-f]{12}$/);

@@ -161,7 +161,7 @@ async function about() {
 performance.setResourceTimingBufferSize?.(1000);
 
 // "Ready offline" once the worker says every file of this build is in its cache; a waiting build offers Update.
-navigator.serviceWorker?.ready.then(offlineCopy).then((c) => ($('#offlineChip').hidden = !c?.ready), () => {});
+navigator.serviceWorker?.ready.then(() => offlineCopy(30_000)).then((c) => ($('#offlineChip').hidden = !c?.ready), () => {}); // a busy phone answers late
 $('#offlineChip').insertAdjacentHTML('afterbegin', icon('offline', 16));
 void onUpdate((apply) => {
   $('#updateBar').hidden = false;

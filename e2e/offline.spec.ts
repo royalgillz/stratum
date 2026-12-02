@@ -33,7 +33,7 @@ for (const scheme of ['light', 'dark'] as const) {
 test('the Ready offline chip shows only while every file of this build is saved', async ({ page }) => {
   await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
   const chip = page.locator('.appbar').getByText('Ready offline');
-  await expect(chip).toBeVisible({ timeout: 20_000 }); // the first visit: once the precache is done
+  await expect(chip).toBeVisible({ timeout: 30_000 }); // the first visit: once the precache is done
   await expectSoundLayout(page);
   // A cleared cache (storage pressure, or the user) is no offline copy: the chip goes on the next load.
   await page.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); });
