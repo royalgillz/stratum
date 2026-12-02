@@ -53,13 +53,14 @@ flowchart LR
   P --> S
   P --> RL[relay<br/>store and forward, one hop live]
   P --> TL[tally<br/>heard reports by type and place]
-  T --> RL
+  RL --> Q[queue<br/>ranked sends, one on air at a time]
   B[breath<br/>WHO breath count aid] --> P
   K --> A[adapters p01..p15<br/>reads, writes, metric]
   A --> W
   A --> F[fairshare<br/>floors, water-filling, debt]
   A --> P
   A --> RL
+  A --> Q
   A --> WM[world models<br/>grid, air, water, tunnels, epidemic,<br/>light and food, space, care, surface]
   SC[scenario<br/>script, runner, policy switch] --> K
   SC --> A
@@ -75,6 +76,7 @@ flowchart LR
 | fairshare | `src/core/fairshare` | FAIR | 2, 3, 5, 6, 10, 11, 12, 14, 15 |
 | witness | `src/core/witness` | WIT | 1, 4, 9, 13 |
 | relay | `src/core/relay` | RELAY | 1 (grid alerts), 7, 8 |
+| send queue (own sends and relays, ranked and capped) | `src/core/queue` | QUEUE | 1, 7, 8 |
 | kernel | `src/core/kernel` | KERN | all modelled problems |
 | shed | `src/core/shed` | SHED | 1, 2 |
 | breath | `src/core/care` | BREATH | 10 |
@@ -99,6 +101,7 @@ sets). Send queue, a new component: QUEUE-001 to QUEUE-005. Packet v4: CODEC4-00
 | 5-reading median over 0.5 s readings; calibration starts only once a full 2 s window holds the hum | Spike T1: median keeps the ramp within 4 mHz and still shows a 0.1 Hz step in 2.7 s | Longer smoothing: misses the 3 s step mark |
 | Packet: HKDF keys from six generated words; tag, encrypted payload and 8-byte MAC in 25 bytes | Fits ggwave's 2–3 s budget; tag rotates every minute so listeners cannot follow a family | Signatures per packet: too many bytes |
 | Fair Share as leximin water-filling with floors | One explainable rule for all goods; proportional scaling when floors cannot all be met | Proportional to demand: favours the already-supplied |
+| One ranked send queue, used by the phone and by District 7's mesh | Sound carries about one packet every 3 s, so an alert must not wait behind chatter, and the simulation scores the order the phone uses | A first-in, first-out chain on the phone and none in the simulation |
 | One seeded generator, separate named stream per module | Adding a module does not change other modules' draws | `Math.random`: runs are not reproducible |
 | Fan stop from a band level with a percentile baseline | Speech only adds energy, so a low percentile ignores it; no model file or dependency | YAMNet sound model: a download and a dependency for a yes/no question |
 | The seed varies the script, not the models | Results that draw nothing still get honest seed intervals; models stay testable alone | A fixed script: four problems give one number on every seed |
