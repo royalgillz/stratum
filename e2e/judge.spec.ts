@@ -1,101 +1,177 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { CHAPTERS, READY_CAPTION, STILL_MISSING } from '../src/district/judge-script.ts';
+import { REPLAY_TEXT } from '../src/district/judge-text.ts';
 import { expectQr, expectSoundLayout } from './layout.ts';
 
+const JUDGE = '/src/district/judge.html';
+const narrow = (page: Page) => page.viewportSize()!.width < 640;
+const card = (page: Page) => page.locator('#card .tiercard');
+const chapter = (page: Page, name: string) => page.getByRole('list', { name: 'Chapters: jump to one' }).getByRole('button', { name, exact: true });
+
+/** The element is wholly on screen, below `top` (the sticky bar's bottom edge when it matters). */
+async function inView(page: Page, sel: string, top = 0) {
+  const b = (await page.locator(sel).boundingBox())!;
+  expect(b.y, `${sel} top`).toBeGreaterThanOrEqual(top - 1);
+  expect(b.y + b.height, `${sel} bottom`).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+}
+
 test.describe('judge mode', () => {
-  test('start screen lays out cleanly, reachable from the home page', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('link', { name: 'Judge mode' }).click();
-    await expect(page.getByRole('heading', { name: 'STRATUM judge mode' })).toBeVisible();
+  test('the stage is on screen at load: the phone Ready, Play on the bar, six jump points, the premise', async ({ page }) => {
+    await page.goto(JUDGE, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Judge mode: the 90-second story', level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Play the 90-second story' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible();
-    await expect(page.locator('#addr')).toHaveText(/\/src\/phone\/$/, { timeout: 15_000 }); // set by the module; the local server can be slow
-    await expect(page.locator('#story')).toBeHidden();
-    await expect(page.getByText('On a second phone (Android, in Chrome), scan the code or open the address, tap Listen, then Start listening.')).toBeVisible();
-    await expectQr(page);
-    await expect(page.locator('#next')).toBeHidden(); // the next step appears once the story ends
+    await expect(page.getByRole('button', { name: 'Sound', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('list', { name: 'Chapters: jump to one' }).getByRole('button')).toHaveText(['◌Calibrate', '●GREEN', '▲AMBER', '■RED', '○Cut', '✓OK arrives']);
+    await expect(card(page)).toHaveAttribute('data-tier', 'READY', { timeout: 15_000 }); // drawn by the module; the local server can be slow
+    await expect(page.locator('#caption')).toHaveText(READY_CAPTION);
+    await expect(page.locator('#speedNote')).toBeHidden();
+    await inView(page, '#bar');
+    await inView(page, '#card');
+    await inView(page, '#gauge');
+    await expect(page.locator('#end')).toBeHidden();
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light dark');
+    if (narrow(page)) {
+      // No QR where no second phone can scan it: one button opens the app instead.
+      await expect(page.locator('.qr img')).toBeHidden();
+      await expect(page.locator('#try').getByRole('link', { name: 'Open the app' })).toHaveAttribute('href', '/src/phone/');
+    } else {
+      await expect(page.locator('#addr')).toHaveText(/\/src\/phone\/$/);
+      await expect(page.locator('#try').getByRole('link', { name: 'Open the app' })).toBeHidden();
+      await expectQr(page);
+    }
     await expectSoundLayout(page);
   });
 
-  test('the drawn phone shows the REPLAY error line in the dark theme too', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto('/src/district/judge.html?speed=10', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'Play the 90-second story' }).click();
-    const line = page.locator('#replay');
-    await expect(line).toBeVisible();
-    await expect(line).toContainText('· REPLAY');
-    expect(await line.evaluate((e) => getComputedStyle(e).color)).not.toBe(await page.evaluate(() => getComputedStyle(document.querySelector('.phone')!).backgroundColor));
-    await expectSoundLayout(page);
-  });
-
-  test('the story runs the real tracker through CALIBRATING, GREEN, AMBER, RED, NO HUM and delivers an OK', async ({ page }) => {
+  test('Play all at x10: each chapter starts on the tracker\'s own reading, the bar stays in view, the end card takes focus', async ({ page }) => {
     test.setTimeout(60_000);
     // speed=10 shortens the 90 s timeline to 9 s for this test only; the page labels it.
-    await page.goto('/src/district/judge.html?speed=10', { waitUntil: 'domcontentloaded' });
+    await page.goto(`${JUDGE}?speed=10`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#speedNote')).toContainText('TEST SPEED x10');
-    await page.getByRole('button', { name: 'Sound: on' }).click();
-    // The label says the state, so there is no aria-pressed to say it twice.
-    await expect(page.getByRole('button', { name: 'Sound: muted' })).not.toHaveAttribute('aria-pressed');
-    // Record the drawn phone's tier each time the caption changes, to check no caption runs ahead of it.
+    // Record the drawn phone's tier and the step line each time the caption changes.
     await page.evaluate(() => {
-      const seen: [string, string][] = ((window as unknown as { seen: [string, string][] }).seen = []);
-      const cap = document.getElementById('caption')!, tier = document.getElementById('tier')!;
-      new MutationObserver(() => seen.push([cap.textContent ?? '', tier.dataset.tier ?? ''])).observe(cap, { childList: true, characterData: true, subtree: true });
+      const seen: string[][] = ((window as unknown as { seen: string[][] }).seen = []);
+      const cap = document.getElementById('caption')!;
+      new MutationObserver(() => seen.push([cap.textContent ?? '', document.querySelector('#card .tiercard')?.getAttribute('data-tier') ?? '', document.getElementById('step')!.textContent ?? '']))
+        .observe(cap, { childList: true, characterData: true, subtree: true });
     });
     await page.getByRole('button', { name: 'Play the 90-second story' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused(); // focus stays on the control
+    await expect(card(page)).toHaveAttribute('data-tier', 'GREEN');
+    await inView(page, '#bar');
+    await inView(page, '#card');
+    await page.evaluate(() => scrollBy(0, 400));
+    await inView(page, '#bar'); // sticky while the story plays
+    await expect(page.locator('#seq li')).toHaveText([/CALIBRATING/, /^● GREEN/, /^▲ AMBER/, /^■ RED/, /^○ NO HUM/], { timeout: 30_000 });
+    await expect(page.locator('#inbox')).toContainText('I am OK from family member 12', { timeout: 15_000 });
 
-    await expect(page.locator('#story')).toBeVisible();
-    await expect(page.locator('#story')).toBeFocused(); // focus moves to the story, not to the page
-    // The caption and the drawn phone's tier fit on one screen, so a phone user need not scroll.
-    const vh = page.viewportSize()!.height;
-    const inView = async (sel: string) => {
-      const b = (await page.locator(sel).boundingBox())!;
-      expect(b.y, `${sel} top`).toBeGreaterThanOrEqual(0);
-      expect(b.y + b.height, `${sel} bottom`).toBeLessThanOrEqual(vh);
-    };
-    await inView('#caption');
-    await inView('#tier');
-    await expect(page.locator('#replay')).toHaveText(/^In a replay of \d+ recordings of a real 50 Hz grid, .* · REPLAY$/); // the Listen tab's REPLAY line
-    await expect(page.getByText('LOOPBACK · SIMULATED')).toBeVisible();
-    await expect(page.locator('#caption')).not.toBeEmpty();
-    await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/, { timeout: 10_000 });
+    const next = page.getByRole('link', { name: 'Next: the evidence' });
+    await expect(next).toBeFocused({ timeout: 15_000 });
+    await expect(next).toHaveAttribute('href', './coverage.html');
+    const bar = (await page.locator('#bar').boundingBox())!;
+    await inView(page, '#end', bar.y + bar.height); // the whole end card, clear of the sticky bar, with no scrolling
+    await expect(page.locator('#rows li')).toHaveText([/^▲ AMBER before the cut\s*17 s$/, /^■ RED before the cut\s*4.5 s$/, /^○ NO HUM after the cut\s*2 s$/, /^✓ OK decoded\s*1, from 25 bytes$/]);
+    await expect(page.locator('#end')).toContainText('SIMULATED through the real tracker and codec.');
+    await expect(page.locator('#missing')).toHaveText(STILL_MISSING);
+    await expect(page.locator('#caption')).toHaveText(CHAPTERS[5].lines[1][1]);
+    await expect(chapter(page, 'OK arrives')).toHaveAttribute('aria-current', 'step');
+    await expect(page.locator('#ffNote')).toHaveText(/^Fast-forwarded: the same tracker processed 33.5 s of SIMULATED hum in \d+\.\d s\. .*press Calibrate/);
+    await expect(page.locator('#seq li')).toHaveCount(5); // nothing flickered after the cut
+    if (narrow(page)) {
+      await expect(page.locator('#end').getByRole('link', { name: 'Open the app' })).toBeVisible();
+      await expect(page.locator('#end').getByRole('link', { name: 'Try with a real phone' })).toBeHidden();
+      await expect(page.locator('.qr img')).toBeHidden();
+    } else {
+      await expect(page.locator('#end').getByRole('link', { name: 'Try with a real phone' })).toHaveAttribute('href', '#try');
+      await expect(page.locator('#end').getByRole('link', { name: 'Open the app' })).toBeHidden();
+    }
     await expectSoundLayout(page);
 
-    await expect(page.locator('#seq li')).toHaveText([/CALIBRATING/, /^● GREEN/, /^▲ AMBER/, /^■ RED/, /NO HUM/], { timeout: 30_000 });
-    await expect(page.locator('#tier')).toHaveText('○ NO HUM');
-    await inView('#tier'); // still on screen with the whole sequence listed
-    await expect(page.locator('#dev')).toContainText('before a cut, not during one'); // stays while NO HUM; the caption moves on
-    await expect(page.locator('#inbox')).toContainText('I am OK from family member 12', { timeout: 15_000 });
-    await expect(page.getByRole('button', { name: 'Play the story again' })).toBeEnabled({ timeout: 15_000 });
-    await expect(page.getByRole('button', { name: 'Play the story again' })).toBeFocused();
-    const seen = await page.evaluate(() => (window as unknown as { seen: [string, string][] }).seen);
-    for (const [caption, tier] of seen) {
-      if (caption.includes('shows GREEN')) expect(tier, caption).toBe('GREEN');
-      if (caption.includes('warns: AMBER')) expect(tier, caption).toBe('AMBER');
+    // Chapter gating: a chapter's caption shows only once the phone shows its tier, with its step number.
+    const seen = await page.evaluate(() => (window as unknown as { seen: string[][] }).seen);
+    const tierOf = ['', 'GREEN', 'AMBER', 'RED', 'NO_HUM', 'NO_HUM'];
+    for (const [caption, tier, step] of seen) {
+      const i = CHAPTERS.findIndex((c) => c.lines.some(([, s]) => s === caption));
+      expect(i, `a caption from the script: ${caption}`).toBeGreaterThanOrEqual(1); // Play skips the calibration's captions
+      expect(tier, caption).toBe(tierOf[i]);
+      expect(step, caption).toContain(`STEP ${i} OF 5: ${CHAPTERS[i].tick}`);
     }
-    expect(seen.some(([c]) => c.includes('warns: AMBER'))).toBe(true);
-    // The first 34 s carry the premise, not a blank wait, and claim no tier.
-    // The opening caption appears on the first tick, before or as the tracker starts CALIBRATING.
-    expect(seen.some(([c, tier]) => c.startsWith('Level 5, sector B') && ['', 'CALIBRATING'].includes(tier))).toBe(true);
-    expect(seen.some(([c, tier]) => c.startsWith('Where: the Hollow') && tier === 'CALIBRATING')).toBe(true);
-    expect(seen.some(([c, tier]) => c.startsWith('Why sound') && tier === 'CALIBRATING')).toBe(true);
-    // The story ends on the headline result, with its label and the stress-week loss, then points to the results.
-    await expect(page.locator('#caption')).toContainText("STRATUM warned 40% of power cuts at least 10 minutes ahead; the Directorate's rule warned 0%. In the stress week both warn 0% · SIMULATED. If her two-year-old's breathing worries Ana, the phone's Care tab counts breaths against the WHO chart (a decision aid, not a medical device).");
-    await expect(page.getByRole('link', { name: 'Next: the fifteen problems and results' })).toHaveAttribute('href', './coverage.html');
-    await expect(page.locator('#seq li')).toHaveCount(5); // nothing flickered after the cut
+    for (const c of CHAPTERS.slice(1)) expect(seen.map(([s]) => s), c.tick).toContain(c.lines[0][1]);
+
+    // Printed, the end card keeps the result and drops the controls.
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('#end')).toBeVisible();
+    await expect(page.locator('#bar')).toBeHidden();
+    await expect(page.locator('#end .actions')).toBeHidden();
+  });
+
+  test('Pause holds the story, Resume carries on, Restart starts over; Sound is a pressed toggle with a level meter', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto(`${JUDGE}?speed=10`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Play the 90-second story' }).click();
+    await expect(card(page)).toHaveAttribute('data-tier', 'GREEN', { timeout: 10_000 });
+    const sound = page.getByRole('button', { name: 'Sound', exact: true }), meter = page.locator('#meter');
+    await expect(meter).not.toHaveAttribute('data-level', '0'); // the hum reaches the speaker
+    await sound.click();
+    await expect(sound).toHaveAttribute('aria-pressed', 'false');
+    await expect(meter).toHaveAttribute('data-level', '0');
+    await sound.click();
+    await expect(sound).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: 'Pause' }).click();
+    const resume = page.getByRole('button', { name: 'Resume' });
+    await expect(resume).toBeFocused();
+    const step = page.locator('#step'), at = (await step.textContent())!;
+    await page.waitForTimeout(1500); // 15 s of story at x10
+    await expect(step).toHaveText(at);
+    await resume.click();
+    await expect(step).not.toHaveText(at);
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+
+    await expect(page.locator('#seq li').nth(2)).toHaveText(/AMBER/, { timeout: 10_000 });
+    await page.getByRole('button', { name: 'Restart' }).click();
+    await expect(page.locator('#inbox')).toHaveText('No messages yet');
+    await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/);
+    await expect(page.locator('#seq li').nth(1)).toHaveText(/GREEN/);
+    await expect(chapter(page, 'GREEN')).toHaveAttribute('aria-current', 'step');
     await expectSoundLayout(page);
   });
 
-  test('Skip fast-forwards calibration through the same tracker and says so', async ({ page }) => {
-    await page.goto('/src/district/judge.html', { waitUntil: 'domcontentloaded' }); // real speed
-    await page.getByRole('button', { name: 'Sound: on' }).click();
-    await page.getByRole('button', { name: 'Play the 90-second story' }).click();
-    await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/, { timeout: 10_000 });
-    await page.getByRole('button', { name: 'Skip the 30 s calibration' }).click();
-    await expect(page.locator('#seq li')).toHaveText([/CALIBRATING/, /^● GREEN/], { timeout: 5_000 });
-    await expect(page.locator('#caption')).toContainText('shows GREEN');
-    await expect(page.locator('#skipNote')).toContainText('fast-forwarded');
-    await expect(page.getByRole('button', { name: 'Skip the 30 s calibration' })).toBeHidden();
+  test('Calibrate plays the calibration in real time; a jump ahead fast-forwards the same tracker and says so; a jump back starts over', async ({ page }) => {
+    await page.goto(JUDGE, { waitUntil: 'domcontentloaded' }); // real speed
+    await page.getByRole('button', { name: 'Sound', exact: true }).click();
+    await chapter(page, 'Calibrate').focus();
+    await page.keyboard.press('Enter'); // the jump points work from the keyboard
+    await expect(chapter(page, 'Calibrate')).toHaveAttribute('aria-current', 'step');
+    await expect(page.locator('#caption')).toHaveText(CHAPTERS[0].lines[0][1]);
+    await expect(card(page)).toHaveAttribute('data-tier', 'CALIBRATING', { timeout: 10_000 });
+    await expect(page.locator('#step')).toContainText('Calibrating, before step 1');
+    await expect(page.locator('#ffNote')).toBeHidden();
+
+    await chapter(page, 'AMBER').click();
+    await expect(card(page)).toHaveAttribute('data-tier', 'AMBER', { timeout: 10_000 });
+    await expect(page.locator('#seq li')).toHaveText([/CALIBRATING/, /GREEN/, /AMBER/]);
+    await expect(page.locator('#caption')).toHaveText(CHAPTERS[2].lines[0][1]);
+    await expect(page.locator('#step')).toContainText('STEP 2 OF 5: AMBER');
+    await expect(page.locator('#ffNote')).toHaveText(/^Fast-forwarded: the same tracker processed \d+\.\d s of SIMULATED hum in \d+\.\d s\.$/);
+
+    await chapter(page, 'GREEN').click();
+    await expect(page.locator('#seq li')).toHaveText([/CALIBRATING/, /GREEN/], { timeout: 10_000 });
+    await expect(page.locator('#step')).toContainText('STEP 1 OF 5: GREEN');
+    await expect(page.locator('#ffNote')).toContainText('press Calibrate');
+    await expectSoundLayout(page);
+  });
+
+  test('the REPLAY line sits behind "How sure is this?", readable in the dark theme; reduced motion turns transitions off', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.goto(JUDGE, { waitUntil: 'domcontentloaded' });
+    const line = page.locator('#replay');
+    await expect(line).toBeHidden();
+    await page.getByText('How sure is this?').click();
+    await expect(line).toHaveText(REPLAY_TEXT);
+    await expect(line).toBeVisible();
+    const [fg, bg] = await line.evaluate((e) => [getComputedStyle(e).color, getComputedStyle(document.querySelector('.phone')!).backgroundColor]);
+    expect(fg).not.toBe(bg);
+    expect(await card(page).evaluate((e) => getComputedStyle(e).transitionDuration)).toBe('0s, 0s');
     await expectSoundLayout(page);
   });
 });
