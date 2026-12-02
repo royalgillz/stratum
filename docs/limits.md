@@ -115,8 +115,14 @@ Stated plainly, so nobody finds them for us.
 ## Phone battery
 
 - Phones run on their own batteries, so the app keeps working when the power is cut.
-- A phone will not last a multi-day blackout by itself. During a cut the app stops hum tracking
-  and wakes the microphone only in short bursts to catch messages.
+- A phone will not last a multi-day blackout by itself. While listening, the app keeps the microphone
+  open and the hum tracker running; it has no low-power mode, and its battery use is not measured.
+- Listening needs the page on screen. With the screen off or locked, Android gives a background web page a
+  silent microphone and Chrome freezes hidden pages after about a minute, so the phone stops hearing, relaying
+  and buzzing (from Chrome's source and Android's rules; not yet tested on the Galaxy Z Fold 7). The app keeps
+  the screen awake while listening, but does not yet say when listening stopped.
+- A phone that is off misses what was sent meanwhile: relays pass a packet on within seconds, then forget it.
+  Catch-up by sound is on the roadmap (`ROADMAP.md`).
 - Phone charging is treated as a small guaranteed minimum in the fair-share rule.
 - Battery relay boxes in stairwells are roadmap, not built.
 - Offline works only after one visit with network, and an update is picked up on the next visit with network; a page whose network takes more than 3 s to answer opens the saved copy instead.
