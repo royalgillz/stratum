@@ -25,8 +25,46 @@ export interface Heard { decoded: Decoded; bytes: Uint8Array; at: number }
  *  kept reaching the app (unset until a block says). */
 export interface Paused { at: number; why: PauseWhy; cause: PauseWhy; heard?: boolean }
 
-/** `arrival`: a message from another member of this family, heard for the first time. */
-type Events = { reading: Reading; packet: Heard; arrival: Heard; family: KeySet | null; listening: boolean; relayed: Uint8Array; fan: FanReading; paused: Paused; resumed: Gap };
+/** An own send that has finished playing: its bytes, and when the sound ended (Unix ms). */
+export interface Sent { bytes: Uint8Array; at: number }
+/** This phone's own packet heard back from a neighbour that passed it on; `hops`: how many phones carried it. */
+export interface Echo { heard: Heard; hops: number }
+/** A family member's tapped reply to a message; `ref`: the 16-bit reference to that message, from its sender's member
+ *  byte and its nonce. */
+export interface Reply { heard: Heard; ref: number }
+/** Decode rejects in the last minute; `noisy` while they are above the threshold ("channel noisy or under attack"). */
+export interface Noise { noisy: boolean; rejects: number; at: number }
+/** Whether this phone's own decoder heard its own send while it played; `not-checked` where the microphone is closed
+ *  during a send. Never counted as delivery or as a relay. */
+export interface SelfHeard { bytes: Uint8Array; result: 'heard' | 'not-heard' | 'not-checked' }
+/** A report another screen suggests (a codebook code and its value): Report shows it for the user to check and send,
+ *  and never sends it by itself; `why` says where it came from. */
+export interface Prefill { code: number; value?: number; why: string }
+
+/** Events every screen can listen to (`app.on`) and emit (`app.emit`). `arrival`: a message from another member of this
+ *  family, heard for the first time. `relaying`: true while this phone plays a message it passes on, false after. */
+export type AppEvents = {
+  reading: Reading; packet: Heard; arrival: Heard; family: KeySet | null; listening: boolean; relayed: Uint8Array;
+  fan: FanReading; paused: Paused; resumed: Gap;
+  sent: Sent; echo: Echo; reply: Reply; noise: Noise; relaying: boolean; selfheard: SelfHeard; prefill: Prefill;
+};
+
+/** The Pass on setting, which every automatic sound obeys: `on` passes on messages heard for others, `off` does not,
+ *  `receive-only` also never plays a sound on its own. */
+export type RelayMode = 'on' | 'off' | 'receive-only';
+
+/** One thing STRATUM keeps on this phone, for the retention registry: the sweep deletes it past its age, the wipe walks
+ *  every one, and About lists them. */
+export interface StoreSpec {
+  /** A localStorage key, a key prefix ending in `*` (`stratum.nick.*`), or `idb:<database>/<store>`. */
+  key: string;
+  /** What it holds, in plain words. */
+  holds: string;
+  /** Anything older is deleted; Infinity keeps it until the user leaves the family or wipes the phone. */
+  maxAgeMs: number;
+  /** Kept by default in the Hollow demo and in shelter mode. */
+  on: { hollow: boolean; shelter: boolean };
+}
 
 class App extends EventTarget {
   family: KeySet | null = null;
@@ -52,12 +90,40 @@ class App extends EventTarget {
   private relay = createRelay(() => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
   private pending = new Map<string, ReturnType<typeof setTimeout>>();
 
-  on<K extends keyof Events>(type: K, fn: (v: Events[K]) => void) {
-    this.addEventListener(type, (e) => fn((e as CustomEvent<Events[K]>).detail));
+  on<K extends keyof AppEvents>(type: K, fn: (v: AppEvents[K]) => void) {
+    this.addEventListener(type, (e) => fn((e as CustomEvent<AppEvents[K]>).detail));
   }
-  private emit<K extends keyof Events>(type: K, detail: Events[K]) {
+  emit<K extends keyof AppEvents>(type: K, detail: AppEvents[K]) {
     this.dispatchEvent(new CustomEvent(type, { detail }));
   }
+
+  /** Sets the Pass on mode. shortcut: receive-only is kept as off, until the send path stores the mode itself. */
+  setRelayMode(mode: RelayMode) {
+    this.relaying = mode === 'on';
+    store.set('stratum.relay', mode === 'on' ? null : 'off');
+  }
+
+  /** The heard-packet log as CSV for device reports (time, type, key set, hops, reject reason; no other family's
+   *  contents). Only the header until the log is kept. */
+  exportHeardLog() {
+    return 'time,type,key_set,hops,reject\n';
+  }
+
+  /** Every store STRATUM keeps on this phone, by key (`registerStore`). */
+  readonly stores = new Map<string, StoreSpec>();
+  /** Adds a store to the registry, or replaces the one with the same key. */
+  registerStore(s: StoreSpec) {
+    this.stores.set(s.key, s);
+  }
+
+  /** Removes everything STRATUM keeps on this phone, walking `stores`; the offline copy stays. The vault sets it. */
+  burn: () => Promise<void> = () => Promise.reject(new Error('The wipe is not built yet.'));
+
+  /** Restores this phone's family keys at start. Until the vault keeps keys at rest, from the words saved here. */
+  loadVaultKeys: () => Promise<void> = async () => {
+    const words = store.get('stratum.words');
+    if (words) await this.join(words);
+  };
 
   /** Joins a family by its six words; returns an error message, or null on success. */
   async join(words: string): Promise<string | null> {

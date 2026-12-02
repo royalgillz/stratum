@@ -1,8 +1,9 @@
 // Breath Count (problem 10): a decision aid, not a medical device. All classification is in
 // src/core/care/breath.ts; this screen only collects the inputs and shows the result.
 import { classify, DISCLAIMER, needRequest, type BreathResult, type DangerSigns } from '../../core/care/breath.ts';
-import { encode, TYPES } from '../../core/packet/codec.ts';
+import { TYPES } from '../../core/packet/codec.ts';
 import { $, app } from '../app.ts';
+import { send } from '../send.ts';
 
 const SIGNS: [keyof DangerSigns, string][] = [
   ['chestIndrawing', 'Chest indrawing (the lower chest pulls in when the child breathes in)'],
@@ -192,19 +193,15 @@ export function mountCare(root: HTMLElement) {
       sent.textContent = NO_PLACE;
       return;
     }
-    app.audio().catch(() => {}); // start sound inside the tap: iOS Safari allows it only there; app.send reports a failure
+    const unlock = app.audio(); // start sound inside the tap: iOS Safari allows it only there; send() reports a failure
+    unlock.catch(() => {});
     btn.disabled = true;
     sent.className = '';
     try {
-      const bytes = await encode(app.family, {
-        type: TYPES.NEED, minute: Math.floor(Date.now() / MINUTE), nonce: app.nonce(), hops: 3,
-        payload: {
-          member: app.member, code: need.code, value: need.value, flags: 0,
-          level: Number(lv()), sector: Number(sc()),
-        },
-      });
-      sent.textContent = `Sending to your family for ${where()}… keep the phone still.`;
-      await app.send(bytes);
+      await send({
+        keys: 'family', type: TYPES.NEED,
+        payload: { member: app.member, code: need.code, value: need.value, flags: 0, level: Number(lv()), sector: Number(sc()) },
+      }, { unlock, playing: () => (sent.textContent = `Sending to your family for ${where()}… keep the phone still.`) });
       sent.textContent = `Medicine request sent to your family at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
     } catch (err) {
       console.error(err);

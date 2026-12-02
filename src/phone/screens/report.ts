@@ -1,7 +1,6 @@
-import { encode } from '../../core/packet/codec.ts';
-import { publicKeys } from '../../core/packet/keys.ts';
 import { $, app, store } from '../app.ts';
 import { CODEBOOK, message, type Entry, type KeyChoice } from '../codebook.ts';
+import { send as play } from '../send.ts';
 
 const GROUPS: [Entry['type'][], string, string][] = [
   [['OK'], 'OK', ''], [['NEED'], 'Need', ''], [['REPORT'], 'Problems here', ''],
@@ -97,12 +96,7 @@ export function mountReport(root: HTMLElement) {
     grid.disabled = true; // one message on air at a time
     sent.className = '';
     try {
-      const keys = m.keys === 'public' ? await publicKeys() : app.family;
-      if (!keys) throw new Error('you left the family. Join it again on the Family tab.');
-      const bytes = await encode(keys, { type: m.type, minute: Math.floor(Date.now() / 60000), nonce: app.nonce(), hops: 3, payload: m.payload });
-      sent.textContent = `⏳ Sending ${what}… keep the phone still.`;
-      await (unlock ?? app.audio()); // rejects after 5 s if sound is blocked
-      await app.send(bytes);
+      await play(m, { unlock, playing: () => (sent.textContent = `⏳ Sending ${what}… keep the phone still.`) });
       if (e.power !== undefined) power.checked = e.power; // the box shows what this phone last reported
       sent.textContent = `✔ Sent ${what} at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
     } catch (err) {

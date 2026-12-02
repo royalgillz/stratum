@@ -57,6 +57,10 @@
 
   <dialog id="settings" class="sheet" aria-labelledby="settings-title">
     <div class="sheet-head"><h2 id="settings-title">Settings</h2><button id="settingsClose" class="iconbtn" aria-label="Close settings"></button></div>
+    <!-- Slots, each filled and shown by the part of the app that owns it: Listen, sending and passing on, protection. -->
+    <section id="set-listen" hidden></section>
+    <section id="set-send" hidden></section>
+    <section id="set-protect" hidden></section>
     <section aria-labelledby="set-display-title">
       <h3 id="set-display-title">Display</h3>
       <label class="check"><input type="checkbox" id="nightOn" /> Night colours</label>
@@ -76,7 +80,7 @@
       <h3 id="set-history-title">Alerts so far</h3>
       <ul id="alertLog" class="list"></ul>
     </section>
-    <section aria-labelledby="set-about-title">
+    <section id="set-about" aria-labelledby="set-about-title">
       <h3 id="set-about-title">About STRATUM</h3>
       <p id="version"></p>
       <p id="egress"></p>

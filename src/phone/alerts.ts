@@ -7,7 +7,7 @@ import type { FanReading } from '../core/air/fan.ts';
 import type { Tier } from '../core/contracts.ts';
 import type { Reading } from '../core/tracker/tracker.ts';
 import { GLYPH, esc } from '../shared/tiercard.ts';
-import { $, app, clock, store, type Heard, type Paused } from './app.ts';
+import { $, app, clock, store, type AppEvents, type Heard, type Paused } from './app.ts';
 import { says, senders } from './screens/family.ts';
 import { TIER_TEXT } from './tiers.ts';
 
@@ -24,6 +24,11 @@ export const REPEAT_MS = 30_000;
 export const HOLD_MS = 3000; // a tier or listening state is said once it has held this long
 export const VIBRATE_KEY = 'stratum.vibrate';
 export const NOTIFY_KEY = 'stratum.notify';
+/** Cues for the send path's app events of the same names: `sent` (an own send finished playing), `relaying` (passing
+ *  a message on), `noise` (decode rejects spiked) and `selfheard` (the self-hear result). The send path emits them;
+ *  this module gives each its buzz and words. */
+export const CUE_NAMES = ['sent', 'relaying', 'noise', 'selfheard'] as const satisfies readonly (keyof AppEvents)[];
+export type CueName = (typeof CUE_NAMES)[number];
 
 /** Text to be spoken: symbols and emoji left out (a screen reader names them), spaces tidied. */
 export const plain = (s: string) => s.replace(/[\p{So}×]️?/gu, '').replace(/\s+/g, ' ').replace(/ ([,.:])/g, '$1').trim();
