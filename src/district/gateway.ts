@@ -1,16 +1,25 @@
-// The district gateway's one pure step: a decoded packet heard in the room becomes a LIVE MeshMessage for the runs.
-// The microphone, the modem and the codec run on the page; this decides what is injected and what the log says.
+// The district gateway's pure steps: a decoded packet heard in the room becomes a LIVE MeshMessage for the runs, and
+// the words the page prints for it. The microphone, the modem and the codec run on the page.
 import type { MeshMessage } from '../core/contracts.ts';
 import { NEED_CODES } from '../core/care/breath.ts';
-import { payloadDigest, TYPES, type Decoded, type Reject } from '../core/packet/codec.ts';
+import { payloadDigest, TYPES, type Decoded, type Payload, type Reject } from '../core/packet/codec.ts';
 import { CONFIRM, type TallyRow } from '../core/tally/tally.ts';
 import { CODEBOOK } from '../phone/codebook.ts';
 
 const NAME = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k.replace('_', ' ')]));
+const letter = (sector: number) => String.fromCharCode(65 + sector);
+const UNVERIFIED = '(unverified: anyone can send this)';
+
+/** Why a packet was rejected, in the groups the LIVE tile counts. */
+export const REJECTED: Record<Reject['reject'], string> = {
+  mac: 'failed check', version: 'damaged', type: 'damaged', length: 'damaged', 'unknown-tag': 'not this family', stale: 'too old', future: 'dated ahead',
+};
 const DAMAGED = 'damaged or not a STRATUM packet';
 const WHY: Record<Reject['reject'], string> = {
-  'unknown-tag': 'not this family (or damaged)', stale: 'too old (check the phone clock)', future: 'dated in the future (check the phone clock)',
-  mac: DAMAGED, version: DAMAGED, type: DAMAGED, length: DAMAGED,
+  mac: 'failed its check (changed after it was sent, or not made with these words)',
+  version: DAMAGED, type: DAMAGED, length: DAMAGED,
+  'unknown-tag': "not this family (another family's packet, or damaged in the air)",
+  stale: 'too old (check the phone clock)', future: 'dated in the future (check the phone clock)',
 };
 
 /** What a verified NEED asks for, in the phone's words; an unknown code still shows as a request. */
@@ -24,13 +33,20 @@ export function needText({ code, value }: { code: number; value: number }): stri
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** One tally row in plain words: what, where, how many from whom, confirmed or not; a case report adds its people count.
+/** "sent 12:44", or "last heard 12:44 · STALE" once nothing newer has come for STALE_AFTER minutes. */
+export const heardAt = (when: string, stale: boolean) => (stale ? `last heard ${when} · STALE` : `sent ${when}`);
+
+/** One tally row in plain words: what, where, how many from whom (family-keyed senders first), confirmed or how far from
+ *  it, one source, and when last heard; a stale row's counts are floors. A case report adds its people count.
  *  No Chapman estimate: it needs a clinic list for the same sector and the people on both lists, and this page has neither live. */
 export function reportText(t: TallyRow, sent: string): { what: string; detail: string; cases?: string } {
   const e = CODEBOOK.find((x) => TYPES[x.type] === t.type && x.code === t.code);
-  const what = e ? `${t.type === TYPES.REPORT ? '' : 'Public alert: '}${e.label}` : `${NAME[t.type]} code ${t.code}`;
-  const detail = `level ${t.level}, sector ${String.fromCharCode(65 + t.sector)}: ${plural(t.packets, 'report')} from ${plural(t.senders, 'sender')}, `
-    + `${t.confirmed ? `confirmed (${CONFIRM} or more senders)` : `unconfirmed (fewer than ${CONFIRM} senders)`}, newest sent ${sent}`;
+  const what = e ? `${t.type === TYPES.REPORT ? '' : `Public alert ${UNVERIFIED}: `}${e.label}` : `${NAME[t.type]} code ${t.code}`;
+  const from = `${t.stale ? 'at least ' : ''}${plural(t.senders, 'sender')}${t.family ? ` (${t.family} authenticated to a family)` : ''}`;
+  const status = t.confirmed
+    ? `confirmed (${CONFIRM} or more senders)${t.oneSource ? ', one source: with one sender fewer it is unconfirmed' : ''}`
+    : `unconfirmed, ${t.senders} of ${CONFIRM} senders`;
+  const detail = `level ${t.level}, sector ${letter(t.sector)}: ${plural(t.packets, 'report')} from ${from}, ${status}, ${t.stale ? heardAt(sent, true) : `newest sent ${sent}`}`;
   if (!e?.count || t.type !== TYPES.REPORT) return { what, detail };
   return { what, detail, cases: `Cases heard by sound: ${t.people ? plural(t.people, 'person', 'people') : 'no count given'} from ${plural(t.senders, 'sender')}. An outbreak estimate (Chapman) needs a clinic list for this sector and who is on both lists; none is live here, so this is the count only.` };
 }
@@ -38,12 +54,41 @@ export function reportText(t: TallyRow, sent: string): { what: string; detail: s
 /** The message to inject (family packets heard for the first time only) and a log line that never shows the bytes. */
 export function toMessage(r: Decoded | Reject, bytes: Uint8Array): { message?: MeshMessage; note: string } {
   if ('reject' in r) return { note: `Rejected: ${WHY[r.reject]}` };
-  if (r.type === TYPES.LEDGER_HEAD) return { note: `Public ledger digest ${payloadDigest(r.payload)}: not a family message` }; // no sender: all six bytes are digest
+  if (r.type === TYPES.LEDGER_HEAD) return { note: `Public ledger digest ${payloadDigest(r.payload)} ${UNVERIFIED}: not a family message` }; // no sender: all six bytes are digest
   const what = `${NAME[r.type]} from member ${r.payload.member}`;
-  if (r.public) return { note: `Public ${what}: not a family message, not added to the board` };
+  if (r.public) return { note: `Public ${what} ${UNVERIFIED}: not a family message, not added to the board` };
   if (r.duplicate) return { note: `Repeat of ${what}, heard ${r.timesHeard} times: already on the board` };
   return {
     message: { at: 0, bytes, heard: { type: r.type, keySet: r.keySet, minute: r.minute, payload: r.payload, label: 'LIVE' } },
-    note: `Verified ${what}`,
+    note: `Authenticated ${what}`,
   };
+}
+
+export interface Need { member: number; code: number; value: number; minute: number; level: number; sector: number }
+export type Urgency = 'RED' | 'AMBER' | null;
+const URGENT = { RED: 0, AMBER: 1 } as const;
+
+/** Requests, most urgent first: Breath Count RED, then AMBER, then every other NEED; oldest first within each, then by
+ *  member; each with how many minutes it has waited. Pure, so the staff board ranks the same way. */
+export function rankNeeds<T extends Need>(needs: readonly T[], nowMinute: number): (T & { urgency: Urgency; waiting: number })[] {
+  const urgency = (code: number): Urgency => (code === NEED_CODES.BREATH_RED ? 'RED' : code === NEED_CODES.BREATH_AMBER ? 'AMBER' : null);
+  const rank = (u: Urgency) => (u ? URGENT[u] : 2);
+  return needs
+    .map((n) => ({ ...n, urgency: urgency(n.code), waiting: Math.max(0, nowMinute - n.minute) }))
+    .sort((a, b) => rank(a.urgency) - rank(b.urgency) || a.minute - b.minute || a.member - b.member);
+}
+
+/** What changed for one member since the gateway last heard them: the message, the place, both, or nothing. */
+export function changeLine(prev: { type: number; payload: Payload } | undefined, cur: { type: number; payload: Payload }): string {
+  if (!prev) return 'first heard';
+  const said = (x: { type: number; payload: Payload }) => {
+    const s = x.type === TYPES.OK ? 'OK' : x.type === TYPES.NEED ? needText(x.payload) : NAME[x.type]!;
+    return s === 'OK' ? s : s[0]!.toLowerCase() + s.slice(1);
+  };
+  const place = (x: { payload: Payload }) => `level ${x.payload.level}, sector ${letter(x.payload.sector)}`;
+  const parts = [
+    ...(said(prev) !== said(cur) ? [`was ${said(prev)}, now ${said(cur)}`] : []),
+    ...(place(prev) !== place(cur) ? [`moved from ${place(prev)} to ${place(cur)}`] : []),
+  ];
+  return parts.join('; ') || 'no change';
 }

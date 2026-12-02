@@ -1,8 +1,8 @@
 // District 7 page (docs/plan.md "Architecture"): the SIMULATED week from the worker drawn under both rules side by side,
 // a timeline with jumps, the hum emitter, and the gateway that turns a real phone's OK, heard by the microphone, into a
 // LIVE board entry. Outside src/core.
-import { createDecoder, digestPayload, encode, TYPES, type Decoded } from '../core/packet/codec.ts';
-import { tally } from '../core/tally/tally.ts';
+import { createDecoder, digestPayload, encode, TYPES, type Decoded, type Payload } from '../core/packet/codec.ts';
+import { STALE_AFTER, tally } from '../core/tally/tally.ts';
 import { deriveKeys, publicKeys } from '../core/packet/keys.ts';
 import { sevenDay } from '../core/scenario/seven-day.ts';
 import { stressWeek } from '../core/scenario/stress-week.ts';
@@ -10,7 +10,7 @@ import { openMic } from '../audio/mic.ts';
 import { createModem } from '../audio/modem.ts';
 import { icon } from '../shared/icons.ts';
 import { GLYPH } from '../shared/tiercard.ts';
-import { needText, reportText, toMessage } from './gateway.ts';
+import { changeLine, heardAt, needText, rankNeeds, REJECTED, reportText, toMessage, type Need } from './gateway.ts';
 import { DEMO, levelRows, mapSvg, RULE, VIEWBOX, type Rule } from './map.ts';
 import { LEVEL_NAMES, SECTOR_NOTES } from './names.ts';
 import { badges, NOISE, PROBLEMS, show, ZERO_BY_RULE } from './problems.ts';
@@ -284,13 +284,15 @@ function render(s: Snapshot) {
     + (L.measured ? '' : ". No measured entries: the head digest is the empty chain's starting value, the same on every run, so it proves nothing yet."));
   html($('digest'), `<b>${L.digest.slice(0, 12)}</b>${L.digest.slice(12)}`);
 
+  // The family board: each member's latest OK, what changed since the gateway last heard them (LIVE only), and STALE once
+  // nothing has come for STALE_AFTER minutes (a LIVE row on the wall clock, a SIMULATED one on the world clock).
   const rows = Object.entries(v.board).map(([member, e]) => {
-    const when = e.label === 'LIVE' ? new Date(e.minute * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : worldTime(e.minute * 60);
-    return `<li><strong>Member ${member}</strong>: I am OK, sent ${when} · level ${e.level}, sector ${letter(e.sector)} · <span class="chip ${e.label === 'LIVE' ? 'live' : 'sim'}">${e.label}</span></li>`;
+    const live = e.label === 'LIVE', change = live ? changes.get(Number(member)) : undefined;
+    const stale = (live ? Math.floor(Date.now() / 60000) : Math.floor(v.t / 60)) - e.minute >= STALE_AFTER;
+    return `<li${stale ? ' class="stale"' : ''}><strong>Member ${member}</strong>: I am OK, ${heardAt(live ? hm(e.minute) : worldTime(e.minute * 60), stale)} · level ${e.level}, sector ${letter(e.sector)} · <span class="chip ${live ? 'live' : 'sim'}">${e.label}</span>${change ? `<div class="change">What changed: ${change}</div>` : ''}</li>`;
   });
-  // Requests (NEED) heard by the gateway: the runs give them no board row, so the page lists them under the OKs.
-  for (const [member, n] of needs) rows.push(`<li><strong>Member ${member}</strong>: ${n.text}, sent ${new Date(n.minute * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · level ${n.level}, sector ${letter(n.sector)} · <span class="chip live">LIVE</span></li>`);
-  html($('board'), rows.join('') || '<li class="muted">Nothing heard from this family yet. Press Listen for phones, in the Heard by sound tile.</li>');
+  html($('board'), rows.join('') || `<li class="muted">${needs.size ? 'No OK heard from this family yet; its requests are listed below.' : 'Nothing heard from this family yet. Press Listen for phones, in the Heard by sound tile.'}</li>`);
+  renderNeeds();
 
   hum?.set(v.f, soundOn && v.cells[DEMO]!.served > 0); // a dark level hears no hum
 }
@@ -330,7 +332,8 @@ $('sound').onclick = () => {
 
 // Gateway: the demo family's keys, the real codec, and both runs.
 let decode: ReturnType<typeof createDecoder> | null = null;
-const needs = new Map<number, { text: string; minute: number; level: number; sector: number }>(); // latest request per member
+const needs = new Map<number, Need>(); // latest request per member
+const last = new Map<number, { type: number; payload: Payload }>(), changes = new Map<number, string>(); // per member: latest family message, what it changed
 async function useWords() {
   const k = await deriveKeys($<HTMLInputElement>('words').value, DEMO_ID); // the key set id is the household id, so an OK lands on its board
   decode = 'error' in k ? null : createDecoder([k], await publicKeys());
@@ -347,41 +350,70 @@ function log(text: string) {
 }
 
 // The LIVE tile: what this page has heard by sound. "Packets rejected", never "forgeries": a rejected packet may be
-// another family's, damaged in the air, or too old.
-const counts = { heard: 0, rejected: 0, repeats: 0 };
+// another family's, damaged in the air, or too old; the tile says which.
+const counts = { heard: 0, unverified: 0, rejected: 0, repeats: 0 }, why = new Map<string, number>();
 let listening = false;
 const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
-const renderLive = () => put($('kpi-live'), counts.heard + counts.rejected + counts.repeats === 0 && !listening
+const renderLive = () => put($('kpi-live'), counts.heard + counts.unverified + counts.rejected + counts.repeats === 0 && !listening
   ? 'Nothing heard yet: listen, then send OK from a phone.'
-  : `${n(counts.heard, 'message')} heard · ${n(counts.rejected, 'packet')} rejected · ${n(counts.repeats, 'repeat')} heard`);
+  : `${n(counts.heard, 'message')} authenticated · ${counts.unverified ? `${counts.unverified} public, unverified · ` : ''}${n(counts.rejected, 'packet')} rejected${why.size ? ` (${[...why].map(([w, k]) => `${k} ${w}`).join(', ')})` : ''} · ${n(counts.repeats, 'repeat')} heard`);
 renderLive();
 
 // Heard by sound: every report and public alert, tallied by src/core/tally; this page only renders the rows.
 const reports: Decoded[] = [];
 const hm = (minute: number) => new Date(minute * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-function renderReports(d: Decoded) {
-  reports.push(d);
-  if (reports.length > 2000) reports.shift(); // shortcut: a long session forgets its oldest packets, raise if a drill hears more
-  const el = (tag: string, text: string, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
-  const rows = tally(reports, Math.floor(Date.now() / 60000)).map((t) => {
-    const x = reportText(t, hm(t.newest)), li = el('li', '');
+const nowMinute = () => Math.floor(Date.now() / 60000);
+const el = (tag: string, text: string, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+function renderReports() {
+  const rows = tally(reports, nowMinute()).map((t) => {
+    const x = reportText(t, hm(t.newest)), li = el('li', '', t.stale ? 'stale' : '');
     li.append(el('strong', x.what), ` · ${x.detail} · `, el('span', 'LIVE', 'chip live'), ...(x.cases ? [el('div', x.cases, 'cases')] : []));
     return li;
   });
   if (rows.length) $('reports').replaceChildren(...rows);
 }
 
+// Requests ranked by src/district/gateway's rankNeeds (the staff board ranks the same way), each with its wait.
+function renderNeeds() {
+  const rows = rankNeeds([...needs.values()], nowMinute()).map((x) => {
+    const li = el('li', '');
+    if (x.urgency) li.append(el('span', `${GLYPH[x.urgency]} `, `tier t-${x.urgency}`)); // the glyph only: needText says RED or AMBER
+    li.firstElementChild?.setAttribute('aria-hidden', 'true');
+    const change = changes.get(x.member);
+    li.append(el('strong', `Member ${x.member}`), `: ${needText(x)}, waiting ${x.waiting} min (sent ${hm(x.minute)}) · level ${x.level}, sector ${letter(x.sector)} · `, el('span', 'LIVE', 'chip live'), ...(change ? [el('div', `What changed: ${change}`, 'change')] : []));
+    return li;
+  });
+  if (rows.length) $('needs').replaceChildren(...rows);
+}
+// Waits and STALE move with the clock: redraw the LIVE lists each 30 s.
+setInterval(() => {
+  renderReports();
+  if (snap) render(snap);
+}, 30_000);
+
 /** The one path every heard packet takes, from the microphone or the test seam. */
 async function heard(bytes: Uint8Array) {
   await ready;
   if (!decode) return log('Rejected: set six family words first');
   const d = await decode(bytes, Date.now()), r = toMessage(d, bytes);
-  counts['reject' in d ? 'rejected' : d.duplicate ? 'repeats' : 'heard']++;
+  if ('reject' in d) why.set(REJECTED[d.reject], (why.get(REJECTED[d.reject]) ?? 0) + 1);
+  counts['reject' in d ? 'rejected' : d.duplicate ? 'repeats' : d.public ? 'unverified' : 'heard']++;
   renderLive();
-  if (!('reject' in d) && !d.duplicate) renderReports(d);
+  if (!('reject' in d) && !d.duplicate) {
+    reports.push(d);
+    if (reports.length > 2000) reports.shift(); // shortcut: a long session forgets its oldest packets, raise if a drill hears more
+    renderReports();
+  }
   if (r.message) send({ type: 'inject', message: r.message });
   const h = r.message?.heard;
-  if (h?.type === TYPES.NEED) needs.set(h.payload.member, { text: needText(h.payload), minute: h.minute, level: h.payload.level, sector: h.payload.sector });
+  if (h) {
+    const m = h.payload.member;
+    changes.set(m, changeLine(last.get(m), h));
+    last.set(m, h);
+    if (h.type === TYPES.NEED) needs.set(m, { ...h.payload, minute: h.minute });
+    if (snap) render(snap);
+    else renderNeeds();
+  }
   log(r.note);
 }
 

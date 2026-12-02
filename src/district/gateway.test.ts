@@ -1,0 +1,103 @@
+// The gateway's pure steps: packet to message, the log and board words, the tally rows, the ranked NEED list.
+import { describe, expect, it } from 'vitest';
+import { createDecoder, digestPayload, encode, TYPES } from '../core/packet/codec.ts';
+import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
+import type { TallyRow } from '../core/tally/tally.ts';
+import { changeLine, heardAt, needText, rankNeeds, REJECTED, reportText, toMessage } from './gateway.ts';
+
+const WORDS = 'abandon ability able about above absent';
+const now = Date.UTC(2026, 10, 16, 12, 0);
+const payload = { member: 42, code: 0, level: 5, sector: 1, flags: 1, value: 0 };
+const ok = (k: KeySet, nonce = 7, type: number = TYPES.OK) => encode(k, { type, minute: Math.floor(now / 60000), nonce, hops: 3, payload });
+
+describe('gateway needText', () => {
+  it('names Breath Count requests and codebook needs, with the count when given', () => {
+    expect(needText({ code: 0x10, value: 0 })).toBe('Medicine request: Breath Count RED (danger sign)');
+    expect(needText({ code: 0x11, value: 52 })).toBe('Medicine request: Breath Count AMBER (fast breathing, 52 a minute)');
+    expect(needText({ code: 0x20, value: 3 })).toBe('Needs help: Medicine (3 people)');
+    expect(needText({ code: 0x21, value: 1 })).toBe('Needs help: Clean water (1 person)');
+    expect(needText({ code: 0x99, value: 0 })).toBe('Needs help: code 153');
+  });
+});
+
+describe('gateway toMessage', () => {
+  it('turns an authenticated family OK into a LIVE message for the demo household, once', async () => {
+    const family = (await deriveKeys(WORDS, 'family')) as KeySet;
+    const decode = createDecoder([family], await publicKeys());
+    const bytes = await ok(family);
+    const r = toMessage(await decode(bytes, now), bytes);
+    expect(r.note).toBe('Authenticated OK from member 42');
+    expect(r.message).toEqual({ at: 0, bytes, heard: { type: TYPES.OK, keySet: 'family', minute: Math.floor(now / 60000), payload, label: 'LIVE' } });
+    const again = toMessage(await decode(bytes, now), bytes); // a relayed copy of the same packet
+    expect(again.message).toBeUndefined();
+    expect(again.note).toMatch(/^Repeat of OK from member 42, heard 2 times/);
+  });
+
+  it('says why it rejects: not this family, failed check, damaged, too old; public packets are unverified', async () => {
+    const family = (await deriveKeys(WORDS, 'family')) as KeySet;
+    const stranger = (await deriveKeys('zoo zone youth young yellow year', 'family')) as KeySet;
+    const pub = await publicKeys();
+    const decode = createDecoder([family], pub);
+    const theirs = await ok(stranger);
+    expect(toMessage(await decode(theirs, now), theirs)).toEqual({ note: "Rejected: not this family (another family's packet, or damaged in the air)" });
+    const bad = (await ok(family, 9)).map((b, i) => (i === 20 ? b ^ 1 : b)); // the MAC changed
+    expect(toMessage(await decode(bad, now), bad)).toEqual({ note: 'Rejected: failed its check (changed after it was sent, or not made with these words)' });
+    const short = (await ok(family, 10)).subarray(0, 24);
+    expect(toMessage(await decode(short, now), short)).toEqual({ note: 'Rejected: damaged or not a STRATUM packet' });
+    const old = await ok(family, 13);
+    expect(toMessage(await decode(old, now + 2 * 86_400_000), old)).toEqual({ note: 'Rejected: too old (check the phone clock)' });
+    const alert = await ok(pub, 11, TYPES.GRID_ALERT);
+    const r = toMessage(await decode(alert, now), alert);
+    expect(r.message).toBeUndefined();
+    expect(r.note).toBe('Public GRID ALERT from member 42 (unverified: anyone can send this): not a family message, not added to the board');
+    const head = await encode(pub, { type: TYPES.LEDGER_HEAD, minute: Math.floor(now / 60000), nonce: 12, hops: 3, payload: digestPayload('0a1b2c3d4e5f') });
+    expect(toMessage(await decode(head, now), head)).toEqual({ note: 'Public ledger digest 0a1b2c3d4e5f (unverified: anyone can send this): not a family message' });
+    expect(Object.values(REJECTED).sort()).toEqual(['damaged', 'damaged', 'damaged', 'dated ahead', 'failed check', 'not this family', 'too old']);
+  });
+});
+
+describe('gateway reportText', () => {
+  const row = (o: Partial<TallyRow>): TallyRow => ({
+    type: TYPES.REPORT, code: 0x14, level: 4, sector: 2, packets: 4, senders: 3, people: 0, family: 0, newest: 100, age: 0,
+    confirmed: true, oneSource: true, stale: false, ...o,
+  });
+  it('writes a of b senders, family-keyed senders first, one source, and a stale row as at least N, last heard', () => {
+    expect(reportText(row({}), '12:40').detail).toBe(
+      'level 4, sector C: 4 reports from 3 senders, confirmed (3 or more senders), one source: with one sender fewer it is unconfirmed, newest sent 12:40');
+    expect(reportText(row({ senders: 4, family: 1, oneSource: false }), '12:40').detail).toBe(
+      'level 4, sector C: 4 reports from 4 senders (1 authenticated to a family), confirmed (3 or more senders), newest sent 12:40');
+    expect(reportText(row({ packets: 2, senders: 2, confirmed: false, oneSource: false }), '12:44').detail).toBe(
+      'level 4, sector C: 2 reports from 2 senders, unconfirmed, 2 of 3 senders, newest sent 12:44');
+    expect(reportText(row({ packets: 1, senders: 1, confirmed: false, oneSource: false, stale: true, age: 90 }), '11:02').detail).toBe(
+      'level 4, sector C: 1 report from at least 1 sender, unconfirmed, 1 of 3 senders, last heard 11:02 · STALE');
+  });
+  it('marks public alerts unverified and adds the people count to case reports', () => {
+    expect(reportText(row({ type: TYPES.ROUTE, code: 0x31 }), '1').what).toBe('Public alert (unverified: anyone can send this): Tunnel flooded or blocked here');
+    expect(reportText(row({ code: 0x15, people: 7, senders: 2 }), '1').cases).toMatch(/^Cases heard by sound: 7 people from 2 senders\./);
+    expect(reportText(row({}), '1').cases).toBeUndefined();
+    expect(heardAt('09:15', false)).toBe('sent 09:15');
+  });
+});
+
+describe('gateway rankNeeds', () => {
+  it('ranks Breath Count RED, then AMBER, then other needs, oldest first, with the minutes waited', () => {
+    const n = (member: number, code: number, minute: number) => ({ member, code, value: 0, minute, level: 5, sector: 1 });
+    const ranked = rankNeeds([n(1, 0x20, 100), n(2, 0x11, 130), n(3, 0x10, 140), n(4, 0x21, 90), n(5, 0x10, 120), n(6, 0x22, 90)], 145);
+    expect(ranked.map((x) => [x.member, x.urgency, x.waiting])).toEqual([
+      [5, 'RED', 25], [3, 'RED', 5], [2, 'AMBER', 15], [4, null, 55], [6, null, 55], [1, null, 45],
+    ]);
+    expect(rankNeeds([n(1, 0x20, 150)], 145)[0]!.waiting).toBe(0); // dated ahead: not negative
+    expect(rankNeeds([], 0)).toEqual([]);
+  });
+});
+
+describe('gateway changeLine', () => {
+  const said = (type: number, code: number, level: number, sector: number) => ({ type, payload: { member: 1, code, level, sector, flags: 0, value: 0 } });
+  it('says what changed for a member: first heard, the message, the place, both, or nothing', () => {
+    expect(changeLine(undefined, said(TYPES.OK, 0, 5, 1))).toBe('first heard');
+    expect(changeLine(said(TYPES.OK, 0, 5, 1), said(TYPES.OK, 0, 5, 1))).toBe('no change');
+    expect(changeLine(said(TYPES.OK, 0, 5, 1), said(TYPES.NEED, 0x22, 5, 1))).toBe('was OK, now needs help: Food');
+    expect(changeLine(said(TYPES.NEED, 0x10, 5, 1), said(TYPES.OK, 0, 4, 0))).toBe(
+      'was medicine request: Breath Count RED (danger sign), now OK; moved from level 5, sector B to level 4, sector A');
+  });
+});

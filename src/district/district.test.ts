@@ -1,10 +1,8 @@
-// The district page's pure steps: the gateway's packet-to-message rule and the worker's snapshot of a run.
+// The district page's pure steps: the worker's snapshot of a run (the gateway's are in gateway.test.ts).
 import { describe, expect, it } from 'vitest';
-import { createDecoder, digestPayload, encode, TYPES } from '../core/packet/codec.ts';
-import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
+import { TYPES } from '../core/packet/codec.ts';
 import { createRun } from '../core/scenario/run.ts';
 import { sevenDay } from '../core/scenario/seven-day.ts';
-import { needText, toMessage } from './gateway.ts';
 import { badges, noEvent, PROBLEMS, show, winner } from './problems.ts';
 import { stressWeek } from '../core/scenario/stress-week.ts';
 import { atRisk, audioClock, cells, counted, createPrepass, eventMarkers, landing, lead, ledgerView, mapsDiffer, scored, stepTo, view, type AudioClock, type View } from './snapshot.ts';
@@ -13,51 +11,7 @@ import { genesis, hex } from '../core/witness/ledger.ts';
 import { levelRows, mapSvg, VIEWBOX } from './map.ts';
 import type { Run } from '../core/scenario/run.ts';
 
-const WORDS = 'abandon ability able about above absent';
-const now = Date.UTC(2026, 10, 16, 12, 0);
 const payload = { member: 42, code: 0, level: 5, sector: 1, flags: 1, value: 0 };
-const ok = (k: KeySet, nonce = 7, type: number = TYPES.OK) => encode(k, { type, minute: Math.floor(now / 60000), nonce, hops: 3, payload });
-
-describe('gateway needText', () => {
-  it('names Breath Count requests and codebook needs, with the count when given', () => {
-    expect(needText({ code: 0x10, value: 0 })).toBe('Medicine request: Breath Count RED (danger sign)');
-    expect(needText({ code: 0x11, value: 52 })).toBe('Medicine request: Breath Count AMBER (fast breathing, 52 a minute)');
-    expect(needText({ code: 0x20, value: 3 })).toBe('Needs help: Medicine (3 people)');
-    expect(needText({ code: 0x21, value: 1 })).toBe('Needs help: Clean water (1 person)');
-    expect(needText({ code: 0x99, value: 0 })).toBe('Needs help: code 153');
-  });
-});
-
-describe('gateway toMessage', () => {
-  it('turns a verified family OK into a LIVE message for the demo household, once', async () => {
-    const family = (await deriveKeys(WORDS, 'family')) as KeySet;
-    const decode = createDecoder([family], await publicKeys());
-    const bytes = await ok(family);
-    const r = toMessage(await decode(bytes, now), bytes);
-    expect(r.note).toBe('Verified OK from member 42');
-    expect(r.message).toEqual({ at: 0, bytes, heard: { type: TYPES.OK, keySet: 'family', minute: Math.floor(now / 60000), payload, label: 'LIVE' } });
-    const again = toMessage(await decode(bytes, now), bytes); // a relayed copy of the same packet
-    expect(again.message).toBeUndefined();
-    expect(again.note).toMatch(/^Repeat of OK from member 42, heard 2 times/);
-  });
-
-  it('injects nothing for another family, damaged bytes or a public packet', async () => {
-    const family = (await deriveKeys(WORDS, 'family')) as KeySet;
-    const stranger = (await deriveKeys('zoo zone youth young yellow year', 'family')) as KeySet;
-    const pub = await publicKeys();
-    const decode = createDecoder([family], pub);
-    const theirs = await ok(stranger);
-    expect(toMessage(await decode(theirs, now), theirs)).toEqual({ note: 'Rejected: not this family (or damaged)' });
-    const bad = (await ok(family, 9)).map((b, i) => (i === 20 ? b ^ 1 : b));
-    expect(toMessage(await decode(bad, now), bad)).toEqual({ note: 'Rejected: damaged or not a STRATUM packet' });
-    const alert = await ok(pub, 11, TYPES.GRID_ALERT);
-    const r = toMessage(await decode(alert, now), alert);
-    expect(r.message).toBeUndefined();
-    expect(r.note).toBe('Public GRID ALERT from member 42: not a family message, not added to the board');
-    const head = await encode(pub, { type: TYPES.LEDGER_HEAD, minute: Math.floor(now / 60000), nonce: 12, hops: 3, payload: digestPayload('0a1b2c3d4e5f') });
-    expect(toMessage(await decode(head, now), head)).toEqual({ note: 'Public ledger digest 0a1b2c3d4e5f: not a family message' }); // no member: the bytes are digest
-  });
-});
 
 describe('snapshot view', () => {
   it('reports 24 sectors, all fifteen metrics, and a LIVE OK on the demo board after the next step', () => {
