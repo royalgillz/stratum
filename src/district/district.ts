@@ -363,7 +363,7 @@ function renderReports(d: Decoded) {
   reports.push(d);
   if (reports.length > 2000) reports.shift(); // shortcut: a long session forgets its oldest packets, raise if a drill hears more
   const el = (tag: string, text: string, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
-  const rows = tally(reports).map((t) => {
+  const rows = tally(reports, Math.floor(Date.now() / 60000)).map((t) => {
     const x = reportText(t, hm(t.newest)), li = el('li', '');
     li.append(el('strong', x.what), ` · ${x.detail} · `, el('span', 'LIVE', 'chip live'), ...(x.cases ? [el('div', x.cases, 'cases')] : []));
     return li;

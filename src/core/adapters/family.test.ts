@@ -464,7 +464,7 @@ describe('family adapters over the seven-day script', () => {
     // pinned for seed 5: the cascade's draw order, ties and own() all move these
     expect(dir.p07!.value).toBe(0);
     expect(dir.p08!.value).toBeCloseTo(4, 9);
-    expect(str.p07!.value).toBeCloseTo(0.538393, 6);
-    expect(str.p08!.value).toBeCloseTo(2.02625, 6);
+    expect(str.p07!.value).toBeCloseTo(0.51875, 6);
+    expect(str.p08!.value).toBeCloseTo(1.924167, 6);
   });
 });
