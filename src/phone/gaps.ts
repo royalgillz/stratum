@@ -1,12 +1,19 @@
-// The listening log: when this phone stopped hearing and when it heard again, so a user knows what was missed.
-// Kept on this phone only (the last 20); the page works without storage. Outside src/core.
+// The listening log: when this phone stopped checking the hum and when it started again, so a user knows what was
+// missed. Kept on this phone only (the last 20); the page works without storage. Outside src/core.
 import { clock, store } from './app.ts';
 
-export type PauseWhy = 'hidden' | 'silent';
-/** One time the phone was not hearing, in Unix ms, with the reason it stopped. */
-export interface Gap { from: number; to: number; why: PauseWhy }
+export type PauseWhy = 'hidden' | 'silent' | 'ended' | 'audio';
+/** One pause in Unix ms, with the reason it started. `heard`: sound still reached the app (a hidden page on a laptop),
+ *  so packets were still decoded and only the hum and the fan were not checked. */
+export interface Gap { from: number; to: number; why: PauseWhy; heard?: boolean }
 
-export const WHY_TEXT: Record<PauseWhy, string> = { hidden: 'screen off or app in background', silent: 'microphone silenced' };
+// No commas: these are CSV fields.
+export const WHY_TEXT: Record<PauseWhy, string> = {
+  hidden: 'screen off or app in background',
+  silent: 'microphone silenced', // digital silence, or the browser marks the track muted (a call or another app)
+  ended: 'microphone stopped',
+  audio: 'sound interrupted (a call or the browser)',
+};
 const KEY = 'stratum.gaps', MAX = 20;
 
 /** The saved gaps, oldest first; anything in storage that is not a gap is left out. */
@@ -27,8 +34,11 @@ const span = (ms: number) => {
   return ms < 60000 ? `${Math.round(ms / 1000)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 const at = (ms: number) => clock(Math.floor(ms / 60000));
+const keep = (s: string) => s.replaceAll(' ', '\u00a0'); // one piece that a narrow screen never breaks
 
-export const gapLine = (g: Gap) => `Listening stopped ${at(g.from)}, resumed ${at(g.to)} (${span(g.to - g.from)} not heard) · LIVE`;
+export const gapLine = (g: Gap) => g.heard
+  ? `Hum not checked ${at(g.from)} to ${at(g.to)} ${keep(`(${span(g.to - g.from)})`)} · LIVE`
+  : `Listening stopped ${at(g.from)}, resumed ${at(g.to)} ${keep(`(${span(g.to - g.from)} not heard)`)} · LIVE`;
 
-export const gapCsv = (log: Gap[]) => ['stopped,resumed,minutes_not_heard,reason',
-  ...log.map((g) => [new Date(g.from).toISOString(), new Date(g.to).toISOString(), ((g.to - g.from) / 60000).toFixed(1), WHY_TEXT[g.why]].join(','))].join('\n');
+export const gapCsv = (log: Gap[]) => ['stopped,resumed,minutes_paused,reason,sound_heard',
+  ...log.map((g) => [new Date(g.from).toISOString(), new Date(g.to).toISOString(), ((g.to - g.from) / 60000).toFixed(1), WHY_TEXT[g.why], g.heard ? 'yes' : 'no'].join(','))].join('\n');

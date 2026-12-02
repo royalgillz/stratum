@@ -121,11 +121,16 @@ Stated plainly, so nobody finds them for us.
   silent microphone and Chrome freezes hidden pages after about a minute, so the phone stops hearing, relaying
   and buzzing (from Chrome's source and Android's rules; not yet tested on the Galaxy Z Fold 7). The app keeps
   the screen awake while listening.
-- When the page is hidden, or the microphone gives only digital silence for 2 s, the Listen tab shows
-  **PAUSED: not listening** with the time it stopped and the reason (screen off or app in background, or
-  microphone silenced), never NO HUM, and the phone does not pass grid alerts on. When it hears again, a line
-  such as "Listening stopped 21:04, resumed 21:30 (26 min not heard)" stays until the tier next changes, and the
-  last 20 gaps are kept on the phone (**Listening log** on the Listen tab, saved as a CSV file). A web page
+- When the page is hidden, the microphone is silenced (2 s of digital silence, or the browser marks it muted, as
+  during a call) or stops, or the phone or browser interrupts the sound, the Listen tab shows **PAUSED: not
+  listening** with the time it stopped and the reason, never NO HUM; the fan line pauses too, the button becomes
+  **Resume listening** (it starts the sound again and, if that is not enough, opens the microphone again), and the
+  phone does not pass grid alerts on. Digital silence shorter than 2 s is not a pause: it reaches the hum tracker as
+  it is and can read as NO HUM. While the page is hidden, a device that still gets sound (a laptop, for one) keeps
+  decoding messages and passing on all but grid alerts; only the hum and the fan wait. When it hears again, a line such as "Listening
+  stopped 21:04, resumed 21:30 (26 min not heard)", or "Hum not checked 21:04 to 21:30 (26 min)" when sound kept
+  arriving while hidden, stays until it has been on screen for 60 s or is tapped, and the last 20 gaps are kept
+  on the phone (**Listening log** on the Listen tab, saved as a CSV file). A web page
   cannot tell a screen that is off from another app in front. A gap is logged only when the same page hears
   again: if Android closes the hidden page, listening must be started again and that gap is not logged. A
   screen-on black pocket mode and an Android app that listens with the screen off are on the roadmap

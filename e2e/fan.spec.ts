@@ -63,9 +63,11 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(csv.at(-1)).toMatch(/,STOPPED$/);
     await expectSoundLayout(page);
 
-    // A muted microphone gives no readings: the line says so instead of keeping the old state.
+    // A muted microphone gives no readings: listening pauses, and the fan line waits instead of keeping the old state.
     await page.evaluate(() => (window as unknown as { mute(): void }).mute());
-    await expect(fan).toHaveText('Fan: no sound from the microphone. Check that it is not muted or in use by a call. · LIVE', { timeout: 5_000 });
+    await expect(page.locator('#tier')).toHaveText('PAUSED: not listening', { timeout: 5_000 });
+    await expect(fan).toHaveText('Fan: paused');
+    await expect(fan).not.toHaveClass('STOPPED');
     await expectSoundLayout(page);
   });
 }

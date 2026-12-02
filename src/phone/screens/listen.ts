@@ -1,5 +1,4 @@
 import type { FanReading } from '../../core/air/fan.ts';
-import type { Tier } from '../../core/contracts.ts';
 import type { Reading } from '../../core/tracker/tracker.ts';
 import { VIBRATE_KEY } from '../alerts.ts';
 import { $, app, clock, store, type Paused } from '../app.ts';
@@ -17,12 +16,13 @@ const FAN_TEXT = {
   STOPPED: 'FAN STOPPED: the air may stop moving. Check the fan and the vents, and move to moving air if you feel unwell.',
 } as const;
 const FAN_LOG_MAX = 36000; // one hour at 10 readings a second
+const GAP_SEEN_S = 60; // the gap line stays until it has been on screen this long, or is tapped
 
-/** The browser's microphone error, in plain words with a next step. */
-function micError(e: unknown) {
+/** The browser's microphone error, in plain words with a next step; `button`: the label to tap again. */
+function micError(e: unknown, button = 'Start listening') {
   if (!navigator.mediaDevices) return 'This page must be opened over https to use the microphone.';
   if ((e as Error).name === 'ReloadError') return (e as Error).message;
-  if ((e as Error).name === 'NotAllowedError') return 'Microphone permission was refused. Allow the microphone for this page in the browser settings, then tap Start listening again.';
+  if ((e as Error).name === 'NotAllowedError') return `Microphone permission was refused. Allow the microphone for this page in the browser settings, then tap ${button} again.`;
   return 'The microphone could not be opened. Close other apps using it and try again.';
 }
 
@@ -41,7 +41,7 @@ export function mountListen(root: HTMLElement) {
     <button id="listenBtn">Start listening</button>
     <p id="tier" class="idle" role="status" aria-live="polite">Not listening yet</p>
     <p id="dev"></p>
-    <p id="gap" role="status" hidden></p>
+    <div role="status"><button id="gap" class="notice" hidden><span id="gapText"></span><span class="muted">Tap to hide</span></button></div>
     <p id="odds" hidden></p>
     <p id="fan" role="status" aria-live="polite"></p>
     <p id="replay" class="muted">${REPLAY_SUMMARY}</p>
@@ -52,7 +52,7 @@ export function mountListen(root: HTMLElement) {
       <button id="fanSave">Save fan log</button>
     </details>
     <details id="gapMore"><summary>Listening log</summary>
-      <p class="muted">When this phone stopped listening (screen off, app in background, microphone silenced) and started again, the last 20 times. Kept on this phone only and saved as a CSV file. Nothing is uploaded.</p>
+      <p class="muted">When this phone stopped checking the hum (screen off, app in background, microphone silenced or stopped, sound interrupted) and started again, the last 20 times. Kept on this phone only and saved as a CSV file. Nothing is uploaded.</p>
       <button id="gapSave">Save listening log</button>
     </details>
     <label class="check"><input type="checkbox" id="relayOn" /> Pass on messages for others</label>
@@ -77,31 +77,38 @@ export function mountListen(root: HTMLElement) {
   app.on('listening', showRelayed);
   app.on('relayed', () => { relayed++; showRelayed(); });
 
+  // The button says what a tap does: start, nothing while listening, or resume while paused.
+  const showBtn = () => {
+    btn.disabled = app.listening && !app.paused;
+    btn.textContent = !app.listening ? 'Start listening' : app.paused ? 'Resume listening' : 'Listening';
+  };
+  for (const e of ['listening', 'paused', 'resumed'] as const) app.on(e, showBtn);
   btn.onclick = async () => {
     btn.disabled = true;
+    const resuming = app.listening;
     try {
-      const s = await app.listen();
-      btn.textContent = 'Listening';
+      if (resuming) await app.resume();
+      else {
+        const s = await app.listen();
+        $('#micinfo', root).textContent = s.echoCancellation || s.noiseSuppression || s.autoGainControl
+          ? 'Warning: this browser kept some microphone processing on; readings may be less accurate.'
+          : '';
+      }
       void keepAwake();
-      $('#micinfo', root).textContent = s.echoCancellation || s.noiseSuppression || s.autoGainControl
-        ? 'Warning: this browser kept some microphone processing on; readings may be less accurate.'
-        : '';
     } catch (e) {
-      btn.disabled = false;
-      $('#tier', root).className = 'idle';
-      $('#tier', root).textContent = `Not listening. ${micError(e)}`;
-      $('#dev', root).textContent = '';
+      if (resuming) put($('#dev', root), `Still paused. ${micError(e, 'Resume listening')}`);
+      else {
+        $('#tier', root).className = 'idle';
+        $('#tier', root).textContent = `Not listening. ${micError(e)}`;
+        $('#dev', root).textContent = '';
+      }
     }
+    showBtn();
   };
 
   const fanLog: string[] = [];
-  app.on('fan', (r: FanReading | null) => {
+  app.on('fan', (r: FanReading) => {
     const fan = $('#fan', root);
-    if (!r) {
-      fan.className = '';
-      put(fan, 'Fan: no sound from the microphone. Check that it is not muted or in use by a call. · LIVE');
-      return;
-    }
     if (fan.className !== r.state) fan.className = r.state;
     put(fan, `${FAN_TEXT[r.state]} · ${r.label}`);
     fanLog.push([new Date().toISOString(), r.t.toFixed(2), r.levelDb.toFixed(1), r.baselineDb.toFixed(1), r.floorDb.toFixed(1), r.runningDb?.toFixed(1) ?? '', r.steady, r.state].join(','));
@@ -116,32 +123,32 @@ export function mountListen(root: HTMLElement) {
   $('#fanSave', root).onclick = () => save('fan', ['time,t_s,level_db,baseline_db,floor_db,running_db,steady,state', ...fanLog].join('\n'));
   $('#gapSave', root).onclick = () => save('listening', gapCsv(gaps()));
 
-  // Not hearing is never shown as a reading, so a silenced microphone never reads NO HUM. On hearing again, the
-  // gap line says what was missed until the tier next changes (gapTier: the first tier since, null with no line).
-  const gapEl = $('#gap', root);
-  let gapTier: Tier | undefined | null = null;
+  // Not hearing is never shown as a reading, so a silenced microphone never reads NO HUM, and the fan line waits too.
+  // On hearing again, the gap line says what was missed until it has been on screen for 60 s in all, or is tapped.
+  const gapEl = $<HTMLButtonElement>('#gap', root);
+  let seen = 0, onScreen = false;
+  new IntersectionObserver(([e]) => (onScreen = e.isIntersecting)).observe(gapEl);
+  setInterval(() => { if (!gapEl.hidden && onScreen && !document.hidden && ++seen >= GAP_SEEN_S) gapEl.hidden = true; }, 1000);
+  gapEl.onclick = () => (gapEl.hidden = true);
   app.on('paused', (p: Paused) => {
     $('#tier', root).className = '';
     put($('#tier', root), 'PAUSED: not listening');
     put($('#dev', root), `Stopped ${clock(Math.floor(p.at / 60000))}. Reason: ${WHY_TEXT[p.why]}.`);
+    $('#fan', root).className = '';
+    put($('#fan', root), 'Fan: paused');
     $('#odds', root).hidden = gapEl.hidden = true;
-    gapTier = null;
   });
   app.on('resumed', (g: Gap) => {
     addGap(g);
     put($('#tier', root), 'Listening again: checking the hum…');
     put($('#dev', root), '');
-    put(gapEl, gapLine(g));
+    put($('#gapText', root), gapLine(g));
     gapEl.hidden = false;
-    gapTier = undefined;
+    seen = 0;
   });
 
   app.on('reading', (r: Reading) => {
     const tier = $('#tier', root), dev = $('#dev', root), odds = $('#odds', root);
-    if (gapTier !== null && r.tier && r.tier !== (gapTier ??= r.tier)) {
-      gapEl.hidden = true;
-      gapTier = null;
-    }
     // Under strain, this phone's level's cut odds from the Ledger tab (level chosen on the Report tab).
     const level = Number(app.place.level);
     odds.hidden = !(level && (r.tier === 'AMBER' || r.tier === 'RED'));

@@ -67,6 +67,7 @@ or `assumption: true`.
 | Fan recover hold | 5 | s | air | | true | Longer than most unbroken speech |
 | Microphone silence: level, length | under 2^-15 (one 16-bit step), 2 | -, s | phone (audio) | https://developer.android.com/media/platform/sharing-audio-input | true | Android gives an app in the background silence from the microphone (source). A real microphone's own noise always reaches one 16-bit step; 2 s of samples below it is read as a silenced microphone and the phone shows PAUSED. Shorter runs are passed on as a dropout |
 | Listening log size | 20 | gaps | phone | | true | The last 20 times listening stopped and resumed, kept on the phone |
+| Gap line time on screen | 60 | s | phone | | true | The line saying what a pause missed stays until it has been on screen this long in all, or is tapped |
 | Microphone block to the main thread | 2048 | samples | phone (audio) | | true | About 43 ms at 48 kHz: 23 messages a second instead of 375 for 128-sample blocks. The tracker and decoder get the same samples in the same order |
 | Witness baseline window | 48 | readings | witness | | true | Per (kind, where) stream. Tune on GECCO |
 | Witness minimum baseline | 24 | readings | witness | | true | No judgement before this many are admitted |

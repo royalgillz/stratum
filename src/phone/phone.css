@@ -42,6 +42,10 @@ header p { margin: 6px 0; }
 #dev { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 #fan { font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; }
 #fan.STOPPED { font-size: 1.3rem; font-weight: 700; color: var(--red); } /* an alert, like the RED tier */
+/* The gap line after a pause: a notice that hides itself once seen for a minute, or on a tap. */
+.notice { display: block; width: 100%; margin: 8px 0; padding: 8px 12px; text-align: left; color: var(--fg); background: none; border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 6px; overflow-wrap: anywhere; }
+.notice span { display: block; }
+#gapText { font-weight: 600; }
 
 .list { list-style: none; padding: 0; }
 .list li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }

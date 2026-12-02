@@ -37,7 +37,7 @@ A back-off slot is 3 s, so a relay in a later slot hears an earlier relay's whol
 
 ## Grid alerts (problem 1)
 
-A verified GRID_ALERT is relayed only when the latest tracker reading agrees (state LIVE with tier AMBER or RED) or hears no hum (state NO_HUM). It is not relayed while CALIBRATING, on a LIVE reading without a tier (the readings skipped after a gap), at GREEN, or while the phone is PAUSED. PAUSED is not a tracker reading: the phone passes it while it is not hearing (its page is hidden, or its microphone gives only digital silence), because then it has not checked the hum at all. The rule is checked once, at the first hearing, and applies to no other packet.
+A verified GRID_ALERT is relayed only when the latest tracker reading agrees (state LIVE with tier AMBER or RED) or hears no hum (state NO_HUM). It is not relayed while CALIBRATING, on a LIVE reading without a tier (the readings skipped after a gap), at GREEN, or while the phone is PAUSED. PAUSED is not a tracker reading: the phone passes it while it is not checking the hum (its page is hidden, its microphone is silenced or stopped, or its sound is interrupted), because then it has not checked the hum at all. A hidden page that still gets sound keeps decoding and relaying other packets, so only grid alerts wait. The rule is checked once, at the first hearing, and applies to no other packet.
 
 **Trade-off.** Public keys are published, so anyone can make a verified GRID_ALERT. A phone that hears no hum (far from any hum, or during a cut, when its microphone still hears the room but the hum is gone) cannot check it and relays it, so a forged alert crosses every NO_HUM phone for up to 4 hops. Refusing at NO_HUM would stop real alerts exactly where the hum is lost.
 

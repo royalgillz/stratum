@@ -42,19 +42,24 @@ describe('listening log', () => {
     expect(gaps()).toEqual([]);
   });
 
-  it('says when listening stopped and resumed and how long was not heard, with its label', () => {
+  it('says when listening stopped and resumed and how long was not heard, with its label, the duration in one piece', () => {
     const at = (ms: number) => clock(Math.floor(ms / 60000));
-    expect(gapLine(gap(0))).toBe(`Listening stopped ${at(T)}, resumed ${at(T + 26 * 60_000)} (26 min not heard) · LIVE`);
-    expect(gapLine({ from: T, to: T + 40_000, why: 'silent' })).toMatch(/ \(40 s not heard\) · LIVE$/);
-    expect(gapLine(gap(0, 566))).toMatch(/ \(9 h 26 min not heard\) · LIVE$/);
+    const nb = (s: string) => s.replaceAll(' ', '\u00a0');
+    expect(gapLine(gap(0))).toBe(`Listening stopped ${at(T)}, resumed ${at(T + 26 * 60_000)} ${nb('(26 min not heard)')} · LIVE`);
+    expect(gapLine({ from: T, to: T + 40_000, why: 'silent' })).toMatch(/ \(40\u00a0s\u00a0not\u00a0heard\) · LIVE$/);
+    expect(gapLine(gap(0, 566))).toMatch(/ \(9\u00a0h\u00a026\u00a0min\u00a0not\u00a0heard\) · LIVE$/);
+    // Sound still reached a hidden page: messages were still decoded, so only the hum is said to be unchecked.
+    expect(gapLine({ ...gap(0), heard: true })).toBe(`Hum not checked ${at(T)} to ${at(T + 26 * 60_000)} ${nb('(26 min)')} · LIVE`);
   });
 
-  it('saves the log as CSV: times, minutes not heard and the reason', () => {
-    expect(gapCsv([gap(0), gap(1, 0.5, 'silent')]).split('\n')).toEqual([
-      'stopped,resumed,minutes_not_heard,reason',
-      '2026-12-02T21:04:00.000Z,2026-12-02T21:30:00.000Z,26.0,screen off or app in background',
-      '2026-12-02T22:04:00.000Z,2026-12-02T22:04:30.000Z,0.5,microphone silenced',
+  it('saves the log as CSV: times, minutes paused, the reason and whether sound was still heard', () => {
+    expect(gapCsv([gap(0), gap(1, 0.5, 'silent'), { ...gap(2, 3, 'audio'), heard: true }, gap(3, 1, 'ended')]).split('\n')).toEqual([
+      'stopped,resumed,minutes_paused,reason,sound_heard',
+      '2026-12-02T21:04:00.000Z,2026-12-02T21:30:00.000Z,26.0,screen off or app in background,no',
+      '2026-12-02T22:04:00.000Z,2026-12-02T22:04:30.000Z,0.5,microphone silenced,no',
+      '2026-12-02T23:04:00.000Z,2026-12-02T23:07:00.000Z,3.0,sound interrupted (a call or the browser),yes',
+      '2026-12-03T00:04:00.000Z,2026-12-03T00:05:00.000Z,1.0,microphone stopped,no',
     ]);
-    expect(gapCsv([])).toBe('stopped,resumed,minutes_not_heard,reason');
+    expect(gapCsv([])).toBe('stopped,resumed,minutes_paused,reason,sound_heard');
   });
 });

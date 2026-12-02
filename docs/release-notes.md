@@ -4,9 +4,9 @@ What changed in STRATUM, newest first. Live site: https://stratum-nine-swart.ver
 
 ## 2026-12-02: Honest listening
 
-- When the phone cannot hear, the Listen tab now says so: **PAUSED: not listening**, with the time it stopped and the reason (screen off or app in background, or microphone silenced). It no longer shows NO HUM for a microphone the phone has silenced, and silence is never read as a hum reading.
-- A paused phone does not pass grid alerts on: it has not heard the room, so it cannot vouch for one.
-- When listening starts again, a line says what was missed, for example "Listening stopped 21:04, resumed 21:30 (26 min not heard)", until the grid tier next changes.
+- When the phone cannot hear, the Listen tab now says so: **PAUSED: not listening**, with the time it stopped and the reason (screen off or app in background, microphone silenced or stopped, or sound interrupted by a call or the browser), and the button becomes **Resume listening**. The fan line pauses too. It no longer shows NO HUM for a microphone the phone has silenced: 2 s of digital silence pauses listening and is held back from the hum tracker. A shorter dropout still reaches the tracker and can read as NO HUM.
+- A paused phone does not pass grid alerts on: it has not heard the room, so it cannot vouch for one. While the page is hidden, a device that still gets sound (a laptop, for one) keeps decoding and passing on other messages.
+- When listening starts again, a line says what was missed, for example "Listening stopped 21:04, resumed 21:30 (26 min not heard)", until it has been on screen for a minute or is tapped.
 - New: a **Listening log** on the Listen tab keeps the last 20 of these gaps on the phone and saves them as a CSV file. Nothing is uploaded.
 - Lighter while listening: microphone sound now reaches the app in 23 blocks a second instead of 375, with the same sound in the same order. In Chrome on a laptop this cut the page's main-thread work while listening by 35 to 63% over three runs; not yet measured on a phone.
 

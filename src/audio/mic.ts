@@ -3,11 +3,13 @@ import tapUrl from './tap.worklet.js?url&no-inline';
 /**
  * Opens one microphone stream with all browser processing off (project sound rule) and feeds
  * raw blocks to onBlock. One stream serves both the tracker and the packet decoder.
+ * Returns its track (for its mute and ended events) and `close`, which stops it so the microphone can be opened again.
  */
 export async function openMic(ctx: AudioContext, onBlock: (x: Float32Array) => void, analyser?: AnalyserNode) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   });
+  const stop = () => stream.getTracks().forEach((t) => t.stop());
   try {
     // The worklet file is fetched only now; if it is gone (this tab runs a build that has since been replaced), only a reload helps.
     await ctx.audioWorklet.addModule(tapUrl).catch(() => { throw new DOMException('STRATUM was updated: reload the page to listen.', 'ReloadError'); });
@@ -17,9 +19,10 @@ export async function openMic(ctx: AudioContext, onBlock: (x: Float32Array) => v
     const source = ctx.createMediaStreamSource(stream);
     source.connect(node).connect(ctx.destination); // node outputs silence
     if (analyser) source.connect(analyser); // the fan watch reads the same stream
-    return stream.getAudioTracks()[0].getSettings();
+    const track = stream.getAudioTracks()[0];
+    return { track, close() { node.port.onmessage = null; source.disconnect(); node.disconnect(); stop(); } };
   } catch (e) {
-    stream.getTracks().forEach((t) => t.stop()); // a failed open must not leave the microphone live
+    stop(); // a failed open must not leave the microphone live
     throw e;
   }
 }
@@ -28,7 +31,7 @@ export async function openMic(ctx: AudioContext, onBlock: (x: Float32Array) => v
  * Holds back digital silence (every sample under one 16-bit step) until it is known what it is. Under 2 s, a
  * dropout: passed on, in order, with the next block that has sound. 2 s or more: the microphone is silenced
  * (Android gives a page in the background only silence), so it is dropped and `silent` is true until sound
- * returns. The hum tracker is fed what this passes on, so it never reads a silenced microphone as NO HUM.
+ * returns. The hum tracker is fed what this passes on: a dropout under 2 s reaches it and can read as NO HUM.
  */
 export function silenceGate(sampleRate: number) {
   const limit = 2 * sampleRate;

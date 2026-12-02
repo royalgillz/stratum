@@ -21,10 +21,11 @@ export const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
 export interface Heard { decoded: Decoded; bytes: Uint8Array; at: number }
 
-/** Not hearing since `at` (Unix ms): `why` now, and `cause`, the reason it stopped. */
-export interface Paused { at: number; why: PauseWhy; cause: PauseWhy }
+/** Not checking the hum since `at` (Unix ms): `why` now, `cause`, the reason it stopped, and `heard`, whether sound
+ *  kept reaching the app (unset until a block says). */
+export interface Paused { at: number; why: PauseWhy; cause: PauseWhy; heard?: boolean }
 
-type Events = { reading: Reading; packet: Heard; family: KeySet | null; listening: boolean; relayed: Uint8Array; fan: FanReading | null; paused: Paused; resumed: Gap };
+type Events = { reading: Reading; packet: Heard; family: KeySet | null; listening: boolean; relayed: Uint8Array; fan: FanReading; paused: Paused; resumed: Gap };
 
 class App extends EventTarget {
   family: KeySet | null = null;
@@ -34,9 +35,12 @@ class App extends EventTarget {
   /** The place chosen on the Report tab, kept here so it works without storage; storage only carries it across reloads. */
   place = { level: store.get('stratum.level') ?? '', sector: store.get('stratum.sector') ?? '' };
   lastReading: Reading | null = null;
-  /** Set while listening but not hearing: the page is hidden, or the microphone has given only digital silence for 2 s. */
+  /** Set while listening but not checking the hum: the page is hidden, the microphone is silenced (2 s of digital
+   *  silence, or muted) or stopped, or the audio is interrupted. */
   paused: Paused | null = null;
   private silent = false;
+  private mic: Awaited<ReturnType<typeof openMic>> | null = null;
+  private reopen: (() => Promise<void>) | null = null;
   private ctx: AudioContext | null = null;
   private modem: Promise<Awaited<ReturnType<typeof createModem>>> | null = null; // shared, so a second caller waits for the first load
   private decode: ReturnType<typeof createDecoder> | null = null;
@@ -92,16 +96,29 @@ class App extends EventTarget {
     const dec = decimator(ctx.sampleRate);
     const tracker = createTracker({ sampleRate: dec.rate, label: 'LIVE' });
     const analyser = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0 });
-    const gate = silenceGate(ctx.sampleRate);
-    let gap = false; // samples were withheld from the tracker
-    const s = await openMic(ctx, (x) => {
+    let gate = silenceGate(ctx.sampleRate);
+    let gap = false, fanGap = false; // set by a pause: the tracker and the fan watch start again after it
+    this.on('paused', () => (gap = fanGap = true)); // also when no blocks arrive during the pause (audio interrupted)
+    const onBlock = (x: Float32Array) => {
+      // Packets are decoded even while paused: a hidden page that still gets sound (a laptop, some phones) still
+      // receives and passes on messages, which is useful. Only the hum and the fan wait for the page to be heard and seen.
       for (const bytes of modem.receive(x)) void this.receive(bytes);
-      const pass = gate.push(x);
+      let pass = gate.push(x);
       this.silent = gate.silent;
       this.checkPause();
-      if (this.paused) return void (gap = true); // not fed to the tracker: silence is not a reading
-      if (gap) tracker.gap();
-      gap = false;
+      const p = this.paused;
+      if (p) {
+        // Heard only while hidden with sound throughout (a laptop); any silence, or another reason, means nothing was.
+        if (gate.silent) p.heard = false;
+        else if (pass.length && p.heard !== false) p.heard = true;
+        return void (gap = true); // not fed to the tracker: a pause is not a reading
+      }
+      if (gap) {
+        tracker.gap();
+        gate = silenceGate(ctx.sampleRate); // silence it held from the pause belongs to the pause: never fed
+        pass = pass.includes(x) ? [x] : [];
+        gap = false;
+      }
       for (const b of pass) {
         const rs = tracker.push(dec.push(b));
         if (rs.length && performance.now() > this.quietUntil) {
@@ -109,33 +126,59 @@ class App extends EventTarget {
           this.emit('reading', this.lastReading);
         }
       }
-    }, analyser);
+    };
+    const open = async () => {
+      this.mic = await openMic(ctx, onBlock, analyser);
+      this.mic.track.onmute = this.mic.track.onunmute = this.mic.track.onended = () => this.checkPause();
+    };
+    await open();
+    this.reopen = async () => {
+      this.mic?.close();
+      await open();
+    };
+    ctx.onstatechange = () => this.checkPause();
     document.addEventListener('visibilitychange', () => this.checkPause());
-    // Fan watch (problem 1, air): the fan-band level 10 times a second, on the audio clock.
-    const fan = createFanWatch({ label: 'LIVE' }), bins = fanBins(ctx.sampleRate, analyser.fftSize), spectrum = new Float32Array(analyser.frequencyBinCount);
-    let silent = 0;
+    // Fan watch (problem 1, air): the fan-band level 10 times a second, on the audio clock; it waits while paused.
+    const bins = fanBins(ctx.sampleRate, analyser.fftSize), spectrum = new Float32Array(analyser.frequencyBinCount);
+    let fan = createFanWatch({ label: 'LIVE' });
     setInterval(() => {
+      if (this.paused) return;
+      if (fanGap) fan = createFanWatch({ label: 'LIVE' }); // a pause breaks the run: learn the fan again
+      fanGap = false;
       analyser.getFloatFrequencyData(spectrum);
-      const r = fan.push(ctx.currentTime, bandDb(spectrum, bins));
-      silent = r ? 0 : silent + 1;
-      if (r || silent === 20) this.emit('fan', r); // null: 2 s of digital silence, so the line must not keep showing the last state
+      const r = fan.push(ctx.currentTime, bandDb(spectrum, bins)); // null on digital silence; 2 s of it pauses listening
+      if (r) this.emit('fan', r);
     }, 100);
     this.listening = true;
     this.emit('listening', true);
-    return s;
+    return this.mic!.track.getSettings();
   }
 
-  /** Pauses while the page is hidden or the microphone is silenced; on hearing again, reports the gap. */
+  /** From a tap on Resume listening: starts the sound again and, if still paused, opens the microphone again. */
+  async resume() {
+    await this.audio();
+    this.checkPause();
+    try {
+      if (this.paused) await this.reopen?.(); // a failed open leaves the old track ended: still PAUSED, with that reason
+    } finally {
+      this.checkPause();
+    }
+  }
+
+  /** Pauses while the page is hidden, the microphone is silenced or stopped, or the audio is interrupted; on hearing again, reports the gap. */
   private checkPause() {
     if (!this.listening) return;
-    const why = document.hidden ? 'hidden' : this.silent ? 'silent' : null, p = this.paused;
+    const t = this.mic?.track;
+    const why: PauseWhy | null = document.hidden ? 'hidden' : t?.readyState === 'ended' ? 'ended'
+      : this.ctx?.state !== 'running' ? 'audio' : t?.muted || this.silent ? 'silent' : null;
+    const p = this.paused;
     if (why && why !== p?.why) {
-      this.paused = { at: p?.at ?? Date.now(), why, cause: p?.cause ?? why };
+      this.paused = { at: p?.at ?? Date.now(), why, cause: p?.cause ?? why, heard: why === 'hidden' ? p?.heard : false };
       this.lastReading = null; // stale: nothing may read it as the tier now
       this.emit('paused', this.paused);
     } else if (!why && p) {
       this.paused = null;
-      this.emit('resumed', { from: p.at, to: Date.now(), why: p.cause });
+      this.emit('resumed', { from: p.at, to: Date.now(), why: p.cause, heard: p.heard === true });
     }
   }
 
