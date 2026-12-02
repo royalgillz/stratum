@@ -120,6 +120,7 @@ test.describe('judge mode', () => {
     await page.getByRole('button', { name: 'Pause' }).click();
     const resume = page.getByRole('button', { name: 'Resume' });
     await expect(resume).toBeFocused();
+    await expect(meter).toHaveAttribute('data-level', '0'); // nothing plays while paused
     const step = page.locator('#step'), at = (await step.textContent())!;
     await page.waitForTimeout(1500); // 15 s of story at x10
     await expect(step).toHaveText(at);

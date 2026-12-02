@@ -237,6 +237,7 @@ function pause() {
   clearInterval(timer);
   pausedAt = performance.now();
   sound.pause();
+  $('meter').dataset.level = '0'; // nothing reaches the speaker while paused
   phase = 'paused';
   setPlay();
 }
