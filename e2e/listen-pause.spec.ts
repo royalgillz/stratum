@@ -73,6 +73,8 @@ async function saveLog(page: Page) {
 }
 
 const NOT_HEARD = /^Listening stopped (.+), resumed (.+) \(26\smin\snot\sheard\) · LIVE$/;
+/** The toggle while listening: Stop listening once the app can stop the microphone, else a pressed Listening. */
+const ON = /^(Stop listening|Listening)$/;
 
 test('a silenced microphone shows PAUSED and Resume listening, never NO HUM; the fan line waits; the gap is shown and logged', async ({ page }) => {
   test.setTimeout(90_000);
@@ -80,19 +82,21 @@ test('a silenced microphone shows PAUSED and Resume listening, never NO HUM; the
   const tier = page.locator('#tier'), dev = page.locator('#dev'), gap = page.locator('#gap'), btn = page.locator('#listenBtn'), fan = page.locator('#fan');
   await page.getByRole('button', { name: 'Start listening' }).click();
   await expect(tier).toHaveText('Calibrating…', { timeout: 15_000 });
-  await expect(btn).toHaveText('Listening');
-  await expect(btn).toBeDisabled();
+  await expect(btn).toHaveText(ON);
+  await expect(btn).toHaveAttribute('aria-pressed', 'true'); // a toggle, never natively disabled
   await expect(fan).toHaveText(/ · LIVE$/);
 
   await silence(page, true); // what Android gives a page in the background, or a microphone taken by a call
-  await expect(tier).toHaveText('PAUSED: not listening', { timeout: 6_000 });
+  await expect(tier).toHaveText('PAUSED', { timeout: 6_000 });
+  await expect(page.locator('#state')).toHaveText('Not listening');
+  await expect(page.getByRole('list', { name: 'Status' })).toContainText('Paused');
   await expect(dev).toHaveText(/^Stopped .+\. Reason: microphone silenced\.$/);
   await expect(tier).toHaveAttribute('role', 'status');
   await expect(btn).toHaveText('Resume listening');
   await expect(btn).toBeEnabled();
   await expect(fan).toHaveText('Fan: paused');
   await page.waitForTimeout(3_000); // the tracker and the fan watch are not fed the silence, so nothing replaces PAUSED
-  await expect(tier).toHaveText('PAUSED: not listening');
+  await expect(tier).toHaveText('PAUSED');
   await expect(fan).toHaveText('Fan: paused');
   await expect(gap).toBeHidden();
   await expectSoundLayout(page);
@@ -102,8 +106,8 @@ test('a silenced microphone shows PAUSED and Resume listening, never NO HUM; the
   await expect(page.locator('#gapText')).toHaveText(NOT_HEARD);
   const [, from, to] = NOT_HEARD.exec((await page.locator('#gapText').textContent())!)!;
   expect(from).not.toBe(to);
-  await expect(btn).toHaveText('Listening');
-  await expect(btn).toBeDisabled();
+  await expect(btn).toHaveText(ON);
+  await expect(btn).toHaveAttribute('aria-pressed', 'true');
   await expect(tier).toHaveText('Calibrating…', { timeout: 10_000 }); // the hum is heard again
   await expect(fan).toHaveText('Fan: listening for a steady fan · LIVE');
   expect((await tiers(page)).join(' | ')).not.toContain('NO HUM'); // the tier reads "○ NO HUM", so match inside each text
@@ -126,7 +130,7 @@ test('a hidden page that still gets sound pauses only the hum; the gap line outl
   await page.getByRole('button', { name: 'Start listening' }).click();
   await expect(tier).toHaveText('Calibrating…', { timeout: 15_000 });
   await setHidden(page, true); // screen off, or another app in front; here the microphone still gets sound, as on a laptop
-  await expect(tier).toHaveText('PAUSED: not listening');
+  await expect(tier).toHaveText('PAUSED');
   await expect(page.locator('#dev')).toHaveText(/^Stopped .+\. Reason: screen off or app in background\.$/);
   await page.waitForTimeout(500); // sound keeps arriving: packets are still decoded, so the line will not say "not heard"
   await page.clock.fastForward('26:00');
@@ -169,32 +173,32 @@ test('interrupted sound, a muted track and a stopped microphone pause with no au
 
   // The browser stops the sound (a call): no blocks arrive at all, and the state change alone pauses.
   await page.evaluate(() => (window as unknown as W).ctx.suspend());
-  await expect(tier).toHaveText('PAUSED: not listening');
+  await expect(tier).toHaveText('PAUSED');
   await expect(dev).toHaveText(/^Stopped .+\. Reason: sound interrupted \(a call or the browser\)\.$/);
   await expectSoundLayout(page);
   await page.getByRole('button', { name: 'Resume listening' }).click();
   await expect(gapText).toHaveText(/^Listening stopped .+ \(\d+\ss\snot\sheard\) · LIVE$/);
-  await expect(btn).toHaveText('Listening');
+  await expect(btn).toHaveText(ON);
   expect(await opens(page)).toBe(1); // starting the sound again was enough
 
   // A muted track pauses at once, before 2 s of silence.
   await silence(page, true);
   await trackSays(page, 'muted', true, 'mute');
-  await expect(tier).toHaveText('PAUSED: not listening', { timeout: 1_000 });
+  await expect(tier).toHaveText('PAUSED', { timeout: 1_000 });
   await expect(dev).toHaveText(/Reason: microphone silenced\.$/);
   await trackSays(page, 'muted', false, 'unmute');
   await silence(page, false);
-  await expect(btn).toHaveText('Listening');
+  await expect(btn).toHaveText(ON);
 
   // A stopped microphone: Resume listening opens a new one, and the hum is heard again.
   await silence(page, true);
   await trackSays(page, 'readyState', 'ended', 'ended');
-  await expect(tier).toHaveText('PAUSED: not listening', { timeout: 1_000 });
+  await expect(tier).toHaveText('PAUSED', { timeout: 1_000 });
   await expect(dev).toHaveText(/Reason: microphone stopped\.$/);
   await expect(btn).toHaveText('Resume listening');
   await page.clock.fastForward('09:26:00');
   await btn.click();
-  await expect(btn).toHaveText('Listening', { timeout: 10_000 });
+  await expect(btn).toHaveText(ON, { timeout: 10_000 });
   expect(await opens(page)).toBe(2);
   await expect(gapText).toHaveText(/ \(9\sh\s26\smin\snot\sheard\) · LIVE$/);
   // The duration never breaks across lines, even on the narrowest screen.

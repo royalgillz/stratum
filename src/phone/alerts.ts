@@ -1,15 +1,17 @@
 // The alert surface, on whichever tab is open: a banner kept until Seen (with a history line for an alert that ended
-// unseen), a vibration and a flash per alert, a count on the Family tab, and the app's one voice for screen readers.
-// The screens' own live regions go quiet while this module speaks, so each thing is said once, person and message
-// first, symbols left out; a tier is said only once it has held. Outside src/core.
+// unseen) and its "Do now" line, a vibration and a flash per alert, a status line while passing a message on, a count
+// on the Family tab, and the app's one voice for screen readers. The screens' own live regions go quiet while this
+// module speaks, so each thing is said once, person and message first, symbols left out; a state is said only once it
+// has held. Unverified public alerts are shown and said, never buzzed. Outside src/core.
 import { TYPES, type Decoded } from '../core/packet/codec.ts';
 import type { FanReading } from '../core/air/fan.ts';
 import type { Tier } from '../core/contracts.ts';
 import type { Reading } from '../core/tracker/tracker.ts';
 import { GLYPH, esc } from '../shared/tiercard.ts';
-import { $, app, clock, store, type AppEvents, type Heard, type Paused } from './app.ts';
-import { says, senders } from './screens/family.ts';
-import { TIER_TEXT } from './tiers.ts';
+import { $, app, clock, store, type AppEvents, type Heard, type Noise, type Paused } from './app.ts';
+import { t } from './i18n.ts';
+import { says } from './screens/family.ts';
+import { doNow, humLine, type DoState, type HumState } from './tiers.ts';
 
 /** `urgent`: said at once over anything else, and buzzed again every 30 s until Seen. */
 export interface Cue { buzz: number[]; say?: string; urgent: boolean; flash?: 'AMBER' | 'RED' }
@@ -17,34 +19,46 @@ export interface Cue { buzz: number[]; say?: string; urgent: boolean; flash?: 'A
 export const AMBER_BUZZ = [700]; // one long pulse
 export const RED_BUZZ = [150, 100, 150, 100, 150, 250, 500, 150, 500, 150, 500]; // three short, three long
 export const MESSAGE_BUZZ = [200, 150, 200]; // two short taps: a family need
-export const PUBLIC_BUZZ = [200, 150, 200, 150, 200]; // three short taps: a public HOLD WATER or ROUTE alert
 export const FAN_BUZZ = [500, 150, 200, 150, 500]; // long, short, long
 export const NOTICE_BUZZ = [1000, 300, 1000]; // two very long: the "not listening" notice
+export const SENT_BUZZ = [300]; // one short buzz: your own send has finished playing
+export const COUNT_BUZZ = [300, 200, 300]; // two short: a breath count has ended (Care)
 export const REPEAT_MS = 30_000;
 export const HOLD_MS = 3000; // a tier or listening state is said once it has held this long
 export const VIBRATE_KEY = 'stratum.vibrate';
 export const NOTIFY_KEY = 'stratum.notify';
-/** Cues for the send path's app events of the same names: `sent` (an own send finished playing), `relaying` (passing
- *  a message on), `noise` (decode rejects spiked) and `selfheard` (the self-hear result). The send path emits them;
- *  this module gives each its buzz and words. */
+/** The send path's app events of the same names: `sent` (an own send finished playing), `relaying` (passing a message
+ *  on), `noise` (decode rejects spiked) and `selfheard` (the self-hear result). The send path emits them; CUES says
+ *  what each does here. */
 export const CUE_NAMES = ['sent', 'relaying', 'noise', 'selfheard'] as const satisfies readonly (keyof AppEvents)[];
 export type CueName = (typeof CUE_NAMES)[number];
+/** What each send-path event does: `sent` one short buzz; `relaying` the status line only; `noise` the banner, no
+ *  buzz; `selfheard` nothing here (the send status says it). */
+export const CUES = {
+  sent: { buzz: SENT_BUZZ, show: 'none' },
+  relaying: { buzz: [], show: 'status' },
+  noise: { buzz: [], show: 'banner' },
+  selfheard: { buzz: [], show: 'none' },
+} as const satisfies Record<CueName, { buzz: readonly number[]; show: 'none' | 'status' | 'banner' }>;
 
 /** Text to be spoken: symbols and emoji left out (a screen reader names them), spaces tidied. */
 export const plain = (s: string) => s.replace(/[\p{So}×]️?/gu, '').replace(/\s+/g, ' ').replace(/ ([,.:])/g, '$1').trim();
 
-/** A change into AMBER or RED: its buzz and flash. Nothing while the tier stays the same or on a way down to GREEN. */
+/** A change into AMBER or RED: its buzz and flash. Nothing while the tier stays the same, and nothing on a way down
+ *  (RED to AMBER, either to GREEN): a recovery is said calmly once it holds (heldLine), never buzzed. */
 export function tierCue(prev: Tier | undefined, next: Tier | undefined): Cue | null {
-  if (next === prev) return null;
+  if (next === prev || (prev === 'RED' && next === 'AMBER')) return null;
   if (next === 'AMBER') return { buzz: AMBER_BUZZ, urgent: false, flash: 'AMBER' };
   if (next === 'RED') return { buzz: RED_BUZZ, urgent: true, flash: 'RED' };
   return null;
 }
 
-const FAN_SAY = 'Fan stopped: the air may stop moving. Check the fan and the vents.';
-/** The fan-stop alert, once per stop. */
-export const fanCue = (prev: FanReading['state'] | undefined, next: FanReading['state'] | undefined): Cue | null =>
-  next === 'STOPPED' && prev !== 'STOPPED' ? { buzz: FAN_BUZZ, say: FAN_SAY, urgent: true, flash: 'RED' } : null;
+/** The fan-stop alert, once per stop; a fan that runs again after a stop is said calmly, with no buzz. */
+export function fanCue(prev: FanReading['state'] | undefined, next: FanReading['state'] | undefined): Cue | null {
+  if (next === 'STOPPED' && prev !== 'STOPPED') return { buzz: FAN_BUZZ, say: t('alerts.fanSay'), urgent: true, flash: 'RED' };
+  if (prev === 'STOPPED' && next === 'RUNNING') return { buzz: [], say: t('alerts.fanBack'), urgent: false };
+  return null;
+}
 
 /** The pattern to buzz again now: RED or a fan stop still on, not yet Seen, and 30 s since the last buzz. */
 export function repeatBuzz(tier: Tier | undefined, fan: FanReading['state'] | undefined, seen: boolean, sinceMs: number): number[] | null {
@@ -52,25 +66,45 @@ export function repeatBuzz(tier: Tier | undefined, fan: FanReading['state'] | un
   return tier === 'RED' ? RED_BUZZ : fan === 'STOPPED' ? FAN_BUZZ : null;
 }
 
+const TIER_RANK: Record<Tier, number> = { GREEN: 0, AMBER: 1, RED: 2 };
+const isTier = (s: string): s is Tier => Object.hasOwn(TIER_RANK, s);
+/** What is said once a state has held: its line; "Better: ..." when the tier fell since the last one said (a calm
+ *  recovery cue, said on every tab, never buzzed); "Listening. ..." for the first state after Start. */
+export function heldLine(prevTier: Tier | undefined, s: string, first: boolean) {
+  let line = s === 'CALIBRATING' ? t('alerts.calibrating') : s === 'PAUSED' ? t('alerts.paused') : plain(humLine(s as HumState));
+  const better = isTier(s) && prevTier !== undefined && TIER_RANK[s] < TIER_RANK[prevTier];
+  if (better) line = t('alerts.better', { state: line });
+  if (first) line = t('alerts.listening', { state: line });
+  return { line, better };
+}
+
 /** "Grandma (member 202)" with a nickname kept on this phone (Family tab), else "Member 202". */
 export const who = (member: number) => {
   const nick = store.get(`stratum.nick.${member}`); // the Family tab's nickname key
-  return nick ? `${nick} (member ${member})` : `Member ${member}`;
+  return nick ? t('alerts.who', { nick, member }) : t('alerts.member', { member });
 };
-const place = (d: Decoded) => `Level ${d.payload.level}, sector ${String.fromCharCode(65 + d.payload.sector)}`;
+const place = (d: Decoded) => t('alerts.place', { level: d.payload.level, sector: String.fromCharCode(65 + d.payload.sector) });
 const hm = (ms: number) => clock(Math.floor(ms / 60000));
+/** "Passed on 2 times (not verified)": anyone can set the hop byte, so the count is never vouched for. Sent with 3. */
+export const hopsLine = (d: Decoded) => {
+  const n = 3 - d.hops;
+  return n <= 0 ? '' : n === 1 ? t('alerts.hop') : t('alerts.hops', { n });
+};
 
-/** A family message from another member, said person first: "Member 202: Needs help: Clean water (2 people). Level 5,
- *  sector A. Arrived 14:05." A need buzzes; an OK or a report is only said. */
+/** A family message from another member, person first: "Member 202: Needs help: Clean water (2 people). Level 5,
+ *  sector A." A need buzzes and goes on the banner; an OK or a report is only said. */
+export const arrivalLine = (d: Decoded) => plain(`${t('alerts.arrival', { who: who(d.payload.member), says: says(d), place: place(d) })} ${hopsLine(d)}`);
 export const arrivalCue = (d: Decoded, at: number): Cue =>
-  ({ buzz: d.type === TYPES.NEED ? MESSAGE_BUZZ : [], say: plain(`${who(d.payload.member)}: ${says(d)}. ${place(d)}. Arrived ${hm(at)}.`), urgent: false });
+  ({ buzz: d.type === TYPES.NEED ? MESSAGE_BUZZ : [], say: `${arrivalLine(d)} ${t('alerts.arrived', { time: hm(at) })}`, urgent: false });
 
-/** A public HOLD WATER or ROUTE alert heard for the first time, not this phone's own echo. Anyone can forge one, so it
- *  is said as one member's claim with its sender count (`count`: "1 sender, unconfirmed"), never as fact. */
-export function publicCue(d: Decoded, me: number, count: string, at: number): Cue | null {
+/** A public HOLD WATER or ROUTE alert heard for the first time, not this phone's own echo. Anyone can send one, so it
+ *  is said as unverified, with the number of phones that sent it (which can be faked too), and never buzzed. */
+export function publicCue(d: Decoded, me: number, phones: number, at: number): Cue | null {
   if (d.duplicate || d.payload.member === me || !d.public || (d.type !== TYPES.HOLD_WATER && d.type !== TYPES.ROUTE)) return null;
-  return { buzz: PUBLIC_BUZZ, say: plain(`${who(d.payload.member)}, public alert: ${says(d)}. ${place(d)}. ${count}. Arrived ${hm(at)}.`), urgent: false };
+  return { buzz: [], say: `${publicLine(d, phones)} ${t('alerts.arrived', { time: hm(at) })}`, urgent: false };
 }
+export const publicLine = (d: Decoded, phones: number) =>
+  plain(`${t('alerts.public', { says: says(d), place: place(d), phones: phones === 1 ? t('alerts.phone') : t('alerts.phones', { n: phones }) })} ${hopsLine(d)}`);
 
 /** Says a state once it has held for `ms`, never the same state twice in a row; a newer state cancels one still waiting. */
 export function holder(say: (state: string) => void, ms = HOLD_MS) {
@@ -83,24 +117,37 @@ export function holder(say: (state: string) => void, ms = HOLD_MS) {
   };
 }
 
-export type Kind = 'RED' | 'AMBER' | 'FAN';
+/** RED, AMBER, a fan stop and a noisy channel are states, on until they end; a family NEED and a public alert are
+ *  heard once and stay on the banner until Seen. */
+export type Kind = 'RED' | 'AMBER' | 'FAN' | 'NEED' | 'PUBLIC' | 'NOISE';
 /** One alert from start to end (Unix ms); `to` is unset while it is still on. `paused`: it ended because listening
- *  paused, so `to` is when the phone stopped hearing, not when the alert stopped. */
-export interface Episode { kind: Kind; from: number; to?: number; seen: boolean; paused?: boolean }
-const RANK: Record<Kind, number> = { RED: 0, FAN: 1, AMBER: 2 };
-export const KIND_WORD: Record<Kind, string> = { RED: 'RED', AMBER: 'AMBER', FAN: 'Fan stopped' };
+ *  paused, so `to` is when the phone stopped hearing, not when the alert stopped. `text` and `act`: a message heard
+ *  once, and its "Do now" state. */
+export interface Episode { kind: Kind; from: number; to?: number; seen: boolean; paused?: boolean; text?: string; act?: DoState }
+const RANK: Record<Kind, number> = { RED: 0, FAN: 1, NEED: 2, AMBER: 3, PUBLIC: 4, NOISE: 5 };
+const KEEP = 20;
 
-/** Opens an episode when `kind` turns on and closes the open one when it turns off; keeps the newest 20 that have
- *  ended, and every one still on. */
-export function step(log: Episode[], kind: Kind, on: boolean, now: number) {
-  const open = log.find((e) => e.kind === kind && e.to === undefined);
-  if (on && !open) log.push({ kind, from: now, seen: false });
-  if (!on && open) open.to = now;
-  while (log.length > 20) {
+/** Keeps the newest 20 that have ended, and every one still on. */
+function trim(log: Episode[]) {
+  while (log.length > KEEP) {
     const i = log.findIndex((e) => e.to !== undefined);
     if (i < 0) break;
     log.splice(i, 1);
   }
+}
+
+/** Opens an episode when `kind` turns on and closes the open one when it turns off. */
+export function step(log: Episode[], kind: Kind, on: boolean, now: number) {
+  const open = log.find((e) => e.kind === kind && e.to === undefined);
+  if (on && !open) log.push({ kind, from: now, seen: false });
+  if (!on && open) open.to = now;
+  trim(log);
+}
+
+/** A message heard once (a family NEED, a public alert): on the banner until Seen. */
+export function once(log: Episode[], kind: 'NEED' | 'PUBLIC', text: string, act: DoState, at: number) {
+  log.push({ kind, from: at, to: at, seen: false, text, act });
+  trim(log);
 }
 
 /** Listening paused at `at`: every alert still on ends there, since nothing after it was heard. */
@@ -108,21 +155,28 @@ export function pause(log: Episode[], at: number) {
   for (const e of log) if (e.to === undefined) Object.assign(e, { to: at, paused: true });
 }
 
-/** The banner's episode: the worst one still on and not seen, else the latest one that ended unseen. */
+/** The banner's episode: the worst one still on (or heard once) and not seen, else the latest one that ended unseen. */
 export const shown = (log: Episode[]): Episode | undefined =>
-  log.filter((e) => !e.seen && e.to === undefined).sort((a, b) => RANK[a.kind] - RANK[b.kind])[0] ?? log.filter((e) => !e.seen).at(-1);
+  log.filter((e) => !e.seen && (e.to === undefined || e.text !== undefined)).sort((a, b) => RANK[a.kind] - RANK[b.kind] || b.from - a.from)[0]
+  ?? log.filter((e) => !e.seen).at(-1);
 
-/** "RED 1:05 to 1:06, not seen", "AMBER since 1:02, seen". */
-export const historyLine = (e: Episode) =>
-  `${KIND_WORD[e.kind]} ${e.to === undefined ? `since ${hm(e.from)}` : `${hm(e.from)} to ${hm(e.to)}`}, ${e.seen ? 'seen' : 'not seen'}`;
+/** "RED 1:05 to 1:06, not seen", "AMBER since 1:02, seen", "Family need 1:04: Member 7: ..., not seen". */
+export function historyLine(e: Episode) {
+  const v = { kind: t(`alerts.kind.${e.kind}`), from: hm(e.from), seen: t(e.seen ? 'alerts.seen' : 'alerts.notSeen') };
+  if (e.text !== undefined) return t('alerts.history.once', { ...v, text: e.text.replace(/\.$/, '') });
+  return e.to === undefined ? t('alerts.history.on', v) : t('alerts.history.ended', { ...v, to: hm(e.to) });
+}
 
-const glyph = (k: Kind) => (k === 'FAN' ? '' : `<span aria-hidden="true">${GLYPH[k]}</span> `);
+/** The banner's main line for an alert still on. */
+const onLine = (e: Episode) => (e.kind === 'FAN' ? t('alerts.fanSay') : e.kind === 'NOISE' ? t('alerts.noise') : humLine(e.kind as Tier));
+const ACT: Partial<Record<Kind, DoState>> = { RED: 'RED', AMBER: 'AMBER', FAN: 'FAN', NOISE: 'NOISE' };
+const glyph = (k: Kind) => (k === 'RED' || k === 'AMBER' ? `<span aria-hidden="true">${GLYPH[k]}</span> ` : '');
 const log: Episode[] = [];
 let unseen = 0; // messages heard while the Family tab was not open
 
 /** Fills a list with this session's alerts, newest first (the Settings sheet). */
 export function historyList(ul: HTMLElement) {
-  ul.innerHTML = log.length ? [...log].reverse().map((e) => `<li>${glyph(e.kind)}${esc(historyLine(e))}</li>`).join('') : '<li class="muted">No alerts since this page opened.</li>';
+  ul.innerHTML = log.length ? [...log].reverse().map((e) => `<li>${glyph(e.kind)}${esc(historyLine(e))}</li>`).join('') : `<li class="muted">${esc(t('alerts.history.none'))}</li>`;
 }
 
 /** The Family tab was opened: its count starts again. */
@@ -131,9 +185,9 @@ export function familySeen() {
   $('#familyBadge').hidden = true;
 }
 
-/** Vibrates if the phone can and the user has not turned it off. */
-function buzz(p: number[]) {
-  if (p.length && store.get(VIBRATE_KEY) !== 'off' && typeof navigator.vibrate === 'function') navigator.vibrate(p);
+/** Vibrates if the phone can and the user has not turned it off (Settings, Listen). */
+export function buzz(p: readonly number[]) {
+  if (p.length && store.get(VIBRATE_KEY) !== 'off' && typeof navigator.vibrate === 'function') navigator.vibrate([...p]);
 }
 
 let flashTimer = 0;
@@ -176,42 +230,42 @@ async function notListening(on: boolean) {
     return;
   }
   if (store.get(NOTIFY_KEY) !== 'on') return;
-  const opts = {
-    body: 'The screen is off or another app is in front, so the hum and the fan are not checked and messages may be missed. Tap to listen again.',
-    tag: 'not-listening', requireInteraction: true, renotify: true, vibrate: NOTICE_BUZZ,
-  } as NotificationOptions;
+  const opts = { body: t('alerts.notice.body'), tag: 'not-listening', requireInteraction: true, renotify: true, vibrate: NOTICE_BUZZ } as NotificationOptions;
   if (reg) {
-    await reg.showNotification('STRATUM is not listening', opts);
+    await reg.showNotification(t('alerts.notice.title'), opts);
     // Back already (or listening again) while it was being posted: take it down.
     if (!app.paused || !document.hidden) for (const n of await reg.getNotifications({ tag: 'not-listening' })) n.close();
     return;
   }
-  notice = new Notification('STRATUM is not listening', opts); // desktop browsers without the worker (dev)
+  notice = new Notification(t('alerts.notice.title'), opts); // desktop browsers without the worker (dev)
   notice.onclick = () => { window.focus(); notice?.close(); };
 }
-
-const SAY_STATE: Record<string, string> = {
-  GREEN: plain(TIER_TEXT.GREEN), AMBER: plain(TIER_TEXT.AMBER), RED: plain(TIER_TEXT.RED),
-  NO_HUM: 'NO HUM: no grid hum heard', CALIBRATING: 'Listening: calibrating', PAUSED: 'Paused: not listening',
-};
-const BANNER: Record<Kind, string> = { RED: TIER_TEXT.RED, AMBER: TIER_TEXT.AMBER, FAN: FAN_SAY };
 
 export function mountAlerts() {
   let tier: Tier | undefined, fan: FanReading['state'] | undefined, last = 0;
   const banner = $('#alertBanner'), text = $('#alertBannerText'), when = $('#alertBannerWhen'), badge = $('#familyBadge');
+  // The "Do now" line, under the alert; and the status line under the banner while this phone passes a message on.
+  when.insertAdjacentHTML('beforebegin', '<p id="alertBannerDo"></p>');
+  banner.insertAdjacentHTML('afterend', `<p id="statusLine" class="statusline" role="status" hidden></p>`);
+  const act = $('#alertBannerDo'), status = $('#statusLine');
   // One voice: the inbox and the fan line stop speaking for themselves; the tier line too, once listening (before
   // that it still says why the microphone did not open).
   for (const id of ['#inbox', '#fan']) $(id)?.setAttribute('aria-live', 'off');
-  app.on('listening', () => $('#tier')?.setAttribute('aria-live', 'off'));
+  app.on('listening', (on) => { if (on) $('#tier')?.setAttribute('aria-live', 'off'); });
 
   const render = () => {
     const e = shown(log);
     banner.hidden = !e;
     if (!e) return;
-    const on = e.to === undefined, html = on ? esc(BANNER[e.kind]).replace(/^([●▲■○]) /, '<span aria-hidden="true">$1</span> ') : `${glyph(e.kind)}${esc(historyLine(e))}`;
+    const on = e.to === undefined, heard = e.text !== undefined;
+    const html = heard ? esc(e.text!) : on ? esc(onLine(e)).replace(/^([●▲■○]) /, '<span aria-hidden="true">$1</span> ') : `${glyph(e.kind)}${esc(historyLine(e))}`;
     if (text.innerHTML !== html) text.innerHTML = html;
-    banner.dataset.tier = on ? (e.kind === 'AMBER' ? 'AMBER' : 'RED') : '';
-    when.textContent = e.paused ? `Listening paused at ${hm(e.to!)}. Tap Seen to clear it.` : !on ? 'This alert has ended. Tap Seen to clear it.' : `Since ${hm(e.from)}.${e.kind === 'AMBER' ? '' : ' Buzzes again every 30 s until you tap Seen.'}`;
+    banner.dataset.tier = !(on || heard) ? '' : e.kind === 'AMBER' ? 'AMBER' : e.kind === 'NOISE' || e.kind === 'PUBLIC' ? '' : 'RED';
+    const a = e.act ?? ACT[e.kind];
+    act.textContent = (on || heard) && a ? doNow(a) : '';
+    act.hidden = !act.textContent;
+    when.textContent = heard ? t('alerts.when.heard', { time: hm(e.from) }) : e.paused ? t('alerts.when.paused', { time: hm(e.to!) })
+      : !on ? t('alerts.when.ended') : t(e.kind === 'RED' || e.kind === 'FAN' ? 'alerts.when.repeat' : 'alerts.when.on', { time: hm(e.from) });
   };
   /** After each reading or fan state: the episodes, the cue, the 30 s repeat (buzz, flash and a pulse on the banner). */
   const update = (c: Cue | null) => {
@@ -221,7 +275,7 @@ export function mountAlerts() {
     step(log, 'FAN', fan === 'STOPPED', now);
     fire(c);
     if (c?.urgent) last = now;
-    const urgent = log.some((e) => e.to === undefined && !e.seen && e.kind !== 'AMBER');
+    const urgent = log.some((e) => e.to === undefined && !e.seen && (e.kind === 'RED' || e.kind === 'FAN'));
     const again = repeatBuzz(tier, fan, !urgent, now - last);
     if (again) {
       buzz(again);
@@ -241,9 +295,14 @@ export function mountAlerts() {
   };
 
   // A state is said once it has held: flips in a noisy room are not read out one by one. Off the Listen tab only the
-  // warnings, a pause and listening again (calibrating) are said.
+  // warnings, a recovery, a pause and listening again (calibrating) are said.
+  let saidTier: Tier | undefined, first = false;
+  app.on('listening', (on) => (first = on));
   const hold = holder((s) => {
-    if ((s !== 'GREEN' && s !== 'NO_HUM') || !$('#screen-listen').hidden) say(SAY_STATE[s], s === 'RED');
+    const { line, better } = heldLine(saidTier, s, first);
+    if (isTier(s)) saidTier = s;
+    first = false;
+    if (better || (s !== 'GREEN' && s !== 'NO_HUM') || !$('#screen-listen').hidden) say(line, s === 'RED');
   });
   app.on('reading', (r: Reading) => {
     const c = tierCue(tier, r.tier);
@@ -254,7 +313,7 @@ export function mountAlerts() {
   app.on('fan', (r: FanReading | null) => { const c = fanCue(fan, r?.state); fan = r?.state; update(c); });
   app.on('paused', (p: Paused) => {
     // Nothing is heard while paused: no alert is shown as still on, and none buzzes again.
-    tier = fan = undefined;
+    tier = fan = saidTier = undefined;
     pause(log, p.at);
     render();
     hold('PAUSED');
@@ -262,22 +321,37 @@ export function mountAlerts() {
   });
   app.on('resumed', () => void noticeNow(false));
 
+  // The send path's cues (CUES).
+  app.on('sent', () => buzz(CUES.sent.buzz));
+  app.on('relaying', (on) => {
+    status.textContent = on ? t('alerts.relaying') : '';
+    status.hidden = !on;
+  });
+  app.on('noise', (n: Noise) => {
+    step(log, 'NOISE', n.noisy, n.at);
+    render();
+  });
+
   const count = () => {
     if (!$('#screen-family').hidden) return;
-    badge.innerHTML = `${++unseen}<span class="sr-only"> new</span>`;
+    badge.innerHTML = `${++unseen}<span class="sr-only">${esc(t('alerts.newCount'))}</span>`;
     badge.hidden = false;
   };
-  app.on('arrival', ({ decoded: d, at }: Heard) => { fire(arrivalCue(d, at)); count(); });
-  const alerts = new Map<string, Set<number>>(), buzzed = new Set<string>();
+  app.on('arrival', ({ decoded: d, at }: Heard) => {
+    fire(arrivalCue(d, at));
+    if (d.type === TYPES.NEED) { once(log, 'NEED', arrivalLine(d), 'NEED', at); render(); }
+    count();
+  });
+  // Public alerts: forgeable, so shown on the banner and said, never buzzed; each distinct sending phone is counted.
+  const phones = new Map<string, Set<number>>();
   app.on('packet', ({ decoded: d, at }: Heard) => {
-    const tally = senders(alerts, d).replace(/^ · /, '');
-    const c = publicCue(d, app.member, tally, at);
+    const key = `${d.type}:${d.payload.code}:${d.payload.level}:${d.payload.sector}`, set = phones.get(key) ?? new Set<number>();
+    const c = publicCue(d, app.member, set.size + Number(!set.has(d.payload.member)), at);
     if (!c) return;
-    // Forgeable: buzz only the first time its type, code and place are heard, so one phone cannot buzz everyone again and again.
-    const key = `${d.type}:${d.payload.code}:${d.payload.level}:${d.payload.sector}`;
-    if (buzzed.has(key)) c.buzz = [];
-    buzzed.add(key);
+    phones.set(key, set.add(d.payload.member));
     fire(c);
+    once(log, 'PUBLIC', publicLine(d, set.size), d.type === TYPES.HOLD_WATER ? 'HOLD_WATER' : 'ROUTE', at);
+    render();
     count();
   });
 }

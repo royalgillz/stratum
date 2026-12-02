@@ -1,10 +1,21 @@
 // Fan-stop alert on the Listen tab, driven through the page by a synthetic microphone:
 // steady noise (the fan) over a faint floor (the room), then the fan stops.
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { expectSoundLayout } from './layout.ts';
 
 const STOPPED = 'FAN STOPPED: the air may stop moving. Check the fan and the vents, and move to moving air if you feel unwell. · LIVE';
+
+/** The fan test log, from Settings (Listen and alerts): its CSV lines. */
+async function fanLog(page: Page) {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByText('Fan test log (for testers)').click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save fan log' }).click();
+  const csv = readFileSync(await (await download).path(), 'utf8').split('\n');
+  await page.keyboard.press('Escape');
+  return csv;
+}
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`${scheme}: a fan heard running, then stopped, raises the alert within 5 s`, async ({ page }) => {
@@ -44,6 +55,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(fan).toHaveText(STOPPED, { timeout: 5_000 });
     expect(Date.now() - stoppedAt).toBeLessThanOrEqual(5_000);
     expect(await page.evaluate(() => (window as unknown as { buzz: unknown[] }).buzz)).toHaveLength(1);
+    await expect(page.locator('#alertBannerDo')).toHaveText('Do now: Check the fan and the vents. Move to moving air if you feel unwell.');
 
     // The alert reads as an alert, fits the screen and keeps the hum line above it.
     const s = await fan.evaluate((e) => {
@@ -54,18 +66,15 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(s.weight).toBeGreaterThanOrEqual(700);
     expect(s.color).not.toBe(s.bg);
     expect(s.below).toBe(true);
-    await page.getByText('Fan test log').click();
-    await expect(page.getByRole('button', { name: 'Save fan log' })).toBeVisible();
-    const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Save fan log' }).click();
-    const csv = readFileSync(await (await download).path(), 'utf8').split('\n');
+    const csv = await fanLog(page);
     expect(csv[0]).toBe('time,t_s,level_db,baseline_db,floor_db,running_db,steady,state');
     expect(csv.at(-1)).toMatch(/,STOPPED$/);
     await expectSoundLayout(page);
 
     // A muted microphone gives no readings: listening pauses, and the fan line waits instead of keeping the old state.
     await page.evaluate(() => (window as unknown as { mute(): void }).mute());
-    await expect(page.locator('#tier')).toHaveText('PAUSED: not listening', { timeout: 5_000 });
+    await expect(page.locator('#tier')).toHaveText('PAUSED', { timeout: 5_000 });
+    await expect(page.locator('#state')).toHaveText('Not listening');
     await expect(fan).toHaveText('Fan: paused');
     await expect(fan).not.toHaveClass('STOPPED');
     await expectSoundLayout(page);
@@ -105,10 +114,7 @@ test('the in-world hum alone is not a fan, and a hum cut is not a fan stop', asy
   await page.evaluate(() => (window as unknown as { humCut(): void }).humCut());
   await page.waitForTimeout(6_000); // past the 5 s mark for a stop
   await expect(fan).toHaveText('Fan: listening for a steady fan · LIVE');
-  await page.getByText('Fan test log').click();
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save fan log' }).click();
-  const rows = readFileSync(await (await download).path(), 'utf8').split('\n').slice(1);
+  const rows = (await fanLog(page)).slice(1);
   expect(rows.length).toBeGreaterThan(150);
   expect(new Set(rows.map((r) => r.split(',').at(-1)))).toEqual(new Set(['LISTENING']));
 });
