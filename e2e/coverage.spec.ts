@@ -21,6 +21,7 @@ for (const scheme of ['light', 'dark'] as const) {
     });
 
     test('from home; a summary strip and the real-data tiles first, every tile labelled; fifteen cards under the four verbs, ids kept, a flat list after', async ({ page }) => {
+      test.setTimeout(60_000); // about 200 checks: fifteen cards, each read in full
       await page.goto('/', { waitUntil: 'domcontentloaded' });
       await page.getByRole('main').getByRole('link', { name: 'See the evidence' }).click();
       await expect(page.getByRole('heading', { name: 'Evidence: the coverage matrix', level: 1 })).toBeVisible();

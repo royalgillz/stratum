@@ -51,7 +51,10 @@ if (stopped) {
   btn.onclick = () => stop(!stopped);
   // A loop that runs by itself stops at the first focus move, key press or touch elsewhere (house rule for auto-play).
   for (const t of ['focusin', 'keydown', 'pointerdown']) addEventListener(t, (e) => { if (e.target !== btn && !stopped) stop(true); }, true);
-  document.addEventListener('visibilitychange', () => (document.hidden ? clearTimeout(timer) : stopped || play()));
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(timer); // never two timers, however the events arrive
+    if (!document.hidden && !stopped) play();
+  });
 }
 
 // What each engine adds: everything on against one engine off (SIMULATED, harness:ablations).
