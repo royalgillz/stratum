@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="330" viewBox="0 0 640 330" role="img" aria-labelledby="title desc">
+<title id="title">STRATUM against the Directorate's rule, SIMULATED</title>
+<desc id="desc">Worst-off tenth: need met. Directorate 66%, STRATUM 85%. Power cuts warned 10 min ahead. Directorate 0%, STRATUM 40%. In the stress week the warning gain is gone (0% vs 0%). SIMULATED, District 7, 7-day week, 20 seeds.</desc>
+<g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" fill="#111">
+<text x="0" y="22" font-size="18" font-weight="600">Worst-off tenth: need met</text>
+<text x="0" y="44" font-size="13" fill="#5a5a5a">SIMULATED, District 7, 7-day week, 20 seeds</text>
+<text x="120" y="77" font-size="15" font-weight="400" text-anchor="end">Directorate</text>
+<rect x="132" y="62" width="480" height="20" rx="4" fill="#e9ebef"/>
+<path d="M132 62h313.6a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4h-313.6z" fill="#8a8f98"/>
+<text x="457.6" y="77" font-size="15" font-weight="400">66%</text>
+<text x="120" y="107" font-size="15" font-weight="700" text-anchor="end">STRATUM</text>
+<rect x="132" y="92" width="480" height="20" rx="4" fill="#e9ebef"/>
+<path d="M132 92h403.6a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4h-403.6z" fill="#1a4fa0"/>
+<text x="547.6" y="107" font-size="15" font-weight="700">85%</text>
+<text x="132" y="128" font-size="11" fill="#5a5a5a">0%</text>
+<text x="612" y="128" font-size="11" fill="#5a5a5a" text-anchor="end">100%</text>
+<text x="0" y="186" font-size="18" font-weight="600">Power cuts warned 10 min ahead</text>
+<text x="0" y="208" font-size="13" fill="#5a5a5a">SIMULATED, District 7, 7-day week, 20 seeds</text>
+<text x="120" y="241" font-size="15" font-weight="400" text-anchor="end">Directorate</text>
+<rect x="132" y="226" width="480" height="20" rx="4" fill="#e9ebef"/>
+<text x="140.0" y="241" font-size="15" font-weight="400">0%</text>
+<text x="120" y="271" font-size="15" font-weight="700" text-anchor="end">STRATUM</text>
+<rect x="132" y="256" width="480" height="20" rx="4" fill="#e9ebef"/>
+<path d="M132 256h188.0a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4h-188.0z" fill="#1a4fa0"/>
+<text x="332.0" y="271" font-size="15" font-weight="700">40%</text>
+<text x="132" y="292" font-size="11" fill="#5a5a5a">0%</text>
+<text x="612" y="292" font-size="11" fill="#5a5a5a" text-anchor="end">100%</text>
+<text x="0" y="320" font-size="14" fill="#5a5a5a">In the stress week the warning gain is gone (0% vs 0%)</text>
+</g>
+</svg>

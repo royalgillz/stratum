@@ -1,0 +1,31 @@
+/* Explainer cards, 1600 x 900, STRATUM's dark tokens (src/district/judge.css). Rendered by cards.mjs. */
+:root {
+  --fg: #eee; --bg: #121212; --surface: #1d1e21; --muted: #adadad; --line: #3a3b40; --accent: #8ab4ff;
+  --green: #6fdc8c; --amber: #ffc94d; --red: #ff8a80;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "Roboto Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  position: relative; width: 1600px; height: 900px; padding: 88px 120px 120px;
+  display: grid; grid-template-columns: 300px 1fr; gap: 96px; align-items: center;
+  background: var(--bg); color: var(--fg); font-family: var(--font); line-height: 1.4;
+}
+.icon { display: grid; place-items: center; width: 300px; height: 300px; color: var(--accent); background: var(--surface); border: 1px solid var(--line); border-radius: 48px; }
+.icon svg, .icon img { width: 184px; height: 184px; }
+.kicker { margin: 0 0 16px; font-size: 24px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 0 0 24px; font-size: 68px; line-height: 1.08; letter-spacing: -0.01em; text-wrap: balance; }
+.say { margin: 0 0 48px; max-width: 30em; font-size: 29px; color: var(--fg); }
+.figure { padding: 4px 0 4px 32px; border-left: 6px solid var(--accent); }
+.num { margin: 0 0 4px; font-size: 60px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.num.mono { font-family: var(--mono); font-weight: 600; }
+.what { margin: 0 0 14px; max-width: 36em; font-size: 25px; }
+.src { margin: 0; font-size: 21px; color: var(--muted); }
+.amber { color: var(--amber); }
+/* Label chips, one shape per source: LIVE filled, REPLAY outlined, SIMULATED dashed. */
+.chip { display: inline-block; margin-right: 10px; padding: 1px 14px; border: 2px solid var(--fg); border-radius: 999px; font-size: 19px; font-weight: 700; letter-spacing: 0.06em; color: var(--fg); }
+.chip.live { background: var(--fg); color: var(--bg); }
+.chip.sim { border-style: dashed; }
+footer { position: absolute; left: 120px; right: 120px; bottom: 48px; display: flex; justify-content: space-between; font-size: 20px; color: var(--muted); }
+footer b { color: var(--fg); letter-spacing: 0.08em; }
