@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createDecoder, encode, TYPES, type Decoded } from '../core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import { createRelay } from '../core/relay/relay.ts';
-import { CODEBOOK, message, type KeyChoice } from './codebook.ts';
+import { ICON_NAMES } from '../shared/icons.ts';
+import { CODEBOOK, HEARD_YOU, message, ON_MY_WAY, refOf, replyMessage, replyTally, type KeyChoice } from './codebook.ts';
 
 describe('phone codebook', () => {
   it('has unique code bytes, each 0 to 255', () => {
@@ -60,6 +61,35 @@ describe('phone codebook', () => {
     const a = relay.hear(bytes, d, { state: 'LIVE', tier: 'GREEN' }, now); // unlike a grid alert, no tracker check
     expect(a && 'send' in a && a.send[16]).toBe(2);
     expect(relay.hear(bytes, d, { state: 'LIVE', tier: 'GREEN' }, now)).toEqual({ cancel: (a as { id: string }).id }); // heard twice: silent
+  });
+
+  it('draws every entry with an icon from the shared set', () => {
+    for (const e of CODEBOOK) expect(ICON_NAMES).toContain(e.icon);
+  });
+
+  it('has two tapped replies, Heard you and On my way, as family-only OK codes', () => {
+    expect(CODEBOOK.filter((e) => e.reply).map((e) => [e.code, e.type, e.label, e.keys])).toEqual([
+      [HEARD_YOU, 'OK', 'Heard you', ['family']], [ON_MY_WAY, 'OK', 'On my way', ['family']],
+    ]);
+  });
+
+  it('a reply round-trips with the 16-bit reference to the message it answers: its member byte, then its nonce\'s last byte', async () => {
+    const fam = (await deriveKeys('abandon ability able about above absent', 'family')) as KeySet, pub = await publicKeys();
+    const now = Date.now(), minute = Math.floor(now / 60000);
+    const need = await encode(fam, { type: TYPES.NEED, minute, nonce: 0xabcdef, hops: 3, payload: { member: 202, code: 0x21, level: 5, sector: 1, flags: 0, value: 2 } });
+    const ref = refOf(202, need);
+    expect(ref).toBe((202 << 8) | 0xef);
+    const m = replyMessage(ON_MY_WAY, ref, 9); // no place chosen: level 0, never a guessed one
+    const bytes = await encode(fam, { type: m.type, minute, nonce: 1, hops: 3, payload: m.payload });
+    const d = (await createDecoder([fam], pub)(bytes, now)) as Decoded;
+    expect([d.type, d.keySet, d.payload.member, d.payload.code, d.payload.value, d.payload.level]).toEqual([TYPES.OK, 'family', 9, ON_MY_WAY, ref, 0]);
+    expect(replyMessage(HEARD_YOU, ref, 9, 3, 2).payload).toMatchObject({ level: 3, sector: 2, code: HEARD_YOU });
+  });
+
+  it('"Heard by N" counts distinct replying members, and how many of them are on their way', () => {
+    expect(replyTally([])).toEqual({ heard: 0, onWay: 0 });
+    const r = [{ member: 4, code: HEARD_YOU }, { member: 4, code: HEARD_YOU }, { member: 5, code: ON_MY_WAY }, { member: 4, code: ON_MY_WAY }, { member: 6, code: HEARD_YOU }];
+    expect(replyTally(r)).toEqual({ heard: 3, onWay: 2 });
   });
 
   it('sends power on from the box, 0 for an empty or invalid count', () => {
