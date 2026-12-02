@@ -27,7 +27,8 @@ function repo(files: Record<string, string>, message = 'Fixture') {
 const run = (script: string, args: string[], cwd: string, input = '') =>
   spawnSync(process.execPath, [resolve('scripts', script), ...args], { cwd, input, encoding: 'utf8' });
 
-describe('check.mjs em-dash scan', () => {
+// Each test spawns git and node several times, which takes seconds on Windows; the 5 s default fails under load.
+describe('check.mjs em-dash scan', { timeout: 30_000 }, () => {
   it('fails on an em-dash in any tracked or new text file, ROADMAP.md and a .yml included, and spares vendored files', () => {
     const { dir } = repo({
       'ROADMAP.md': `# Roadmap\nNow ${EM} later\n`,
@@ -51,7 +52,7 @@ describe('check.mjs em-dash scan', () => {
   });
 });
 
-describe('words.mjs word check', () => {
+describe('words.mjs word check', { timeout: 30_000 }, () => {
   const list = join(mkdtempSync(join(tmpdir(), 'stratum-list-')), 'words');
   made.push(dirname(list));
   writeFileSync(list, `# fixture list\n\n\\b${WORD.toLowerCase()}\\b\n`);

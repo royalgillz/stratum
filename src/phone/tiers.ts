@@ -1,4 +1,4 @@
-// Tier words and the deviation line, shared by the phone Listen tab and judge mode so both say the same thing.
+// Tier words and the deviation line for the phone Listen tab (judge mode keeps its own in src/district/judge-text.ts).
 import enf from '../../public/evidence/enf-whu.json'; // bundled at build time, so the REPLAY figures show offline
 
 /** NO_HUM is grey and never a tier: no hum heard says nothing about the grid. */

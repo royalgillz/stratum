@@ -106,7 +106,7 @@ test('a silenced microphone shows PAUSED and Resume listening, never NO HUM; the
   await expect(btn).toBeDisabled();
   await expect(tier).toHaveText('Calibrating…', { timeout: 10_000 }); // the hum is heard again
   await expect(fan).toHaveText('Fan: listening for a steady fan · LIVE');
-  expect(await tiers(page)).not.toContain('NO HUM');
+  expect((await tiers(page)).join(' | ')).not.toContain('NO HUM'); // the tier reads "○ NO HUM", so match inside each text
   await expectSoundLayout(page);
 
   const csv = await saveLog(page);
@@ -206,6 +206,6 @@ test('interrupted sound, a muted track and a stopped microphone pause with no au
   });
   expect(lines).toBe(1);
   await expect(tier).toHaveText('Calibrating…', { timeout: 10_000 });
-  expect(await tiers(page)).not.toContain('NO HUM');
+  expect((await tiers(page)).join(' | ')).not.toContain('NO HUM'); // the tier reads "○ NO HUM", so match inside each text
   await expectSoundLayout(page);
 });

@@ -63,7 +63,7 @@ html:has(> body.judge) { overflow-anchor: none; scroll-padding-top: 10rem; }
 #chapters [data-on=GREEN] .ch-glyph { color: var(--green); }
 #chapters [data-on=AMBER] .ch-glyph { color: var(--amber); }
 #chapters [data-on=RED] .ch-glyph { color: var(--red); }
-#step { flex-basis: 100%; margin: 0; font-size: var(--step--1); font-variant-numeric: tabular-nums; }
+.judge #step { flex-basis: 100%; margin: 0; font-size: var(--step--1); font-variant-numeric: tabular-nums; }
 /* The drawn phone: the shared tier card and hum gauge, the inbox, the REPLAY line behind a disclosure. */
 .judge .phone { grid-area: phone; padding: 14px 12px; border: 10px solid var(--case); border-radius: 32px; background: var(--surface-2); overflow-wrap: anywhere; }
 .judge .ph-top { margin: 0 0 6px; font-size: var(--step--1); font-weight: 700; letter-spacing: 0.04em; color: var(--muted); text-align: center; }

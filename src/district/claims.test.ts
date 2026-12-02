@@ -1,11 +1,12 @@
 // Claims are tests: each headline number, wherever the README, the home page, judge mode's script and docs/coverage.md
 // state it, must match the published evidence files; and every declared win and loss must still hold in those files,
 // so a regenerated file that drops one fails here (npm test exits non-zero).
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Evidence } from '../../harness/summary.ts';
 import type { AdapterId } from '../core/contracts.ts';
 import { upTo, type Ablations } from './charts.ts';
+import { CHAPTERS, READY_CAPTION, STILL_MISSING } from './judge-script.ts';
 import { GROUPS, PROBLEMS, winner } from './problems.ts';
 
 const read = (f: string) => readFileSync(f, 'utf8'); // vitest runs from the repo root
@@ -28,8 +29,8 @@ const TEXT = {
   README: plain(read('README.md')),
   home: plain(read('index.html')),
   'docs/coverage.md': plain(read('docs/coverage.md')),
-  // Judge mode's captions, wherever its files keep them (judge.ts today; a script module may hold them later).
-  judge: plain(readdirSync('src/district').filter((f) => /^judge.*\.ts$/.test(f) && !f.endsWith('.test.ts')).map((f) => read(`src/district/${f}`)).join(' ')),
+  // Judge mode's captions and end card as shown: judge-script.ts builds them from template strings, so its source text would not match.
+  judge: plain([READY_CAPTION, ...CHAPTERS.flatMap((c) => c.lines.map(([, line]) => line)), STILL_MISSING].join(' ')),
 };
 type Where = keyof typeof TEXT;
 
@@ -54,7 +55,7 @@ const CLAIMS: [string, Partial<Record<Where, string[]>>][] = [
     README: [`the warning gain is gone, ${pc(warnedStress.s)} under both`],
     home: [`${pc(warnedStress.s)} vs ${pc(warnedStress.d)} of power cuts warned in the stress week`],
     'docs/coverage.md': [`against STRATUM: Directorate ${f2(warnedStress.d)}, STRATUM ${f2(warnedStress.s)}, the warning gain is gone`],
-    judge: [`In the stress week both warn ${pc(warnedStress.s)}`],
+    judge: [`neither rule warned a cut 10 minutes ahead (STRATUM ${pc(warnedStress.s)}, the Directorate ${pc(warnedStress.d)}`],
   }],
   ['the worst-off tenth stays ahead by less in the stress week', {
     README: [`stays ahead by less: Directorate ${pc(worstStress.d)}, STRATUM ${pc(worstStress.s)}`],

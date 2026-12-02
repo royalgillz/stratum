@@ -1,5 +1,5 @@
-/* District 7 and the coverage matrix: judge.css supplies the tokens, themes and buttons; this adds District 7's layout
-   and map (rules scoped to its own ids and classes) and, further down, the coverage matrix's cards and charts. */
+/* District 7: judge.css supplies the tokens, themes and buttons; this adds District 7's layout and map (rules scoped to
+   its own ids and classes). The evidence page has its own sheet, coverage.css. */
 @import './judge.css'; /* imported, not linked: a built page puts linked sheets after its own, which would undo these overrides */
 body { max-width: 110rem; }
 input, select { font: inherit; min-height: 44px; padding: 0 8px; color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; }
@@ -171,21 +171,8 @@ tbody th { font-weight: 400; }
 .list { padding-left: 1.2em; margin: 0; }
 .list li { margin: 4px 0; overflow-wrap: anywhere; }
 
-/* Coverage matrix: one card per problem, as many columns as fit. */
-.cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 16px; align-items: start; }
-.card { border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 16px 8px; background: var(--surface); overflow-wrap: break-word; }
-.card h2 { font-size: 1.1rem; margin: 12px 0 4px; }
-.card p { margin: 6px 0; }
-.card th[scope=row] { width: 40%; }
 /* Values wrap between number and unit, so a long figure never widens a narrow screen. */
-.card td, #metrics td { white-space: normal; }
-/* Result first: the seven-day wins and the stress-week losses as two panels of the same size and weight, side by side when they fit. */
-#glance { list-style: none; padding: 0; max-width: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); gap: var(--gap) 24px; }
-#glance > li { margin: 0; grid-column: 1 / -1; }
-#glance > li.wins, #glance > li.losses { grid-column: auto; padding: 12px 16px; border: 1px solid var(--line); border-top: 4px solid var(--green); border-radius: var(--radius); background: var(--surface); }
-#glance > li.losses { border-top-color: var(--amber); }
-#glance .lead { margin: 0 0 8px; font-size: 1.05rem; }
-#glance .list li { margin: 6px 0; }
+#metrics td { white-space: normal; }
 /* Wider fonts (Linux CI) can make one long word wider than a 369 px column: let it break there. */
 @media (max-width: 480px) {
   tbody th { overflow-wrap: anywhere; hyphens: none; } /* column heads are single words; a hyphen mid-word ("wa- ter") reads as a typo */
@@ -193,46 +180,10 @@ tbody th { font-weight: 400; }
   #metrics .metric { font-size: .85rem; } /* every number keeps its metric on a phone too */
   #metrics th b { hyphens: auto; hyphenate-limit-chars: 10 4 4; } /* only a long title word ("neighbourhood" at 344 px) breaks, at a real hyphen */
 }
-/* Coverage matrix header: the title and the page links share one line. */
+/* Header: the title and any links beside it share one line. */
 header { padding-top: 8px; }
 header > h1, header > nav { display: inline-block; vertical-align: middle; margin-right: 1rem; }
 header > h1 { font-size: 1.4rem; }
 header > p { max-width: none; }
 
-/* Coverage charts: two validated series hues (dataviz reference palette, slots 1 and 2), stepped for each theme.
-   Shapes carry identity too: the Directorate a square, STRATUM a circle. */
-:root { --s-d: #eb6834; --s-s: #2a78d6; }
-@media (prefers-color-scheme: dark) { :root { --s-d: #d95926; --s-s: #3987e5; } }
-.mk { vertical-align: -2px; overflow: visible; margin-right: 4px; }
-.mk-d { fill: var(--s-d); stroke: var(--bg); stroke-width: 2; }
-.mk-s { fill: var(--s-s); stroke: var(--bg); stroke-width: 2; }
-.mk-best { fill: none; stroke: var(--fg); stroke-width: 2; }
-.db-list, .sw-charts { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 8px 24px; }
-.db { border-bottom: 1px solid var(--line); padding-bottom: 6px; min-width: 0; }
-.db-h { margin: 4px 0; font-size: 0.9rem; overflow-wrap: break-word; }
-.db-plot { padding: 0 10px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-.db-v { position: relative; display: block; width: max-content; max-width: 100%; }
-.db-svg { display: block; overflow: visible; }
-.db-track { stroke: var(--line); stroke-width: 1; }
-.db-bar { stroke: var(--muted); stroke-width: 2; }
-.engine h3, .sweep h3 { margin-top: 16px; }
-.engine li.cross { list-style-type: square; }
-.sw-chart { min-width: 0; }
-.sw-chart h4 { font-size: 0.9rem; font-weight: 400; margin: 8px 0 4px; }
-.sw-svg { display: block; width: 100%; max-width: 30rem; height: auto; font: 12px system-ui, sans-serif; }
-.sw-svg .grid { stroke: var(--line); stroke-width: 1; }
-.sw-svg .ax { fill: var(--muted); }
-.sw-svg polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.ln-d { stroke: var(--s-d); } .ln-s { stroke: var(--s-s); }
-.wh-d { stroke: var(--s-d); stroke-width: 1.5; } .wh-s { stroke: var(--s-s); stroke-width: 1.5; }
-.sw-svg .hit { fill: transparent; }
-.sw-chart td { white-space: normal; } /* a long 95% interval wraps at its spaces, so an open table fits its card */
-.sw-svg .tie { fill: none; stroke: var(--s-d); stroke-width: 2; }
 summary { min-height: 44px; line-height: 44px; cursor: pointer; } /* a 44 px touch target that keeps its disclosure triangle */
-/* High Contrast: the shapes keep identity in system colours, the Directorate's square hollow and its line dashed. */
-@media (forced-colors: active) {
-  .mk, .db-svg, .sw-svg { forced-color-adjust: none; }
-  .mk-d { fill: Canvas; stroke: CanvasText; } .mk-s { fill: CanvasText; stroke: Canvas; }
-  .mk-best, .db-bar, .ln-d, .ln-s, .wh-d, .wh-s, .sw-svg .tie { stroke: CanvasText; } .db-track, .sw-svg .grid { stroke: GrayText; }
-  .ln-d { stroke-dasharray: 6 3; } .sw-svg .ax { fill: CanvasText; }
-}

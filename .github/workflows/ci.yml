@@ -15,7 +15,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20 # npm test about 2 min and test:slow about 4 to 7 min on a laptop
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,8 +35,20 @@ jobs:
         run: npx vite build
       - name: Release guard (no keys, .env files, spikes or local-only files in dist)
         run: npm run guard:dist
-      - name: Evidence regenerates unchanged
-        run: npm run evidence:check
+
+  # Every published evidence file regenerated and compared byte for byte: about an hour (the sweeps alone take most of it).
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Evidence regenerates unchanged (enf-whu is skipped: its recordings are not committed)
+        run: npm run evidence:check -- --jobs 4
 
   e2e:
     runs-on: ubuntu-latest
