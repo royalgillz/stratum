@@ -36,6 +36,34 @@ export const PROBLEMS: Problem[] = [
   p('p15', 'Plan the mass return', 'Modelled', 'Daily return slots by lottery, with debt that starts higher for deeper levels, families whole', 'the worst level\'s mean wait for a slot', 'lower', 'SIMULATED (district)'),
 ];
 
+/** Each problem's question, quoted from the brief (docs/problem-statement.md), and where it shows on screen (docs/coverage.md). */
+export const BRIEF: Record<AdapterId, { asks: string; onScreen: string }> = {
+  p01: { asks: "Blackouts in the deep levels now last for days, and no one knows when the next one will hit. How would you warn people before the power or air cuts out?", onScreen: "the phone's Listen tab (tier and hum gauge) and Ledger tab (cut odds per level); judge mode; District 7" },
+  p02: { asks: "When power runs short, the Directorate decides who keeps the lights, and the deep levels always lose. How would you share power, water and food fairly when there isn't enough to go around?", onScreen: "the phone's Report tab (requests); District 7 (heard by sound, results)" },
+  p03: { asks: "The geothermal plants are aging and the deep levels get hotter every year, while the cooling fans fall further behind. How would you keep the lower levels livable?", onScreen: 'District 7 (cross-section, results)' },
+  p04: { asks: "Water recyclers in the lower levels are breaking down, and what comes through the taps is making people sick. How would you catch bad water before people drink it?", onScreen: "the phone's Report tab (reports and a public HOLD WATER alert); District 7 (heard by sound)" },
+  p05: { asks: "Waste and sewage back up into the old tunnels, and one flooded section can cut off a whole neighborhood. How would you keep the tunnels safe to live and move through?", onScreen: "the phone's Report tab (reports and a public ROUTE alert); District 7" },
+  p06: { asks: "The Hollow was dug for millions, not billions, and families are packed into rooms meant for one. How would you find or make more space, or help people share what little there is?", onScreen: 'District 7 (results)' },
+  p07: { asks: "The Directorate controls the network and can shut it down whenever it wants. How would people organize, share information or call for help without it?", onScreen: "the phone's Report tab (sends) and Listen tab (passes messages on); District 7" },
+  p08: { asks: "When a blackout hits, families split across levels have no way to know if each other are okay. How would you reconnect them?", onScreen: "the phone's Family tab (board and inbox); District 7 (family board)" },
+  p09: { asks: "Lung sickness is spreading through the lower levels, and the Directorate's numbers don't match what people see. How would you track the real outbreak and get supplies where they're needed?", onScreen: "the phone's Report tab (sick reports with a people count); District 7 (cases heard by sound)" },
+  p10: { asks: "Medicine runs out in the deep levels first, and the nearest clinic can be levels away. How would you get basic care to people who can't reach it?", onScreen: "the phone's Care tab (Breath Count, medicine request); District 7" },
+  p11: { asks: "A lifetime without sunlight changes sleep, mood and the body, and no one is measuring it. How would you track and treat what living underground does to people?", onScreen: 'District 7 (results)' },
+  p12: { asks: "If the central farms cut off a neighborhood, it has days of food left. How would a neighborhood grow and share its own food?", onScreen: "the phone's Report tab (food requests); District 7" },
+  p13: { asks: "Many residents believe the surface has healed, and the Directorate insists the air up there would kill you in minutes. How would you prove whether it's safe, and get the true answer to everyone?", onScreen: "District 7 (ledger panel, Send ledger digest); the phone's Family inbox (digest heard)" },
+  p14: { asks: "Going back up will not happen all at once, and the first people to try will need suits, domes or sealed outposts. How would you figure out which option works and who should try it first?", onScreen: 'District 7 (results)' },
+  p15: { asks: "If the surface really is safe, hundreds of millions will want to go back up. How would you plan that move?", onScreen: 'District 7 (results)' },
+};
+
+/** The loop's four verbs, each with the problems it carries. Hear and Prove are the Witness engine, Pass on is Mesh,
+ *  Share fairly is Fair Share (the ablation mapping in docs/coverage.md; claims.test.ts checks it). */
+export const GROUPS: { verb: string; what: string; ids: AdapterId[] }[] = [
+  { verb: 'Hear', what: 'The hum tracker on the phone', ids: ['p01'] },
+  { verb: 'Prove', what: "Witness: a change detector and a ledger that keeps what people measured beside what was announced", ids: ['p04', 'p09', 'p13', 'p14'] },
+  { verb: 'Pass on', what: 'Mesh: short signed messages carried by sound, phone to phone', ids: ['p07', 'p08', 'p10'] },
+  { verb: 'Share fairly', what: 'Fair Share: life floors first, then the worst-off', ids: ['p02', 'p03', 'p05', 'p06', 'p11', 'p12', 'p15'] },
+];
+
 export const TIERS = ['Live', 'Modelled', 'Thin', 'Roadmap'] as const;
 export const badges = (tier: string) => TIERS.filter((t) => tier.includes(t));
 

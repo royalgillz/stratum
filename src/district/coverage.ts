@@ -1,11 +1,14 @@
-// Coverage matrix page: the fifteen problems with tier, mechanism, the harness's headline metric under both
-// policies, and the REPLAY scores, read from the evidence files the harness writes. Outside src/core.
+// Coverage matrix page (the evidence): a summary strip, the real-data tiles, the dumbbells as the glance, the results
+// against us, the fifteen problems under the loop's verbs, the rule on small numbers, engines and sweeps, all read from
+// the evidence files the harness writes. Outside src/core.
 import type { Evidence, Summary } from '../../harness/summary.ts';
+import type { Label } from '../core/contracts.ts';
 import { sevenDay } from '../core/scenario/seven-day.ts';
 import { stressWeek } from '../core/scenario/stress-week.ts';
 import type { Script } from '../core/scenario/types.ts';
-import { dumbbell, engines, sweep, type Ablations, type Sweeps } from './charts.ts';
-import { badges, noEvent, NOISE, PROBLEMS, show, winner, ZERO_BY_RULE, type Problem } from './problems.ts';
+import { chip } from '../shared/tiercard.ts';
+import { dumbbell, engines, fewTrials, rules, sweep, type Ablations, type Sweeps } from './charts.ts';
+import { badges, BRIEF, GROUPS, noEvent, NOISE, PROBLEMS, show, winner, ZERO_BY_RULE, type Problem } from './problems.ts';
 
 const SCRIPTS: Record<string, Script> = { 'seven-day': sevenDay, 'stress-week': stressWeek };
 const timedOut: string[] = [];
@@ -23,6 +26,12 @@ interface Enf {
 }
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+const num = (p: Problem) => PROBLEMS.indexOf(p) + 1;
+const card = (p: Problem) => `<a href="#problem-${num(p)}">${num(p)}. ${p.title}</a>`;
+/** The metric and its direction, beside every number that reads one way. */
+const dir = (p: Problem) => `${p.metric}, ${p.better} is better`;
+const kindsOf = (k: string[]) => k.map((x) => (x === 'Leit' ? 'conductivity' : x)).join(', '); // Leit: the dataset's German column name
 
 /** `rule`: why a 0 is set by the Directorate's rule, printed beside it. */
 function figure(s: Summary | undefined, rule?: string): string {
@@ -53,19 +62,21 @@ function rows(p: Problem): string {
   return (p.id === 'p09' ? results('30-day run', thirty, p) : '') + week + results('Stress week', stress, p, STRESS_NOTE[p.id]);
 }
 
+/** "22/22", with how high the miss rate could still be when every event was caught. */
+const caught = (r: Rate) => `${r.caught}/${r.events}${r.caught === r.events ? ` (${fewTrials(r.events, 'miss rate', 'events')})` : ''}`;
+
 function replay(id: string, enf: Enf | null, gecco: Gecco | null): string {
   if (id === 'p01') {
-    if (!enf) return '<p class="small"><span class="tag">REPLAY</span> ENF-WHU score file not found.</p>';
+    if (!enf) return `<p class="small">${chip('REPLAY')} ENF-WHU score file not found.</p>`;
     const w = enf.withHum, c = w.clipMedians, t = enf.tiers.absolute;
-    return `<p class="small"><span class="tag">REPLAY</span> ENF-WHU, ${w.clips} real 50 Hz recordings: median of per-clip median errors ${c.medianMHz} mHz; ${c.over500} of the ${c.clips} clips with a median (${w.clips - c.clips} had none) are over 500 mHz (locked onto another tone); NO HUM on ${pct(w.noHumShare)} of readings with hum; NO HUM correct on ${pct(enf.noGrid.whole.noHumShare)} of readings from ${enf.noGrid.whole.clips} whole no-grid recordings. `
-      + `Tiers as shipped, against the grid's own record: where the grid stayed GREEN the tracker showed AMBER or RED on ${pct(t.falseAlarmShare)} of readings (${t.falseEntriesPerHour} false warnings per hour of tiers shown), and it showed GREEN on ${pct(t.missShare)} of readings where the grid was AMBER or RED (the grid left GREEN in ${t.clipsRefAlert} of the ${w.clips} recordings).</p>`;
+    return `<p class="small">${chip('REPLAY')} ENF-WHU, ${w.clips} real 50 Hz recordings: median of per-clip median errors ${c.medianMHz} mHz; ${c.over500} of the ${c.clips} clips with a median (${w.clips - c.clips} had none) are over 500 mHz (locked onto another tone); NO HUM on ${pct(w.noHumShare)} of readings with hum; NO HUM correct on ${pct(enf.noGrid.whole.noHumShare)} of readings from ${enf.noGrid.whole.clips} whole no-grid recordings. `
+      + `Tiers as shipped, against the grid's own record: where the grid stayed GREEN the tracker showed AMBER or RED on ${pct(t.falseAlarmShare)} of readings (${t.falseEntriesPerHour} false warnings per hour of tiers shown, lower is better), and it showed GREEN on ${pct(t.missShare)} of readings where the grid was AMBER or RED (the grid left GREEN in ${t.clipsRefAlert} of the ${w.clips} recordings).</p>`;
   }
   if (id === 'p04') {
     const q = gecco?.results[gecco.headline], k = gecco?.results.picked;
-    if (!q || !k) return '<p class="small"><span class="tag">REPLAY</span> GECCO 2018 score file not found.</p>';
+    if (!q || !k) return `<p class="small">${chip('REPLAY')} GECCO 2018 score file not found.</p>`;
     const h = q.heldOut, m = k.heldOut;
-    const kinds = k.kinds.map((x) => (x === 'Leit' ? 'conductivity' : x)).join(', '); // Leit: the dataset's German column name
-    return `<p class="small"><span class="tag">REPLAY</span> GECCO 2018, held-out half, ${h.events} events, detector not tuned: the ${q.kinds.length} quality sensors catch ${h.caught}/${h.events} at precision ${h.precision.toFixed(3)} (${Math.round(h.falseAlarmsPerWeek)} false alarms a week); ${kinds}, chosen on the first half, catch ${m.caught}/${m.events} at precision ${m.precision.toFixed(2)} (${m.falseAlarmsPerWeek.toFixed(2)} false alarms a week) but caught only ${k.firstHalf.caught}/${k.firstHalf.events} on the first half.</p>`;
+    return `<p class="small">${chip('REPLAY')} GECCO 2018, held-out half, ${h.events} events, detector not tuned: the ${q.kinds.length} quality sensors catch ${caught(h)} at precision ${h.precision.toFixed(3)} (${Math.round(h.falseAlarmsPerWeek)} false alarms a week); ${kindsOf(k.kinds)}, chosen on the first half, catch ${caught(m)} at precision ${m.precision.toFixed(2)} (${m.falseAlarmsPerWeek.toFixed(2)} false alarms a week) but caught only ${k.firstHalf.caught}/${k.firstHalf.events} on the first half.</p>`;
   }
   return '';
 }
@@ -74,29 +85,18 @@ const [seven, thirty, stress, enf, gecco, ablations, sweeps] = await Promise.all
   get<Evidence>('seven-day.json'), get<Evidence>('30-day.json'), get<Evidence>('stress-week.json'), get<Enf>('enf-whu.json'), get<Gecco>('gecco.json'),
   get<Ablations>('ablations.json'), get<Sweeps>('sweeps.json'),
 ]);
+const $ = (id: string) => document.getElementById(id)!;
 
-// At a glance: the cards' own verdicts, counted. The seven-day wins, then every stress-week row STRATUM does not win,
-// each as a list of the same form (card: Directorate, STRATUM; verdict), so the wins and the losses carry the same weight.
+/** One run's verdict on one problem: the winner by the problem's direction, or null when the run has no result (`note` says why). */
 const verdict = (e: Evidence, p: Problem, note = '') => {
   const d = e.policies.directorate?.[p.id], s = e.policies.stratum?.[p.id];
   if (note || !d || !s || noEvent(p.id, SCRIPTS[e.script]?.events ?? [], e.days * 86400)) return { note, d, s, w: null };
   return { note, d, s, w: winner(p.better, d.final.mean, s.final.mean) };
 };
-const card = (p: Problem) => `<a href="#problem-${PROBLEMS.indexOf(p) + 1}">${PROBLEMS.indexOf(p) + 1}. ${p.title}</a>`;
-const glance: string[] = [];
-if (seven?.policies) {
-  const scored = PROBLEMS.map((p) => ({ p, ...verdict(seven, p, p.id === 'p09' ? NOISE : '') })).filter((x) => x.w);
-  const rest = scored.filter((x) => x.w !== 'STRATUM').map((x) => `${card(x.p)}: ${x.w === 'tie' ? 'a tie' : 'Directorate better'}`);
-  const vs = (id: Problem['id'], what: string) => { const x = scored.find((y) => y.p.id === id); return x ? [`${what} (STRATUM ${show(x.s!.final.mean, x.s!.unit)} vs Directorate ${show(x.d!.final.mean, x.d!.unit)})`] : []; };
-  const wins = [...vs('p01', 'power cuts warned at least 10 min ahead'), ...vs('p02', 'need met for the worst-off tenth')];
-  const won = scored.filter((x) => x.w === 'STRATUM').map((x) => {
-    const rule = x.d!.final.mean === 0 && ZERO_BY_RULE[x.p.id] ? ` (${ZERO_BY_RULE[x.p.id]})` : '';
-    return `<li>${card(x.p)}: Directorate ${show(x.d!.final.mean, x.d!.unit)}${rule}, STRATUM ${show(x.s!.final.mean, x.s!.unit)}; STRATUM better</li>`;
-  });
-  glance.push(`<li class="wins"><p class="lead">Seven-day week, ${seven.seeds.length} seeds, <span class="tag">SIMULATED</span>: STRATUM better on <strong>${scored.filter((x) => x.w === 'STRATUM').length} of the ${scored.length}</strong> problems the week can score${rest.length ? ` (${rest.join('; ')})` : ''}${wins.length ? `, including ${wins.join(' and ')}` : ''}. Problem 9's outbreak is too small to score in a week: see its 30-day run.</p>${won.length ? `<ul class="list">${won.join('')}</ul>` : ''}</li>`);
-}
-// What each stress-week loss means, in words the cards do not print.
-const AGAINST: Partial<Record<Problem['id'], string>> = { p01: 'the warning gain is gone', p13: "STRATUM's verdict is in the wrong band in every round (wrong-band rate, lower is better)", p14: 'nothing lighter proven' };
+const said = (w: string | null) => (w === 'tie' ? 'a tie' : `${w} better`);
+
+// What each stress-week loss means, in words the rows do not print.
+const AGAINST: Partial<Record<Problem['id'], string>> = { p01: 'the warning gain is gone', p13: "STRATUM's verdict is in the wrong band in every round", p14: 'nothing lighter proven' };
 /** STRATUM's lead over the Directorate as a share of the Directorate's figure, or null when there is none to shrink. */
 const lead = (e: Evidence | null, p: Problem) => {
   const d = e?.policies?.directorate?.[p.id]?.final.mean, s = e?.policies?.stratum?.[p.id]?.final.mean;
@@ -109,52 +109,120 @@ function shrunk(p: Problem): string {
   if (seven!.policies.stratum?.[p.id]?.final.mean === 0 && stress!.policies.stratum![p.id]!.final.mean > 0) return 'STRATUM still better, but its seven-day zero is gone';
   return now < was / 2 ? `STRATUM still better, but its lead shrinks from ${Math.round(was * 100)}% to ${Math.round(now * 100)}%` : '';
 }
-if (stress?.policies) {
-  const lost = PROBLEMS.map((p) => ({ p, ...verdict(stress, p, STRESS_NOTE[p.id]?.startsWith('against') ? STRESS_NOTE[p.id] : shrunk(p)) }))
-    .filter((x) => x.d && x.s && (x.note || (x.w && x.w !== 'STRATUM')))
-    .map((x) => {
-      const b = x.s!.beside?.breaches?.mean; // p14: the planned trial's breaches, the cost the tie hides
-      return `<li>${card(x.p)}: Directorate ${show(x.d!.final.mean, x.d!.unit)}, STRATUM ${show(x.s!.final.mean, x.s!.unit)}; ${x.note || (x.w === 'tie' ? 'a tie' : 'Directorate better')}${AGAINST[x.p.id] ? `, ${AGAINST[x.p.id]}` : ''}${b ? `, ${b} breaches in the planned trial under STRATUM (Directorate ${x.d!.beside?.breaches?.mean ?? 0})` : ''}</li>`;
-    });
-  if (lost.length) glance.push(`<li class="losses"><p class="lead">Stress week, ${stress.seeds.length} seeds, <span class="tag">SIMULATED</span>, against us:</p><ul class="list">${lost.join('')}</ul></li>`);
+const stressNote = (p: Problem) => (STRESS_NOTE[p.id]?.startsWith('against') ? STRESS_NOTE[p.id]! : shrunk(p));
+
+// The seven-day week as the cards score it: problem 9's small outbreak is noise there (its 30-day run scores it).
+const scored = seven?.policies ? PROBLEMS.map((p) => ({ p, ...verdict(seven, p, p.id === 'p09' ? NOISE : '') })).filter((x) => x.w) : [];
+const won = scored.filter((x) => x.w === 'STRATUM');
+// Every stress-week row STRATUM does not win, or wins with its zero or most of its lead gone.
+const lost = stress?.policies ? PROBLEMS.map((p) => ({ p, ...verdict(stress, p, stressNote(p)) }))
+  .filter((x) => x.d && x.s && (x.note || (x.w && x.w !== 'STRATUM'))) : [];
+
+const tile = (big: string, label: string, src: Label, more: string[] = []) =>
+  `<li class="tile"><p class="t-num">${big}</p><p class="t-label">${label}</p>${more.map((m) => `<p class="small">${m}</p>`).join('')}${chip(src)}</li>`;
+$('summary').innerHTML = [
+  seven?.policies ? tile(`${won.length} of ${scored.length}`, `problems where STRATUM did better than the Directorate's rule in the seven-day week, ${seven.seeds.length} seeds`, 'SIMULATED',
+    ["Problem 9's outbreak is too small to score in a week: <a href=\"#problem-9\">its 30-day run</a> scores it."]) : '',
+  stress?.policies ? tile(String(lost.length), `results <a href="#against">against us</a> in the stress week, a week built to find where STRATUM loses, ${stress.seeds.length} seeds`, 'SIMULATED') : '',
+  seven ? tile(String(seven.seeds.length), 'seeds behind every District 7 result: the same week run with that many different random draws, as means with 95% intervals', 'SIMULATED') : '',
+].join('');
+
+// Real data: the phone test (LIVE, docs/device-results.md, Part K) and the two public datasets (REPLAY), each with what it checks and its result against us.
+const real = [tile('10 of 10', 'signed family OKs verified by the District 7 gateway at 1 m, and 10 of 10 at 3 m, on a Galaxy Z Fold 7 (Nov 20 2026)', 'LIVE',
+  [`${cap(fewTrials(10))} at each distance.`, 'Used for: problems 7 and 8, messages and families by sound.'])];
+if (enf) {
+  const w = enf.withHum, t = enf.tiers.absolute;
+  real.push(tile(`${w.clipMedians.medianMHz} mHz`, `typical error of the hum tracker on ${w.clips} recordings of a real 50 Hz grid (ENF-WHU; the median of each recording's median error, lower is better)`, 'REPLAY',
+    [`<b>Against us:</b> ${t.falseEntriesPerHour} false warnings an hour of tiers shown, and NO HUM on ${pct(w.noHumShare)} of readings that had hum.`,
+      'Used for: problem 1, the hum tracker and its tiers on a real grid. The Hollow runs at 400 Hz, so take it as a guide.']));
 }
-glance.push('<li>What each engine adds, and how the results move under a harder stress: <a href="#enginesTitle">What each engine contributes</a>, <a href="#sweepsTitle">Sweeps</a>.</li>');
-glance.push('<li>Limits of the model and the plan: <a href="#againstTitle">Results against us</a>.</li>');
-document.getElementById('glance')!.innerHTML = glance.join('');
+const gq = gecco?.results[gecco.headline], gk = gecco?.results.picked;
+if (gq && gk) {
+  const h = gq.heldOut, m = gk.heldOut;
+  real.push(tile(`${m.caught} of ${m.events}`, `water-quality events caught in the held-out half of GECCO 2018 by ${kindsOf(gk.kinds)}, at precision ${m.precision.toFixed(2)} (${m.falseAlarmsPerWeek.toFixed(2)} false alarms a week)`, 'REPLAY', [
+    ...(m.caught === m.events ? [`${cap(fewTrials(m.events, 'miss rate', 'events'))}.`] : []),
+    `<b>Against us:</b> chosen on the first half, these sensors caught only ${gk.firstHalf.caught} of ${gk.firstHalf.events} there; all ${gq.kinds.length} quality sensors catch ${h.caught} of ${h.events} at precision ${h.precision.toFixed(3)} (${Math.round(h.falseAlarmsPerWeek)} false alarms a week).`,
+    "Used for: problem 4, Witness's change detector on real drinking-water data."]));
+}
+$('real').innerHTML = real.join('');
 
-// The seven-day week as one dumbbell row per problem; a problem the week cannot score says why instead.
-document.getElementById('dumbbells')!.innerHTML = PROBLEMS.map((p) => {
+// The glance: the seven-day week as one dumbbell row per problem (each row prints its verdict), and the same as a table.
+const week = PROBLEMS.map((p) => {
   const d = seven?.policies?.directorate?.[p.id], s = seven?.policies?.stratum?.[p.id];
-  if (!seven || !d || !s) return dumbbell(p, 'not yet run');
-  const none = noEvent(p.id, SCRIPTS[seven.script]?.events ?? [], seven.days * 86400);
-  return none ? dumbbell(p, none) : dumbbell(p, { d: d.final.mean, s: s.final.mean, unit: s.unit }, p.id === 'p09' ? `${NOISE}: card 9 has the 30-day run` : '');
-}).join('');
-document.getElementById('engines')!.innerHTML = ablations?.conditions ? engines(ablations)
-  : '<p class="small">The ablation file was not found: run npm run harness:ablations -- --seeds 20.</p>';
-document.getElementById('sweeps')!.innerHTML = sweeps?.sweeps ? sweeps.sweeps.map((w) => sweep(w, sweeps.seeds.length)).join('')
-  + (sweeps.skipped?.length ? `<p class="small">Not run, because each needs a model constant changed rather than the script: ${sweeps.skipped.map((k) => k.why).join(' ')}</p>` : '')
-  : '<p class="small">The sweep file was not found: run npm run harness:sweeps -- --seeds 20.</p>';
+  const none = !seven || !d || !s ? 'not yet run' : noEvent(p.id, SCRIPTS[seven.script]?.events ?? [], seven.days * 86400);
+  return { p, d, s, none };
+});
+$('dumbbells').innerHTML = week.map(({ p, d, s, none }) =>
+  dumbbell(p, none ?? { d: d!.final.mean, s: s!.final.mean, unit: s!.unit }, p.id === 'p09' && !none ? `${NOISE}: card 9 has the 30-day run` : '')).join('');
+$('table').innerHTML = `<table><thead><tr><th scope="col">Problem</th><th scope="col">Directorate</th><th scope="col">STRATUM</th><th scope="col">Better</th></tr></thead><tbody>`
+  + week.map(({ p, d, s, none }) => `<tr><th scope="row">${num(p)}. ${p.title}<br><span class="muted">${dir(p)}</span></th>`
+    + (none ? `<td colspan="3">${none}</td>` : `<td>${show(d!.final.mean, d!.unit)}</td><td>${show(s!.final.mean, s!.unit)}</td><td>${p.id === 'p09' ? NOISE : winner(p.better, d!.final.mean, s!.final.mean)}</td>`) + '</tr>').join('')
+  + '</tbody></table>';
 
-document.getElementById('matrix')!.innerHTML = PROBLEMS.map((p, i) => `<li class="card" id="problem-${i + 1}" data-id="${p.id}">
-  <h2>${i + 1}. ${p.title}</h2>
+$('losses').innerHTML = stress?.policies ? lost.map((x) => {
+  const b = x.s!.beside?.breaches?.mean; // p14: the planned trial's breaches, the cost the tie hides
+  return `<li>${card(x.p)} (${dir(x.p)}): Directorate ${show(x.d!.final.mean, x.d!.unit)}, STRATUM ${show(x.s!.final.mean, x.s!.unit)}; ${x.note || said(x.w)}${AGAINST[x.p.id] ? `, ${AGAINST[x.p.id]}` : ''}${b ? `, ${b} breaches in the planned trial under STRATUM (Directorate ${x.d!.beside?.breaches?.mean ?? 0})` : ''}</li>`;
+}).join('') : '<li>The stress-week evidence file was not found: run npm run harness -- --seeds 20 --script stress-week.</li>';
+
+/** A card's one-line verdict: the run that scores it, then the stress week. */
+function verdictLine(p: Problem): string {
+  const main = p.id === 'p09' ? thirty : seven, name = p.id === 'p09' ? '30-day run' : 'Seven-day week';
+  const one = (e: Evidence | null, note = '') => {
+    if (!e?.policies) return '';
+    const x = verdict(e, p, note);
+    return x.note || (x.w ? said(x.w) : noEvent(p.id, SCRIPTS[e.script]?.events ?? [], e.days * 86400) ?? 'not yet run');
+  };
+  return [main && `${name}: <b>${one(main)}</b>`, stress?.policies && `stress week: <b>${one(stress, STRESS_NOTE[p.id] === NOISE ? NOISE : stressNote(p))}</b>`].filter(Boolean).join('; ');
+}
+/** A card's mini dumbbell, from the run that scores it. */
+function mini(p: Problem): string {
+  const e = p.id === 'p09' ? thirty : seven, d = e?.policies?.directorate?.[p.id], s = e?.policies?.stratum?.[p.id];
+  if (!e || !d || !s) return dumbbell(p, 'not yet run', '', true);
+  const none = noEvent(p.id, SCRIPTS[e.script]?.events ?? [], e.days * 86400);
+  return dumbbell(p, none ?? { d: d.final.mean, s: s.final.mean, unit: s.unit }, '', true);
+}
+const problem = (p: Problem) => `<li class="card" id="problem-${num(p)}" data-id="${p.id}">
+  <h4>${num(p)}. ${p.title}</h4>
   <p class="tiers">${badges(p.tier).map((b) => `<span class="badge">${b}</span>`).join(' ')} <span class="small muted">${p.tier}</span></p>
-  ${replay(p.id, enf, gecco)}
+  <p class="verdict small">${verdictLine(p)}</p>
+  <p class="small muted">${dir(p)}</p>
+  ${mini(p)}
   <details class="small"><summary>Mechanism, figures and label</summary>
+  <p><b>The brief:</b></p><blockquote>${BRIEF[p.id].asks}</blockquote>
+  <p><b>On screen:</b> ${BRIEF[p.id].onScreen}.</p>
+  ${replay(p.id, enf, gecco)}
   <p><b>Mechanism:</b> ${p.mechanism}</p>
-  <p><b>Metric:</b> ${p.metric}, ${p.better} is better</p>
+  <p><b>Metric:</b> ${dir(p)}</p>
   <table>
-    <thead><tr><th scope="col">District 7 <span class="tag">SIMULATED</span></th><th scope="col">Directorate</th><th scope="col">STRATUM</th></tr></thead>
+    <thead><tr><th scope="col">District 7 ${chip('SIMULATED')}</th><th scope="col">Directorate</th><th scope="col">STRATUM</th></tr></thead>
     <tbody>${rows(p)}</tbody>
   </table>
   <p class="label"><b>Label:</b> ${p.labels}</p>
   </details>
-</li>`).join('');
-// A link to a card (glance, dumbbells, engines) opens its folded body.
+</li>`;
+$('groups').innerHTML = GROUPS.map((g, i) => `<section class="group" aria-labelledby="group-${i}"><h3 id="group-${i}">${g.verb}</h3>`
+  + `<p class="small">${g.what}. Problem${g.ids.length > 1 ? 's' : ''} ${g.ids.map((id) => PROBLEMS.findIndex((p) => p.id === id) + 1).join(', ')}.</p>`
+  + `<ul class="cards">${g.ids.map((id) => problem(PROBLEMS.find((p) => p.id === id)!)).join('')}</ul></section>`).join('');
+// The flat list, in the brief's order: every card one link away, with its verdict.
+$('matrix').innerHTML = PROBLEMS.map((p) => `<li>${card(p)}: ${verdictLine(p).replace(/<\/?b>/g, '')}</li>`).join('');
+
+$('rules').insertAdjacentHTML('beforeend', rules());
+$('engines').innerHTML = ablations?.conditions ? engines(ablations)
+  : '<p class="small">The ablation file was not found: run npm run harness:ablations -- --seeds 20.</p>';
+$('sweeps').innerHTML = sweeps?.sweeps ? sweeps.sweeps.map((w) => sweep(w, sweeps.seeds.length)).join('')
+  + (sweeps.skipped?.length ? `<p class="small">Not run, because each needs a model constant changed rather than the script: ${sweeps.skipped.map((k) => k.why).join(' ')}</p>` : '')
+  : '<p class="small">The sweep file was not found: run npm run harness:sweeps -- --seeds 20.</p>';
+// The dumbbell labels' places (charts.ts leaves them in data-x: a strict CSP blocks style attributes in markup).
+for (const v of document.querySelectorAll<HTMLElement>('.db-v[data-x]')) v.style.setProperty('--x', v.dataset.x!);
+
+// A link to a card (glance, against us, the flat list, engines) opens its folded body.
 const openCard = (h: string) => { if (/^#problem-\d+$/.test(h)) document.querySelector(`${h} details`)?.setAttribute('open', ''); };
 openCard(location.hash); addEventListener('hashchange', () => openCard(location.hash));
 // A link to a card the reader closed leaves the hash unchanged (no hashchange), so the click opens it too.
 addEventListener('click', (e) => openCard((e.target as Element).closest?.('a')?.getAttribute('href') ?? ''));
-document.getElementById('status')!.textContent = [
+$('status').textContent = [
   seven ? '' : 'The seven-day evidence file was not found: run npm run harness -- --seeds 20.',
   timedOut.length ? `Timed out loading ${timedOut.join(', ')}: reload to try again.` : '',
 ].filter(Boolean).join(' ');
+// Arriving on an address with a section or card: the browser jumped before the evidence filled the page, so jump again.
+if (/^#[\w-]+$/.test(location.hash)) document.querySelector(location.hash)?.scrollIntoView();

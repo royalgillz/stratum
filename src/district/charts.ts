@@ -1,7 +1,12 @@
-// Coverage-page charts as HTML and SVG strings (no chart library), built from the evidence files: a dumbbell per problem,
-// the ablation list and one small line chart per swept metric. Pure: no DOM, so the unit tests run in Node. Outside src/core.
+// Coverage-page and home-page charts as HTML and SVG strings (no chart library), built from the evidence files: a dumbbell
+// per problem, bars, the ablation list and one small line chart per swept metric, and the rule worked on small numbers.
+// Pure: no DOM, so the unit tests run in Node. No inline style attributes (a strict CSP blocks them): a position travels
+// as data-x and the page sets it. Outside src/core.
 import type { Final } from '../../harness/summary.ts';
+import { RESERVE, SHED_HZ } from '../core/adapters/p02.ts';
 import type { AdapterId } from '../core/contracts.ts';
+import { allocate } from '../core/fairshare/fairshare.ts';
+import { F0 } from '../core/world/grid/grid.ts';
 import { PROBLEMS, show, winner, type Problem } from './problems.ts';
 
 type Stat = { mean: number; lo: number; hi: number };
@@ -39,22 +44,77 @@ export function place(v: number, d: number, s: number, unit: string): number {
   return Math.round(1000 * Math.min(1, Math.max(0, v / top))) / 10;
 }
 
-/** One problem's dumbbell row; `none` replaces the chart when the week has no result for it. */
-export function dumbbell(p: Problem, pair: { d: number; s: number; unit: string } | string, note = ''): string {
-  const head = `<p class="db-h">${link(p)}<br><span class="muted">${p.metric}, ${p.better} is better</span></p>`;
-  if (typeof pair === 'string') return `<li class="db" data-id="${p.id}">${head}<p class="small muted">${pair}</p></li>`;
+/** One problem's dumbbell row; `none` replaces the chart when the week has no result for it. `mini`: no title row, for
+ *  a problem card that has its own. Each label's place is in data-x (a percentage); the page sets it as --x. */
+export function dumbbell(p: Problem, pair: { d: number; s: number; unit: string } | string, note = '', mini = false): string {
+  const head = mini ? '' : `<p class="db-h">${link(p)}<br><span class="muted">${p.metric}, ${p.better} is better</span></p>`;
+  const tag = mini ? 'div' : 'li';
+  if (typeof pair === 'string') return `<${tag} class="db" data-id="${p.id}">${head}<p class="small muted">${pair}</p></${tag}>`;
   const { d, s, unit } = pair, w = winner(p.better, d, s), v = { directorate: d, stratum: s };
   const at = (k: Pol) => place(v[k], d, s, unit);
   const label = (k: Pol) => {
-    const best = w === NAMES[k], x = at(k);
+    const best = w === NAMES[k];
     const text = `${NAMES[k]}: ${show(v[k], unit)}${best ? ', better' : w === 'tie' ? ', a tie' : ''}`;
-    return `<span class="db-v" style="left:${x}%;transform:translateX(-${x}%)">${key(k)}${best ? `<b>${text}</b>` : text}</span>`;
+    return `<span class="db-v" data-x="${at(k)}">${key(k)}${best ? `<b>${text}</b>` : text}</span>`;
   };
   const dot = (k: Pol) => `<svg x="${at(k)}%" y="13" overflow="visible">${w === NAMES[k] ? '<circle class="mk-best" r="9.5"/>' : ''}${SHAPE[k]}</svg>`;
-  return `<li class="db" data-id="${p.id}">${head}<div class="db-plot">${label('directorate')}`
+  return `<${tag} class="db" data-id="${p.id}">${head}<div class="db-plot">${label('directorate')}`
     + `<svg class="db-svg" width="100%" height="26" aria-hidden="true" focusable="false"><line class="db-track" x1="0" x2="100%" y1="13" y2="13"/>`
     + `<line class="db-bar" x1="${at('directorate')}%" x2="${at('stratum')}%" y1="13" y2="13"/>${dot('directorate')}${dot('stratum')}</svg>`
-    + `${label('stratum')}</div>${note ? `<p class="small muted">${note}</p>` : ''}</li>`;
+    + `${label('stratum')}</div>${note ? `<p class="small muted">${note}</p>` : ''}</${tag}>`;
+}
+
+/** The one-sided 95% upper bound, in whole percent, on a failure rate after n successes in n trials: 1 - 0.05^(1/n),
+ *  close to 3/n (the rule of three). 10 of 10 still allows up to 26%, 20 of 20 up to 14%. */
+export const upTo = (n: number) => Math.round(100 * (1 - 0.05 ** (1 / n)));
+
+/** An all-success count said plainly: "from only 10 trials, the failure rate could still be up to 26%". */
+export const fewTrials = (n: number, rate = 'failure rate', trials = 'trials') => `from only ${n} ${trials}, the ${rate} could still be up to ${upTo(n)}%`;
+
+/** Horizontal bars for shares (0 to 100%): each row names what it shows and prints its value; the bar is drawing only. */
+export const bars = (rows: [string, number][]) => rows.map(([name, v]) =>
+  `<p class="bar"><span>${name}</span><svg class="bar-svg" aria-hidden="true" focusable="false"><rect class="bar-track" width="100%" height="100%"/>`
+  + `<rect class="bar-fill" width="${place(v, v, 0, 'share')}%" height="100%"/></svg><b>${show(v, 'share')}</b></p>`).join('');
+
+/** The home page's ablation bars: per engine, one of its own metrics with everything on and with it off; the last row is
+ *  the cross effect the coverage page reports against STRATUM (Fair Share off moves problem 1). */
+const PARTS: [string, AdapterId, string?][] = [['witness', 'p01'], ['mesh', 'p07'], ['fairShare', 'p02'], ['fairShare', 'p01', 'much of the warning gain comes from which sectors it cuts, not from the hum alone']];
+export function parts(a: Ablations): string {
+  const on = Object.values(a.conditions).find((c) => c.off === null)?.metrics;
+  return PARTS.flatMap(([e, id, why]) => {
+    const off = Object.values(a.conditions).find((c) => c.off === e), p = PROBLEMS.find((q) => q.id === id)!;
+    const was = on?.[id]?.final.mean, now = off?.metrics[id]?.final.mean;
+    if (was === undefined || now === undefined) return [];
+    const name = off!.title.replace(/^STRATUM without /, ''), own = a.engines[e]?.includes(id);
+    return [`<li class="part" data-engine="${e}" data-id="${id}"><h3>${name} off</h3><p class="small">${p.metric}, ${p.better} is better</p>`
+      + `${bars([['All on', was], [`${name} off`, now]])}`
+      + (own ? '' : `<p class="small"><b>Against us:</b> not one of ${name}'s own problems, so ${why ?? 'it is a cross effect'}.</p>`) + '</li>'];
+  }).join('');
+}
+
+/** "How the rule works": Fair Share worked by the real allocate() on small numbers, the Directorate's power rule as its
+ *  inequality (p02, docs/intent/adapters/power/power-design.md), and the cut-odds formula (SHED-006). */
+export function rules(): string {
+  const supply = 90, ids = ['A', 'B', 'C'], floors = [5, 5, 5], demands = [10, 50, 60];
+  const r = allocate(supply, ids.map((id, i) => ({ id, floor: floors[i]!, demand: demands[i]!, debt: 0 })));
+  const shares = ids.map((id) => +r.shares[id]!.toFixed(2));
+  const row = (name: string, xs: (number | string)[]) => name.padEnd(8) + xs.map((x) => String(x).padStart(5)).join('');
+  const box = [`supply ${supply}, shared by households A, B and C`, row('', ids), row('floor', floors), row('demand', demands), row('share', shares)].join('\n');
+  const odds = (cuts: number, events: number) => Math.round((100 * (cuts + 1)) / (events + 2));
+  return `<h3>Fair Share, on small numbers</h3>`
+    + `<pre class="mono box" data-shares="${shares.join(' ')}">${box}</pre>`
+    + `<p>Worked by the real <code>allocate()</code>, on example numbers, not a result. Floors first: each household gets its life floor of 5 (15 of the 90). `
+    + `Then a water level rises over everyone at once: A stops at its demand of ${shares[0]}, and B and C rise together to ${r.lambda}, which uses the rest. `
+    + `Nobody gets more than they asked for, and the worst-off rise first. If the supply cannot cover every floor, each gets the same share of its floor.</p>`
+    + `<h3>The Directorate's rule for power</h3>`
+    + `<pre class="mono box">when f ≤ ${F0} − ${SHED_HZ.toFixed(1)} Hz: cut whole sectors, deepest level first,\nuntil load ≤ capacity ÷ (1 + ${RESERVE})</pre>`
+    + `<p>f is the grid's pitch, ${F0} Hz when it is healthy. A sector gets all of its demand or nothing, and the cut sectors come back top level first. `
+    + `STRATUM's rule uses the same trigger, capacity and reserve, and shares the power with Fair Share instead.</p>`
+    + `<h3>The odds of a cut, on the phone</h3>`
+    + `<pre class="mono box">odds = (cuts + 1) ÷ (events + 2)</pre>`
+    + `<p>For one level and one tier, AMBER or RED: how many past events cut that level, out of the events it was heard in. Cut in 2 of 3 events: (2 + 1) ÷ (3 + 2) = ${odds(2, 3)}%. `
+    + `With no events it reads ${odds(0, 0)}%, which the phone shows as "no data yet", so a few events never give 0% or 100%. `
+    + `A level counts as cut only when 3 different phones report it without power, and anyone can send a public report.</p>`;
 }
 
 /** A change in a metric: shares and ratios in percentage points, signed. */
