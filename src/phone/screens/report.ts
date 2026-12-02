@@ -1,112 +1,223 @@
-import { $, app, store } from '../app.ts';
-import { CODEBOOK, message, type Entry, type KeyChoice } from '../codebook.ts';
-import { time } from '../i18n.ts';
-import { send as play } from '../send.ts';
+// Report: "I am OK" first, then where you are, then needs, problems here and public alerts as cards. Every send asks
+// in a sheet first, goes through the send path (send.ts) and its status line says only what happened. This screen also
+// fills the Settings slot "Sending and passing on" and the app bar's "Passing on a message" chip. Outside src/core.
+import { icon } from '../../shared/icons.ts';
+import { esc } from '../../shared/tiercard.ts';
+import { $, app, packetId, SELF_HEAR_CHECK, store, type RelayMode } from '../app.ts';
+import { CODEBOOK, message, refOf, type Entry, type KeyChoice } from '../codebook.ts';
+import { t } from '../i18n.ts';
+import { send as play, statusText, type SendStatus } from '../send.ts';
 
-const GROUPS: [Entry['type'][], string, string][] = [
-  [['OK'], 'OK', ''], [['NEED'], 'Need', ''], [['REPORT'], 'Problems here', ''],
-  [['HOLD_WATER', 'ROUTE'], 'Public alerts', 'Warn everyone nearby to act now. Anyone nearby can read these.'],
-];
-const TO: Record<KeyChoice, string> = { family: 'your family', public: 'everyone nearby' };
+/** Text for markup: a catalogue string, escaped. */
+const h = (key: string, vars?: Record<string, string | number>) => esc(t(key, vars));
+const GROUPS = [['need', ['NEED']], ['problem', ['REPORT']], ['public', ['HOLD_WATER', 'ROUTE']]] as const;
+const LETTER = 'ABCD';
+const OK = CODEBOOK[0];
+const button = (e: Entry, cls = '') => `<button data-code="${e.code}"${cls && ` class="${cls}"`}>${icon(e.icon)}<span>${esc(e.label)}</span></button>`;
+const segment = (name: string, values: [string, string][]) =>
+  `<fieldset class="seg"><legend>${h(`report.${name}`)}</legend><div class="seg-opts">${values
+    .map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}" /><span>${text}</span></label>`).join('')}</div></fieldset>`;
 
 export function mountReport(root: HTMLElement) {
   root.innerHTML = `
-    <h2>Report</h2>
-    <p class="muted">Tell your family and neighbours what is happening here, by sound.</p>
-    <div class="row">
-      <label>Level <select id="level"></select></label>
-      <label>Sector <select id="sector"></select></label>
+    <h2>${h('report.title')}</h2>
+    <p class="instr">${h('report.intro')}</p>
+    <div id="prefill" class="info" hidden>
+      <p id="prefillText"></p>
+      <div class="row"><button id="prefillOpen">${h('report.prefillOpen')}</button><button id="prefillNo">${h('report.prefillDismiss')}</button></div>
     </div>
-    <label class="check"><input type="checkbox" id="power" checked /> Power on here</label>
-    <fieldset id="grid">
-      ${GROUPS.map(([types, name, note]) => `<h3>${name}</h3>${note && `<p class="muted">${note}</p>`}<div class="grid">${CODEBOOK.filter((e) => types.includes(e.type))
-        .map((e) => `<button data-code="${e.code}"><span aria-hidden="true">${e.icon}</span>${e.label}</button>`).join('')}</div>`).join('')}
-    </fieldset>
+    ${button(OK, 'okbtn')}
+    <div class="where" role="group" aria-label="${h('report.where')}">
+      ${segment('level', [1, 2, 3, 4, 5, 6].map((l) => [String(l), String(l)]))}
+      ${segment('sector', [...LETTER].map((s, i) => [String(i), s]))}
+    </div>
+    <label class="check"><input type="checkbox" id="power" checked /> ${h('report.powerOn')}</label>
+    ${GROUPS.map(([g, types]) => `<div class="card ${g}">
+      <h3 id="g-${g}">${h(`report.${g}Title`)}</h3><p class="${g === 'public' ? 'instr' : 'muted'}">${h(`report.${g}Note`)}</p>
+      <div class="grid" role="group" aria-labelledby="g-${g}">${CODEBOOK.filter((e) => (types as readonly string[]).includes(e.type)).map((e) => button(e)).join('')}</div>
+    </div>`).join('')}
     <p id="sent" role="status"></p>
-    <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="where nofamily">
+    <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="where nofamily callBack">
       <form method="dialog">
-        <h3 id="confirm-title"></h3>
+        <h3 id="confirm-title" tabindex="-1"></h3>
         <p id="where"></p>
-        <fieldset id="to"><legend>Send to</legend>
-          <label><input type="radio" name="to" value="family" /> Family only</label>
-          <label><input type="radio" name="to" value="public" /> Everyone nearby</label>
+        <p id="publicNote" class="pubnote">${h('report.publicNote')}</p>
+        <fieldset id="to"><legend>${h('report.sendTo')}</legend>
+          <label class="check"><input type="radio" name="to" value="family" /> ${h('report.toFamily')}</label>
+          <label class="check"><input type="radio" name="to" value="public" /> ${h('report.toPublic')}</label>
         </fieldset>
         <p id="nofamily"></p>
-        <label id="countRow">How many people? (optional) <input type="number" id="count" min="1" max="65535" step="1" inputmode="numeric" /></label>
-        <p class="muted">Sending plays about 3 s of sound and cannot be called back.</p>
-        <div class="row"><button value="send" id="go">Send now</button><button value="family" id="goFamily" formnovalidate>Go to Family tab</button><button value="cancel" formnovalidate>Cancel</button></div>
+        <label id="countRow">${h('report.count')} <input type="number" id="count" min="1" max="65535" step="1" inputmode="numeric" /></label>
+        <p id="callBack" class="instr">${h('report.callBack')}</p>
+        <p class="muted">${h('report.volume')}</p>
+        <div class="row"><button value="send" id="go">${h('report.sendNow')}</button><button value="family" id="goFamily" formnovalidate>${h('report.goFamily')}</button><button value="cancel" formnovalidate>${h('report.cancel')}</button></div>
       </form>
     </dialog>`;
 
-  const level = $<HTMLSelectElement>('#level', root), sector = $<HTMLSelectElement>('#sector', root);
-  // No default place: a guessed level would go on air as a false location.
-  level.append(new Option('Choose', ''));
-  sector.append(new Option('Choose', ''));
-  for (let l = 1; l <= 6; l++) level.append(new Option(String(l), String(l)));
-  for (let s = 0; s < 4; s++) sector.append(new Option(String.fromCharCode(65 + s), String(s)));
-  level.value = app.place.level;
-  sector.value = app.place.sector;
-  level.onchange = () => store.set('stratum.level', (app.place.level = level.value));
-  sector.onchange = () => store.set('stratum.sector', (app.place.sector = sector.value));
+  // Level and sector: no default (a guessed place would go on air as a false location), remembered once chosen.
+  const radios = (name: string) => [...root.querySelectorAll<HTMLInputElement>(`input[name=${name}]`)];
+  for (const [name, key] of [['level', 'level'], ['sector', 'sector']] as const) {
+    for (const r of radios(name)) {
+      r.checked = r.value === app.place[key];
+      r.onchange = () => store.set(`stratum.${key}`, (app.place[key] = r.value));
+    }
+  }
 
-  const grid = $<HTMLFieldSetElement>('#grid', root), sent = $('#sent', root), dlg = $<HTMLDialogElement>('#confirm', root);
+  const sent = $('#sent', root), dlg = $<HTMLDialogElement>('#confirm', root), title = $('#confirm-title', dlg);
   const power = $<HTMLInputElement>('#power', root), count = $<HTMLInputElement>('#count', root);
   const radio = (k: KeyChoice) => $<HTMLInputElement>(`input[value=${k}]`, dlg);
   const go = $<HTMLButtonElement>('#go', dlg);
   const powerOn = (e: Entry) => e.power ?? power.checked;
   let entry: Entry | undefined;
   let unlock: ReturnType<typeof app.audio> | undefined;
+  let busy = false;
   go.onclick = () => { (unlock = app.audio()).catch(() => {}); }; // start sound inside the tap (iOS Safari allows it only there); send() reports a failure
 
-  grid.onclick = (ev) => {
-    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-code]');
-    if (!b) return;
-    const e = (entry = CODEBOOK.find((x) => x.code === Number(b.dataset.code))!);
+  function open(e: Entry, value?: number) {
+    entry = e;
     // Default key set: the entry's first choice that this phone can use (public always, family once joined).
     const k = e.keys.find((x) => x === 'public' || app.family);
     radio('family').disabled = !app.family || !e.keys.includes('family');
     radio('public').disabled = !e.keys.includes('public');
     if (k) radio(k).checked = true;
     $('#to', dlg).hidden = e.keys.length < 2;
-    $('#confirm-title', dlg).textContent = `${e.icon} ${e.label}`;
-    const placed = level.value !== '' && sector.value !== '';
+    title.innerHTML = `${icon(e.icon)}<span>${esc(e.label)}</span>`;
+    const { level, sector } = app.place, placed = level !== '' && sector !== '';
     // Power is a field of OK and REPORT only; a need or an alert does not carry it.
-    $('#where', dlg).textContent = placed
-      ? `Level ${level.value}, sector ${String.fromCharCode(65 + Number(sector.value))}${e.type === 'OK' || e.type === 'REPORT' ? `, power ${powerOn(e) ? 'on' : 'off'}` : ''}.`
-      : 'Choose your level and sector first (Cancel, then pick them at the top).';
-    $('#nofamily', dlg).textContent = e.keys.length < 2 && e.keys[0] === 'public' ? 'Goes to everyone nearby.'
-      : app.family ? (e.keys.length < 2 ? 'Goes to your family only.' : '') : k
-      ? 'You have no family yet, so this goes to everyone nearby. To send to your family only, create or join a family on the Family tab.'
-      : 'This message goes to your family only, and you have no family yet. Create a family, or join one with its six words, on the Family tab.';
+    const vars = { level, sector: LETTER[Number(sector)], power: t(powerOn(e) ? 'report.on' : 'report.off') };
+    $('#where', dlg).textContent = placed ? t(e.type === 'OK' || e.type === 'REPORT' ? 'report.placedPower' : 'report.placed', vars) : t('report.noPlace');
+    $('#publicNote', dlg).hidden = e.type !== 'HOLD_WATER' && e.type !== 'ROUTE';
+    const note = e.keys.length < 2 && e.keys[0] === 'public' ? 'report.onlyPublic'
+      : app.family ? (e.keys.length < 2 ? 'report.onlyFamily' : '') : k ? 'report.noFamilyPublic' : 'report.noFamilyNone';
+    $('#nofamily', dlg).textContent = note && t(note);
     go.hidden = go.disabled = !k || !placed; // disabled too, so Enter cannot submit it
     $('#goFamily', dlg).hidden = Boolean(k);
     $('#countRow', dlg).hidden = !e.count;
-    count.value = '';
+    count.value = e.count && value ? String(value) : '';
     dlg.returnValue = '';
     dlg.showModal();
-  };
+    dlg.scrollTop = 0;
+    title.focus(); // the sheet opens at its heading, not part-way down its text
+  }
+
+  root.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-code]');
+    if (b && !busy) open(CODEBOOK.find((x) => x.code === Number(b.dataset.code))!);
+  });
 
   dlg.onclose = () => {
     if (dlg.returnValue === 'family') location.hash = '#family'; // phone.ts switches tabs on hashchange
     if (dlg.returnValue === 'send' && entry) void send(entry, $<HTMLInputElement>('input[name=to]:checked', dlg).value as KeyChoice);
   };
 
+  // While a send is on its way the buttons stay focusable but do nothing (aria-disabled): focus never drops to the page.
+  const setBusy = (on: boolean) => {
+    busy = on;
+    for (const b of root.querySelectorAll('[data-code]')) on ? b.setAttribute('aria-disabled', 'true') : b.removeAttribute('aria-disabled');
+  };
+  const line = (text: string, err = false) => { sent.className = err ? 'err' : ''; sent.textContent = text; };
+  let last: (SendStatus & { id: string; ref: number }) | null = null;
+  const show = () => last && line(statusText(last));
+
   async function send(e: Entry, to: KeyChoice) {
-    const m = message(e, { member: app.member, level: Number(level.value), sector: Number(sector.value), power: power.checked, count: count.value, to });
-    const what = `"${e.label}" to ${TO[m.keys]}`;
-    grid.disabled = true; // one message on air at a time
-    sent.className = '';
+    const m = message(e, { member: app.member, level: Number(app.place.level), sector: Number(app.place.sector), power: power.checked, count: count.value, to });
+    const vars = { what: e.label };
+    setBusy(true);
+    last = null;
+    line('');
     try {
-      await play(m, { unlock, playing: () => (sent.textContent = `⏳ Sending ${what}… keep the phone still.`) });
+      const bytes = await play(m, {
+        unlock,
+        waiting: (n) => line(t(n === 1 ? 'report.waiting1' : 'report.waitingN', { ...vars, n })),
+        // Said before the tones, then nothing until they end (a screen reader talking over them could garble the data).
+        playing: () => line(t(m.keys === 'family' ? 'report.sendingFamily' : 'report.sendingPublic', vars)),
+      });
       if (e.power !== undefined) power.checked = e.power; // the box shows what this phone last reported
-      sent.textContent = `✔ Sent ${what} at ${time(Date.now())}.`;
+      last = { label: e.label, type: m.type, keys: m.keys, at: Date.now(), replies: [], id: packetId(bytes), ref: refOf(m.payload.member, bytes) };
+      show();
     } catch (err) {
-      sent.className = 'err';
-      sent.textContent = `✖ Not sent: ${(err as Error).message}`;
+      line(t('report.notSent', { why: (err as Error).message }), true);
     } finally {
-      grid.disabled = false;
-      // Disabling the grid dropped keyboard focus to the page; put it back on the button used.
-      if (document.activeElement === document.body) $<HTMLButtonElement>(`[data-code="${e.code}"]`, grid).focus();
+      setBusy(false);
     }
   }
+
+  // What comes back after a send: this phone hearing itself, a neighbour's relay, family replies.
+  app.on('selfheard', (s) => { if (last && packetId(s.bytes) === last.id) { last.self = s.result; show(); } });
+  app.on('echo', ({ heard, hops }) => {
+    if (!last || packetId(heard.bytes) !== last.id || (last.echo && last.echo.hops <= hops)) return;
+    last.echo = { hops, at: heard.at };
+    show();
+  });
+  app.on('reply', ({ heard, ref }) => {
+    if (last?.keys !== 'family' || ref !== last.ref) return;
+    last.replies.push({ member: heard.decoded.payload.member, code: heard.decoded.payload.code });
+    show();
+  });
+
+  // A report another screen suggests: shown here for the user to check, never sent without their tap.
+  const pre = $('#prefill', root);
+  let suggested: { e: Entry; value?: number } | null = null;
+  app.on('prefill', (p) => {
+    const e = CODEBOOK.find((x) => x.code === p.code && !x.reply);
+    if (!e) return;
+    suggested = { e, value: p.value };
+    $('#prefillText', root).textContent = t('report.prefill', { what: e.label, why: p.why });
+    pre.hidden = false;
+  });
+  const done = () => { pre.hidden = true; $<HTMLButtonElement>('.okbtn', root).focus(); };
+  $('#prefillOpen', root).onclick = () => { const s = suggested; done(); if (s && !busy) open(s.e, s.value); };
+  $('#prefillNo', root).onclick = done;
+
+  // The app bar says while this phone plays a message it passes on: the sound is not the user's own.
+  const chip = document.createElement('span');
+  chip.id = 'relayChip';
+  chip.className = 'chip';
+  chip.hidden = true;
+  chip.innerHTML = `${icon('relay', 16)}${h('report.relaying')}`;
+  document.querySelector('#offlineChip')?.after(chip);
+  app.on('relaying', (on) => (chip.hidden = !on));
+
+  mountSendSettings(document.querySelector('#set-send'));
+}
+
+/** Settings, "Sending and passing on": the Pass on mode every automatic sound obeys, the self-hear check and the
+ *  heard-packet log. */
+function mountSendSettings(slot: HTMLElement | null) {
+  if (!slot) return;
+  const modes: [RelayMode, string][] = [['off', 'report.passOff'], ['on', 'report.passOn'], ['receive-only', 'report.passReceive']];
+  slot.setAttribute('aria-labelledby', 'set-send-title');
+  slot.innerHTML = `<h3 id="set-send-title">${h('report.setTitle')}</h3>
+    <p class="instr">${h('report.setAudible')}</p>
+    <fieldset id="passOn" aria-describedby="passHelp"><legend>${h('report.passLegend')}</legend>
+      ${modes.map(([m, key]) => `<label class="check"><input type="radio" name="passon" value="${m}" /> ${h(key)}</label>`).join('')}
+    </fieldset>
+    <p id="passHelp" class="muted">${h('report.passHelp')}</p>
+    <div id="selfHearRow"${SELF_HEAR_CHECK ? '' : ' hidden'}>
+      <label class="check"><input type="checkbox" id="selfHearOn" /> ${h('report.selfHear')}</label>
+      <p class="muted">${h('report.selfHearHelp')}</p>
+    </div>
+    <label class="check"><input type="checkbox" id="logOn" /> ${h('report.logKeep')}</label>
+    <p class="muted">${h('report.logHelp')}</p>
+    <button id="logGet">${h('report.logGet')}</button>`;
+  const self = $<HTMLInputElement>('#selfHearOn', slot), log = $<HTMLInputElement>('#logOn', slot);
+  const pass = [...slot.querySelectorAll<HTMLInputElement>('input[name=passon]')];
+  const refresh = () => {
+    for (const r of pass) r.checked = r.value === app.relayMode;
+    self.checked = app.selfHear;
+    log.checked = app.keepLog;
+  };
+  for (const r of pass) r.onchange = () => app.setRelayMode(r.value as RelayMode);
+  self.onchange = () => (app.selfHear = self.checked);
+  log.onchange = () => (app.keepLog = log.checked);
+  $('#logGet', slot).onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([app.exportHeardLog()], { type: 'text/csv' }));
+    a.download = `stratum-heard-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  };
+  refresh();
+  document.querySelector('#settingsBtn')?.addEventListener('click', refresh); // Listen can change Pass on too
+  slot.hidden = false;
 }

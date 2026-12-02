@@ -1,23 +1,85 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { encode, TYPES } from '../src/core/packet/codec.ts';
+import { publicKeys } from '../src/core/packet/keys.ts';
 import { expectSoundLayout } from './layout.ts';
 
-test('Listen tab offers relaying, on by default, and remembers the choice across a reload', async ({ page }) => {
+/** Records each sound this phone plays: [start, end] on the audio clock. */
+const recordOnAir = (page: Page) => page.addInitScript(() => {
+  const w = window as unknown as { onAir: [number, number][] };
+  w.onAir = [];
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...a: Parameters<typeof start>) {
+    const t = this.context.currentTime;
+    w.onAir.push([t, t + this.buffer!.duration]);
+    return start.apply(this, a);
+  };
+});
+const onAir = (page: Page) => page.evaluate(() => (window as unknown as { onAir: unknown[] }).onAir.length);
+
+/** A public report from another phone, heard through the ?test seam (the path the modem feeds). */
+async function hearReport(page: Page, nonce: number) {
+  const bytes = await encode(await publicKeys(), {
+    type: TYPES.REPORT, minute: Math.floor(Date.now() / 60000), nonce, hops: 3,
+    payload: { member: 77, code: 0x10, level: 4, sector: 2, flags: 0, value: 0 },
+  });
+  await page.evaluate((b) => (window as unknown as { phoneTest: { hear(b: number[]): Promise<void> } }).phoneTest.hear(b), [...bytes]);
+}
+
+async function openSending(page: Page) {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  return page.getByRole('region', { name: 'Sending and passing on' });
+}
+
+test('Pass on is off on a fresh phone, says first that every sound can be heard and located, and remembers the choice', async ({ page }) => {
   await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
-  const box = page.getByRole('checkbox', { name: 'Pass on messages for others' });
-  await expect(box).toBeChecked();
-  await expect(page.getByRole('status').filter({ hasText: 'Relaying starts when you tap Start listening.' })).toBeVisible(); // nothing relays before the mic opens
-  expect((await box.boundingBox())!.height, 'checkbox is not stretched to 44 px').toBeLessThan(30);
-  await expect(page.getByText(/never decodes other families' messages/)).toBeVisible();
+  const slot = await openSending(page);
+  await expect(slot).toContainText('Every message this phone sends or passes on is played out loud. Anyone nearby can hear it, and the sound can be traced to where the phone is.');
+  const pass = slot.getByRole('group', { name: 'Pass on messages for others' });
+  await expect(pass.getByRole('radio', { name: /^Off/ })).toBeChecked();
+  await expect(pass.getByRole('radio', { name: /^Receive only/ })).not.toBeChecked();
   await expectSoundLayout(page);
 
-  await box.uncheck();
+  await pass.getByRole('radio', { name: /^Receive only/ }).check();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(box).not.toBeChecked();
+  await openSending(page);
+  await expect(pass.getByRole('radio', { name: /^Receive only/ })).toBeChecked();
+  await pass.getByRole('radio', { name: /^On/ }).check();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await openSending(page);
+  await expect(pass.getByRole('radio', { name: /^On/ })).toBeChecked();
   await expectSoundLayout(page);
+});
 
-  await box.check();
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(box).toBeChecked();
+for (const mode of ['Off', 'Receive only'] as const) {
+  test(`with Pass on ${mode}, a message heard for others is never played`, async ({ page }) => {
+    await recordOnAir(page);
+    await page.clock.install();
+    await page.goto('/src/phone/?test#listen', { waitUntil: 'domcontentloaded' });
+    if (mode !== 'Off') {
+      await (await openSending(page)).getByRole('radio', { name: /^Receive only/ }).check();
+      await page.keyboard.press('Escape');
+    }
+    await hearReport(page, 4242);
+    await page.clock.fastForward(15_000); // past every relay slot
+    expect(await onAir(page)).toBe(0);
+  });
+}
+
+test('with Pass on on, a heard message is played on, and the app bar says so while it plays', async ({ page }) => {
+  await recordOnAir(page);
+  await page.clock.install();
+  await page.goto('/src/phone/?test#report', { waitUntil: 'domcontentloaded' });
+  await (await openSending(page)).getByRole('radio', { name: /^On/ }).check();
+  await page.keyboard.press('Escape');
+  const chip = page.locator('.appbar').getByText('Passing on a message (playing sound)');
+  await expect(chip).toBeHidden();
+  await hearReport(page, 4343);
+  await page.clock.fastForward(10_000); // the relay's slot: at most 9 s
+  await expect(chip).toBeVisible();
+  await expectSoundLayout(page);
+  await page.clock.resume();
+  await expect(chip).toBeHidden({ timeout: 10_000 });
+  expect(await onAir(page)).toBe(1);
 });
 
 test('the Listen tab counts each message this phone passes on', async ({ page }) => {
@@ -35,5 +97,25 @@ test('the Listen tab counts each message this phone passes on', async ({ page })
   await expect(page.getByRole('status').filter({ hasText: 'Passed on 1 message this session · LIVE' })).toBeVisible();
   await relay();
   await expect(page.getByText('Passed on 2 messages this session · LIVE')).toBeVisible();
+  await expectSoundLayout(page);
+});
+
+test('the heard-packet log downloads as CSV with its columns, and can be turned off', async ({ page }) => {
+  await page.addInitScript(() => {
+    const make = URL.createObjectURL;
+    URL.createObjectURL = (b: Blob | MediaSource) => { (window as unknown as { csv: Blob }).csv = b as Blob; return make.call(URL, b); };
+  });
+  await page.goto('/src/phone/?test#listen', { waitUntil: 'domcontentloaded' });
+  await hearReport(page, 4444);
+  const slot = await openSending(page);
+  const keep = slot.getByLabel('Keep a log of packets heard (7 days)');
+  await expect(keep).toBeChecked();
+  const [file] = await Promise.all([page.waitForEvent('download'), slot.getByRole('button', { name: 'Download the log (CSV)' }).click()]);
+  expect(file.suggestedFilename()).toMatch(/^stratum-heard-\d{4}-\d\d-\d\d\.csv$/);
+  expect(await page.evaluate(() => (window as unknown as { csv: Blob }).csv.text())).toMatch(/^time,type,key_set,hops,reject\n\d{4}-.+Z,REPORT,public,3,\n$/);
+  await keep.uncheck();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await openSending(page);
+  await expect(keep).not.toBeChecked();
   await expectSoundLayout(page);
 });
