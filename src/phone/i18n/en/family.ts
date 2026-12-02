@@ -99,6 +99,7 @@ export default {
   holdsKeepWords: 'Your choice to keep the family words', holdsMember: 'This phone\'s member number', holdsNicks: 'Nicknames you gave family members',
   holdsLevel: 'Your level (Report)', holdsSector: 'Your sector (Report)', holdsRelay: 'The Pass on setting',
   holdsFirstRun: 'That you closed the first-run card', holdsGaps: 'Listening log: when listening stopped and started (latest 20)',
+  holdsHeardLog: 'Heard-packet log for device reports: time, type, key set, hops and why a packet was turned away; no message contents',
   holdsVibrate: 'The vibrate setting', holdsNotify: 'The not-listening notice setting', holdsNight: 'Night colours',
   holdsFont: 'Readable font', holdsPin: 'The PIN check value (not the PIN)', holdsTries: 'Wrong PIN tries and the wait',
 } satisfies Record<string, string>;

@@ -46,6 +46,7 @@ profile will use once it exists. "Off" means kept only if you turn the feature o
 | `stratum.relay` | The Pass on setting | until you change it | on | on |
 | `stratum.firstrun` | That you closed the first-run card | until you change it | on | on |
 | `stratum.gaps` | Listening log: when listening stopped and started (the latest 20) | up to 7 days | on | off (only the latest gap, in memory) |
+| `stratum.heardlog` | Heard-packet log for device reports: time, type, key set, hops and why a packet was turned away; no message contents | up to 7 days | on | off |
 | `stratum.vibrate`, `stratum.notify` | The vibrate and not-listening notice settings | until you change them | on | on |
 | `stratum.night`, `stratum.font` | Night colours and the readable font | until you change them | on | on |
 | `stratum.pin` | A check value made from the PIN (not the PIN) | until you remove the PIN | off | off |

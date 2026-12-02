@@ -28,6 +28,8 @@ export const STORES: StoreSpec[] = [
   { key: 'stratum.firstrun', holds: 'family.holdsFirstRun', maxAgeMs: Infinity, on: BOTH },
   // shortcut: the shelter profile (wave 4) keeps only the latest gap, in memory; until then this flag is a record of intent.
   { key: 'stratum.gaps', holds: 'family.holdsGaps', maxAgeMs: 7 * DAY, on: { hollow: true, shelter: false } },
+  // The heard-packet log for device reports (3A.9 writes it: a JSON array, each entry with `at`).
+  { key: 'stratum.heardlog', holds: 'family.holdsHeardLog', maxAgeMs: 7 * DAY, on: { hollow: true, shelter: false } },
   { key: 'stratum.vibrate', holds: 'family.holdsVibrate', maxAgeMs: Infinity, on: BOTH },
   { key: 'stratum.notify', holds: 'family.holdsNotify', maxAgeMs: Infinity, on: BOTH },
   { key: 'stratum.night', holds: 'family.holdsNight', maxAgeMs: Infinity, on: BOTH },
