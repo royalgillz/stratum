@@ -1,5 +1,5 @@
 // Records judge mode's 90-second story and writes docs/media/hero.gif (a loop of GREEN, AMBER, RED and the
-// family OK arriving) and docs/media/hero.png (the drawn phone at RED).
+// family OK arriving) and docs/media/hero.png (the stage at RED: control bar, drawn phone, caption).
 // Run: npm run build, then npx vite preview --port 7901, then
 //   FFMPEG=<path to an ffmpeg with the gif encoder> node docs/media/src/hero.mjs http://localhost:7901
 import { chromium } from '@playwright/test';
@@ -13,8 +13,9 @@ const base = process.argv[2] ?? 'http://localhost:4173';
 const ffmpeg = process.env.FFMPEG ?? 'ffmpeg';
 const media = (f) => fileURLToPath(new URL(`../${f}`, import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), 'stratum-hero-'));
-// The page is laid out at 820 x 580 CSS px and drawn at 2x (page zoom), so the 960 px GIF is a downscale.
-const W = 820, H = 580, Z = 2, D = 0.4; // D: fade between cuts, in seconds
+// The page is laid out at 820 x 660 CSS px and drawn at 2x (page zoom), so the 960 px GIF is a downscale.
+// 660 px holds the whole stage once the OK and its 25 bytes are in the inbox.
+const W = 820, H = 660, Z = 2, D = 0.4; // D: fade between cuts, in seconds
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: W * Z, height: H * Z }, colorScheme: 'dark', recordVideo: { dir: tmp, size: { width: W * Z, height: H * Z } } });
@@ -22,30 +23,31 @@ const page = await ctx.newPage();
 const t0 = Date.now(); // the video starts with the page
 const now = () => (Date.now() - t0) / 1000;
 await page.goto(`${base}/src/district/judge.html`);
-// Framing only: zoom, and hide the "Try it on a real phone" section that sits below the story.
-await page.addStyleTag({ content: `html { zoom: ${Z}; } #story ~ section { visibility: hidden; }` });
-await page.click('#play');
-await page.waitForSelector('#story:not([hidden])');
-await page.waitForTimeout(300); // the story scrolls itself to the top of the page
-const box = await page.locator('#story').boundingBox();
-await page.evaluate((dy) => scrollBy(0, dy), box.y - 12 * Z); // 12 px of air above the drawn phone
-const tier = await page.locator('#tier').boundingBox();
+// Framing only: zoom, and hide the "Try it on a real phone" section that sits below the stage.
+await page.addStyleTag({ content: `html { zoom: ${Z}; } #try { visibility: hidden; }` });
+await page.waitForSelector('#card .tiercard[data-tier=READY]');
+await page.click('#play'); // plays all chapters; the calibration is fast-forwarded, as a judge sees it
+await page.waitForTimeout(300); // Play scrolls the stage (control bar first) to the top of the page
+const box = await page.locator('#stage').boundingBox();
+await page.evaluate((dy) => scrollBy(0, dy), box.y - 12 * Z); // 12 px of air above the control bar
+const tier = await page.locator('#card .tc-word').boundingBox();
 
 const when = async (selector) => { await page.waitForSelector(selector, { timeout: 120_000 }); return now(); };
-const shown = { green: await when('#tier[data-tier=GREEN]'), amber: await when('#tier[data-tier=AMBER]'), red: await when('#tier[data-tier=RED]') };
+const card = (tier) => `#card .tiercard[data-tier=${tier}]`;
+const shown = { green: await when(card('GREEN')), amber: await when(card('AMBER')), red: await when(card('RED')) };
 await page.waitForTimeout(2600);
-const atRed = await page.locator('#story').boundingBox();
+const atRed = await page.locator('#stage').boundingBox();
 await page.screenshot({ path: media('hero.png'), clip: { x: 0, y: 0, width: W * Z, height: atRed.y + atRed.height + 24 * Z } });
 shown.ok = await when('#inbox strong');
-await page.waitForTimeout(3200); // the story ends at 90 s, 5 s after the OK; stop before it scrolls back to Play
-const end = await page.locator('#story').boundingBox();
+await page.waitForTimeout(3200); // the story ends at 90 s, 5 s after the OK; stop before the end card opens
+const end = await page.locator('#stage').boundingBox();
 if (end.y < 0 || end.y + end.height > H * Z) throw new Error(`the story is not inside the frame: ${JSON.stringify(end)}`);
 const video = await page.video().path();
 await ctx.close();
 await browser.close();
 
-// The video starts a second or so after the page opens. Find the frames where the tier line changes in the
-// video and align this script's clock to them; the three tiers must agree on the lag.
+// The video starts a second or so after the page opens. Find the frames where the tier card's word changes in
+// the video and align this script's clock to them; the three tiers must agree on the lag.
 const crop = `crop=${Math.round(tier.width)}:${36 * Z}:${Math.round(tier.x)}:${Math.round(tier.y)}`;
 const log = spawnSync(ffmpeg, ['-hide_banner', '-i', video, '-vf', `${crop},select='gt(scene,0.1)',showinfo`, '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
 const changes = [...log.matchAll(/pts_time:([\d.]+)/g)].map((m) => Number(m[1]));
