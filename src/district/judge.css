@@ -1,16 +1,6 @@
-/* The shared design tokens for Home, judge mode, District 7 and the coverage matrix (district.css imports this sheet).
-   Text colours meet WCAG AA (4.5:1) on --bg and --surface in both themes; --accent and --bg are pinned by the specs. */
-:root {
-  color-scheme: light dark; /* native buttons follow the theme, as on the phone page */
-  --fg: #111; --bg: #fff; --surface: #f5f6f8; --muted: #5a5a5a; --line: #d9dbe0; --accent: #1a4fa0; --link: #1a4fa0; --case: #222; --screen: #f6f6f4;
-  --green: #1b7a3a; --amber: #8a5a00; --red: #b3261e;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --step--1: 0.9rem; --step-1: 1.2rem; --step-2: 1.4rem; --step-3: 1.9rem; /* body text is 1rem */
-  --measure: 70ch; --gap: 16px; --section: 40px; --radius: 8px;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --fg: #eee; --bg: #121212; --surface: #1d1e21; --muted: #adadad; --line: #3a3b40; --accent: #8ab4ff; --link: #8ab4ff; --case: #6b6b6b; --screen: #1d1d1d; --green: #6fdc8c; --amber: #ffc94d; --red: #ff8a80; }
-}
+/* Base type, buttons and links for Home, judge mode, District 7 and the coverage matrix (district.css imports this sheet).
+   The tokens come from the shared sheet; --accent and --bg are pinned by the specs. */
+@import '../shared/tokens.css';
 * { box-sizing: border-box; }
 body { font-family: var(--font); margin: 0 auto; padding: 0 16px 48px; max-width: 60rem; color: var(--fg); background: var(--bg); line-height: 1.5; }
 h1, h2, h3 { line-height: 1.25; text-wrap: balance; }

@@ -1,0 +1,67 @@
+/* The shared design tokens for every page and the phone app ("a field instrument for the dark").
+   Tokens and opt-in component classes only: no element rules, so importing this sheet restyles nothing by itself.
+   Text colours meet WCAG AA (4.5:1) on --bg and --surface in both themes (tokens.test.ts checks the ones it lists);
+   --accent and the dark --bg are pinned by the e2e specs. */
+:root {
+  color-scheme: light dark; /* native buttons, selects and inputs follow the theme */
+  --fg: #111; --bg: #fff; --surface: #f5f6f8; --surface-2: #fff; --muted: #5a5a5a; --line: #d9dbe0; --accent: #1a4fa0; --link: #1a4fa0; --case: #222; --screen: #f6f6f4;
+  --green: #1b7a3a; --amber: #8a5a00; --red: #b3261e;
+  /* Ledger columns: what the Directorate publishes (cool grey-blue) beside what phones measured (warm rose, never the AMBER tier hue). */
+  --official: #4a5f78; --measured: #a0306a;
+  --tint: 10%; /* tier and accent tints: stronger in the dark theme */
+  --green-bg: color-mix(in srgb, var(--green) var(--tint), var(--bg));
+  --amber-bg: color-mix(in srgb, var(--amber) var(--tint), var(--bg));
+  --red-bg: color-mix(in srgb, var(--red) var(--tint), var(--bg));
+  --accent-bg: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  /* Map fills only: a lit sector looks lit in either theme, without borrowing the warning colour. */
+  --lamp-on: #f4ecd6; --lamp-dim: #6e6656; --lamp-off: #1c1c1c; --water: #2f80ed;
+  --info: var(--fg); /* the 1 px border of a note or disclaimer, on --surface */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .06), 0 4px 16px rgb(0 0 0 / .06);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "Roboto Mono", Menlo, monospace;
+  /* Type scale: body text is 1rem. */
+  --step--1: 0.9rem; --step-1: 1.2rem; --step-2: 1.4rem; --step-3: 1.9rem; --step-4: 2.6rem; --step-5: clamp(2.2rem, 1.4rem + 3vw, 3.4rem);
+  /* 4 px spacing: --space-4 is --gap, --space-7 is --section. */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 40px; --space-8: 64px;
+  --measure: 70ch; --gap: 16px; --section: 40px; --radius: 8px; --radius-lg: 16px;
+  --dur-fast: 150ms; --dur: 250ms; --dur-slow: 600ms; --ease-out: cubic-bezier(.2, .7, .2, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #eee; --bg: #121212; --surface: #1d1e21; --surface-2: #26272b; --muted: #adadad; --line: #3a3b40; --accent: #8ab4ff; --link: #8ab4ff; --case: #6b6b6b; --screen: #1d1d1d;
+    --green: #6fdc8c; --amber: #ffc94d; --red: #ff8a80; --official: #9fb4cc; --measured: #f39ac7;
+    --tint: 14%; --accent-bg: color-mix(in srgb, var(--accent) 14%, var(--bg)); --shadow-1: none;
+  }
+}
+/* Motion only for change, and none at all when the user asks for less. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur: 0ms; --dur-slow: 0ms; }
+}
+
+/* Instruction text: near-black at 16 px, not the muted grey (low-vision readers). */
+.instr { color: var(--fg); font-size: 1rem; }
+/* A note or disclaimer: neutral, so amber keeps meaning the AMBER tier. */
+.info { border: 1px solid var(--info); border-radius: var(--radius); background: var(--surface); padding: var(--space-2) var(--space-3); }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* Label chips: one shape per source, so trust reads without colour. LIVE filled, REPLAY outlined, SIMULATED dashed. */
+.chip { display: inline-block; padding: 0 8px; border: 1px solid var(--fg); border-radius: 999px; font-size: 0.875rem; font-weight: 700; letter-spacing: 0.06em; line-height: 1.5; color: var(--fg); background: none; vertical-align: 0.1em; white-space: nowrap; }
+.chip.live { color: var(--bg); background: var(--fg); }
+.chip.sim { border-style: dashed; }
+@media (forced-colors: active) { .chip.live { forced-color-adjust: none; color: Canvas; background: CanvasText; border-color: CanvasText; } }
+
+/* Receipt card: a calm summary of what one run produced, a line per fact, numbers in mono. It prints cleanly. */
+.receipt { max-width: 30rem; margin: var(--space-4) 0; padding: var(--space-4) var(--space-5); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-top: 4px double var(--fg); border-bottom: 4px double var(--fg); border-radius: var(--radius); box-shadow: var(--shadow-1); }
+.receipt h2, .receipt h3 { margin: 0 0 var(--space-2); font-size: var(--step-1); letter-spacing: 0.06em; text-transform: uppercase; }
+.receipt ul { list-style: none; margin: 0; padding: 0; }
+.receipt li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); padding: var(--space-2) 0; border-bottom: 1px dashed var(--line); }
+.receipt li:last-child { border-bottom: 0; }
+.receipt .num { font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 700; }
+.receipt .foot { margin: var(--space-3) 0 0; font-size: var(--step--1); color: var(--muted); }
+@media print {
+  .receipt { color: #000; background: #fff; border-color: #000; box-shadow: none; break-inside: avoid; }
+  .receipt li { border-color: #000; }
+  .receipt .foot { color: #000; }
+  .receipt .chip { color: #000; border-color: #000; }
+  .receipt .chip.live { color: #fff; background: #000; print-color-adjust: exact; }
+}
