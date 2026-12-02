@@ -215,7 +215,15 @@ function render(s: Snapshot) {
   const here = s.markers.find((m) => m.at === v.t);
   scrub.setAttribute('aria-valuetext', `${worldTime(v.t)}${here ? `, ${here.label}` : ''}`);
   if (!dragging) put($('scrubText'), worldTime(v.t));
-  html($('ticks'), s.markers.map((m) => `<span class="tick ${m.id === 'first' || m.id === 'cut' ? m.id : 'ev'}" style="left:${((m.t / 3600) / end) * 100}%" title="${worldTime(m.t)}: ${m.label}"></span>`).join(''));
+  const ticks = $('ticks'), key = `${end} ${s.markers.map((m) => m.t).join()}`;
+  if (ticks.dataset.key !== key) { // positions set through the CSSOM, which a strict style-src allows (an inline style attribute it would block)
+    ticks.dataset.key = key;
+    ticks.replaceChildren(...s.markers.map((m) => {
+      const el = Object.assign(document.createElement('span'), { className: `tick ${m.id === 'first' || m.id === 'cut' ? m.id : 'ev'}`, title: `${worldTime(m.t)}: ${m.label}` });
+      el.style.left = `${(m.t / 3600 / end) * 100}%`;
+      return el;
+    }));
+  }
   const cut = s.markers.find((m) => m.id === 'cut');
   put($('jump-cut'), cut ? `Jump to the day-${Math.floor(cut.t / 86400) + 1} cut` : 'Jump to the cut');
 

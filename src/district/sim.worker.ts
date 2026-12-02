@@ -23,7 +23,7 @@ const live: MeshMessage[] = []; // packets heard in the room: they outlive a res
 
 // Check mode off: the write guard costs several times the step time, and the core tests run every adapter checked.
 const restart = (s: number, name: ScriptName = script) => {
-  if (!pre || s !== seed || name !== script) pre = createPrepass(SCRIPTS[name], s); // the same seed and script find the same marks
+  if (s !== seed || name !== script) pre = null; // the same seed and script find the same marks: keep them
   const sc = SCRIPTS[(script = name)];
   runs = [createRun(sc, (seed = s), 'directorate', { check: false }), createRun(sc, s, 'stratum', { check: false })];
   clocks = [null, null];
@@ -31,7 +31,7 @@ const restart = (s: number, name: ScriptName = script) => {
   for (const m of live) runs.forEach((r) => r.inject(m));
 };
 const now = () => runs[0].kernel.world.t;
-const markers = () => [...eventMarkers(runs[0].script), ...pre!.found].sort((a, b) => a.at - b.at);
+const markers = () => [...eventMarkers(runs[0].script), ...(pre?.found ?? [])].sort((a, b) => a.at - b.at);
 
 /** Fast-forward to world time t; a time before now replays the seed from the start. */
 function goal(t: number) {
@@ -80,7 +80,8 @@ setInterval(() => {
   const t0 = performance.now(), dt = Math.min(MAX_TICK_S, (t0 - last) / 1000) * speed;
   const stop = (ms: number) => () => performance.now() - t0 > ms;
   last = t0;
-  const known = pre!.found.length, moved = playing || target !== null || pending !== null; // post the tick that ends a run or a jump too
+  pre ??= createPrepass(SCRIPTS[script], seed); // built on a tick, so the first snapshot after a restart never waits for it
+  const known = pre.found.length, moved = playing || target !== null || pending !== null; // post the tick that ends a run or a jump too
   if (pending) { // a jump waits for its mark: the pre-pass gets the whole slice
     const out = stop(SLICE_MS);
     while (!pre!.done() && !pre!.found.some((x) => x.id === pending) && !out()) pre!.step();

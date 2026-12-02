@@ -51,9 +51,10 @@ button:disabled { opacity: 0.6; }
   .d7-main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); align-items: start; }
   .maps { position: sticky; top: 60px; }
 }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-4); }
 @media (max-width: 699px) { .pair { grid-template-columns: minmax(0, 1fr); } }
-.xs { margin: 8px 0 0; padding: 2px; border-radius: var(--radius); }
+/* Caption and map share the pair's rows, so a caption that wraps moves both maps down together. */
+.xs { display: grid; grid-row: span 2; grid-template-rows: subgrid; margin: 8px 0 0; padding: 2px; border-radius: var(--radius); }
 .xs.shown { outline: 2px solid var(--accent); }
 .xs figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); padding: 0 4px; }
 .rule-name { font-size: var(--step-1); font-weight: 700; }
