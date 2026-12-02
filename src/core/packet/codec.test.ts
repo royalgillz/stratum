@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createDecoder, digestPayload, encode, payloadDigest, TYPES, type Decoded, type EncodeInput } from './codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from './keys.ts';
@@ -20,11 +21,12 @@ const decoder = () => createDecoder([A, B], PUB);
 const ok = (r: unknown) => r as Decoded;
 
 // Independent re-derivation of one HMAC key, straight from the spec text.
-async function rawKey(material: string, info: string): Promise<CryptoKey> {
+async function rawBits(material: string, info: string): Promise<Uint8Array<ArrayBuffer>> {
   const base = await crypto.subtle.importKey('raw', utf8(material), 'HKDF', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: utf8('STRATUM-v3'), info: utf8(info) }, base, 256);
-  return crypto.subtle.importKey('raw', bits, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: utf8('STRATUM-v3'), info: utf8(info) }, base, 256));
 }
+const rawKey = async (material: string, info: string): Promise<CryptoKey> =>
+  crypto.subtle.importKey('raw', await rawBits(material, info), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
 const hmac = async (k: CryptoKey, ...parts: Uint8Array[]) => {
   const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
@@ -159,5 +161,31 @@ describe('LEDGER_HEAD payload', () => {
     expect([r.type, r.public, payloadDigest(r.payload)]).toEqual([TYPES.LEDGER_HEAD, true, 'a1b2c3d4e5f6']); // survives the wire
     expect(payloadDigest(digestPayload('00ff00ff00ff'))).toBe('00ff00ff00ff');
     for (const bad of ['', 'a1b2c3d4e5', 'a1b2c3d4e5fg', ' a1b2c3d4e5f6']) expect(() => digestPayload(bad)).toThrow(RangeError);
+  });
+});
+
+// The worked example in docs/packet.md, read from the doc, so the page a reader checks against and the codec cannot drift.
+describe('worked vector in docs/packet.md', () => {
+  const block = readFileSync('docs/packet.md', 'utf8').match(/```vector v3\r?\n([\s\S]*?)```/)![1]; // vitest runs from the repo root
+  const v = Object.fromEntries(block.trim().split(/\r?\n/).map((l) => { const [k, ...rest] = l.trim().split(/\s+/); return [k, rest.join(' ')]; }));
+  const hex = (k: string) => Uint8Array.from(v[k].split(' '), (h) => parseInt(h, 16));
+  const n = (k: string) => Number(v[k]);
+
+  // @spec PKT-001, PKT-002, PKT-003, PKT-012
+  it('encodes its inputs to its packet, every line it shows matches, and the packet decodes back', async () => {
+    const payload = { member: n('member'), code: n('code'), level: n('level'), sector: n('sector'), flags: n('flags'), value: n('value') };
+    const nonce = hex('nonce'), b = hex('packet'), M = be32(n('minute'));
+    const keys = await fam(v.words, 'doc');
+    expect(await encode(keys, { type: n('type'), minute: n('minute'), nonce: (nonce[0] << 16) | (nonce[1] << 8) | nonce[2], hops: n('hops'), payload })).toEqual(b);
+    for (const k of ['tag', 'enc', 'mac']) expect(await rawBits(v.words, k)).toEqual(hex(`K${k}`));
+    expect(M).toEqual(hex('M'));
+    expect(hex('tag')).toEqual(b.slice(6, 10));
+    expect(hex('tag')).toEqual((await hmac(await rawKey(v.words, 'tag'), M)).slice(0, 4));
+    expect(hex('keystream')).toEqual((await hmac(await rawKey(v.words, 'enc'), b.slice(0, 1), M, nonce)).slice(0, 6));
+    expect(hex('plain')).toEqual(Uint8Array.from([payload.member, payload.code, (payload.level << 4) | payload.sector, payload.flags, payload.value >> 8, payload.value & 255]));
+    expect(hex('plain').map((x, i) => x ^ hex('keystream')[i])).toEqual(b.slice(10, 16));
+    expect(hex('mac')).toEqual(b.slice(17, 25));
+    expect(hex('mac')).toEqual((await hmac(await rawKey(v.words, 'mac'), M, b.slice(0, 16))).slice(0, 8));
+    expect(await createDecoder([keys], PUB)(b, now(n('minute')))).toMatchObject({ type: n('type'), hops: n('hops'), minute: n('minute'), keySet: 'doc', payload });
   });
 });
