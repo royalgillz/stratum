@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- allowBackup false: the page keeps family keys in its storage, which must not go to a cloud backup. -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -24,6 +26,12 @@
 
         </activity>
 
+        <!-- Started only from the Listen tap, while the app is on screen (Android 14 rules for a microphone service). -->
+        <service
+            android:name=".ListenService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -37,5 +45,15 @@
 
     <!-- Permissions -->
 
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The page's getUserMedia: Capacitor's WebView asks for both and grants the page only if both are granted. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Android 13 and later: asked at the Listen tap, for the listening notice and the alert notices. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The page's own alert buzz (navigator.vibrate). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- No network at run time: the web files are served from the APK. Removed even if a library adds it. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 </manifest>
