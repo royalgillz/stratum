@@ -5,6 +5,7 @@ import { createTracker, type Reading } from '../core/tracker/tracker.ts';
 import { createDecoder, encode, TYPES } from '../core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import { gauge, GAUGE_MAX, needle } from '../shared/gauge.ts';
+import { setAudioType } from '../shared/platform.ts';
 import { type CardTier, GLYPH, tierCard } from '../shared/tiercard.ts';
 import { CHAPTERS, type Cue, createHum, END, ffNote, OK_AT, offset, READY_CAPTION, receipt, type Run, SR, STILL_MISSING } from './judge-script.ts';
 import { devText, REPLAY_TEXT, STATE, type State, WAIT_GLYPH } from './judge-text.ts';
@@ -45,7 +46,9 @@ let muted = false, master: GainNode | null = null;
 /** The audible hum: two oscillators following the same offset, at low volume, and a meter on what reaches the speaker. */
 function startSound(): Sound {
   try {
+    setAudioType('playback'); // an iPhone mutes any other type in Silent mode, while the meter below still moves
     const ctx = new AudioContext();
+    void ctx.resume(); // inside the click, before any await: WebKit starts a context only from a gesture
     master = new GainNode(ctx, { gain: muted ? 0 : 1 });
     master.connect(ctx.destination);
     const meter = new AnalyserNode(ctx, { fftSize: 512 }), buf = new Float32Array(512);

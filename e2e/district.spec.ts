@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createDecoder, encode, payloadDigest, TYPES, type Decoded } from '../src/core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../src/core/packet/keys.ts';
-import { expectFocusNotObscured, expectSoundLayout, fakeMic, needs, test } from './layout.ts';
+import { expectFocusNotObscured, expectSoundLayout, fakeMic, IPHONE_TAB, needs, stubbed, stubPlatform, test } from './layout.ts';
 
 const worldT = async (page: Page) => Number(await page.locator('#clock').getAttribute('data-t'));
 const column = (page: Page, n: 2 | 3) => page.locator(`#metrics td:nth-child(${n})`).allTextContents(); // 2: Directorate, 3: STRATUM
@@ -23,6 +23,21 @@ async function tabTo(page: Page, target: Locator, max = 60) {
   }
   throw new Error('not reached by Tab');
 }
+
+/** Records each click, the end of its handlers and each AudioContext resume, with the audio session type at each, on
+ *  `window.order`: a resume between a click and its end ran inside the tap, before any await. */
+const logOrder = (page: Page) => page.addInitScript(() => {
+  const log: string[] = ((window as unknown as { order: string[] }).order = []);
+  const type = () => (navigator as unknown as { audioSession?: { type: string } }).audioSession?.type ?? 'none';
+  addEventListener('click', () => log.push('click'), { capture: true });
+  addEventListener('click', () => log.push(`end ${type()}`));
+  if (typeof AudioContext !== 'function') return;
+  const resume = AudioContext.prototype.resume;
+  AudioContext.prototype.resume = function () { log.push(`resume ${type()}`); return resume.call(this); };
+});
+/** `window.order` from `logOrder`, emptied for the next tap. */
+const order = (page: Page) => page.evaluate(() => (window as unknown as { order: string[] }).order.splice(0));
+const IPHONE_GATEWAY = 'Use a laptop as the gateway: an iPhone or iPad plays the digest quietly while it listens (not yet tested on an iPhone).';
 
 /** WCAG contrast ratio of two rgb() strings. */
 function contrast(a: string, b: string) {
@@ -510,6 +525,45 @@ test.describe('District 7 page', () => {
       await page.getByLabel('Family words').press('Enter');
       await page.getByLabel('Family words').blur();
       await expect(page.locator('#wordsErr')).toHaveText('"zzz" is not one of the family words.');
+      await expectSoundLayout(page);
+    });
+  });
+
+  test('on an iPhone (stubbed), the hum plays as playback, resumed inside the tap, and the gateway tile says to use a laptop; not on Android', async ({ page, context, apis }) => {
+    await stubPlatform(page, IPHONE_TAB);
+    await logOrder(page);
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#gatewayIphone')).toHaveText(IPHONE_GATEWAY);
+    await more(page);
+    await order(page);
+    await page.getByRole('button', { name: 'Sound' }).click();
+    // Silent mode mutes any other type; the context starts only inside a gesture. No Web Audio here: the type is still set.
+    expect(await order(page)).toEqual(apis.AudioContext ? ['click', 'resume playback', 'end playback'] : ['click', 'end playback']);
+    await expectSoundLayout(page);
+
+    const android = await context.newPage();
+    await stubPlatform(android, { audioSession: false });
+    await android.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await expect(android.locator('#kpi-live')).toHaveText('Nothing heard yet: listen, then send OK from a phone.');
+    await expect(android.locator('#gatewayIphone')).toBeHidden();
+  });
+
+  test.describe(() => {
+    needs('mediaDevices', 'AudioContext');
+
+    test('on an iPhone (stubbed), Listen for phones sets the audio session to auto, so the microphone can open, and resumes inside the tap; the hum then never asks for playback', async ({ page }) => {
+      await stubPlatform(page, IPHONE_TAB);
+      await fakeMic(page);
+      await logOrder(page);
+      await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+      await more(page);
+      await page.getByRole('button', { name: 'Sound' }).click(); // the hum first: playback
+      await order(page);
+      await page.getByRole('button', { name: 'Listen for phones' }).click();
+      expect((await order(page)).slice(0, 3)).toEqual(['click', 'resume auto', 'end auto']);
+      await expect(page.locator('#listenStatus')).toHaveText(/^Listening\./, { timeout: 15_000 });
+      for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Sound' }).click(); // off and on again while listening
+      expect((await stubbed(page)).audioTypes).toEqual(['playback', 'auto']);
       await expectSoundLayout(page);
     });
   });

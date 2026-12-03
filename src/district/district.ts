@@ -9,6 +9,7 @@ import { stressWeek } from '../core/scenario/stress-week.ts';
 import { openMic } from '../audio/mic.ts';
 import { createModem } from '../audio/modem.ts';
 import { icon } from '../shared/icons.ts';
+import { isIphoneWeb, setAudioType } from '../shared/platform.ts';
 import { GLYPH } from '../shared/tiercard.ts';
 import { changeLine, heardAt, needText, offMap, rankNeeds, REJECTED, reportText, toMessage, type Need } from './gateway.ts';
 import { DEMO, levelRows, mapSvg, RULE, VIEWBOX, type Rule } from './map.ts';
@@ -311,6 +312,9 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
 let ctx: AudioContext | null = null, soundOn = false;
 let hum: { set(f: number, on: boolean): void } | null = null;
 const audio = () => (ctx ??= new AudioContext());
+// An iPhone mutes sound in Silent mode unless the audio session type is `playback`, but will not open the microphone
+// under it: the page plays as `playback` until the gateway listens, then as `auto` (quietly: it says to use a laptop).
+const loud = () => { if ($('listen').getAttribute('aria-disabled') !== 'true') setAudioType('playback'); };
 let modemP: ReturnType<typeof createModem> | null = null; // one ggwave instance sends and hears, as on the phone
 const modem = () => (modemP ??= createModem(audio().sampleRate));
 
@@ -318,6 +322,7 @@ $('sound').onclick = () => {
   soundOn = !soundOn;
   $('sound').setAttribute('aria-pressed', String(soundOn));
   if (!hum) {
+    loud();
     const c = audio(); // inside the click: browsers allow sound only after a gesture
     void c.resume();
     const master = new GainNode(c, { gain: 0 });
@@ -440,6 +445,7 @@ $('sendDigest').onclick = async () => {
   busy(btn, true);
   const hexed = v.ledger.digest.slice(0, 12), rule = RULE[shown];
   try {
+    loud();
     const c = audio(), resumed = c.resume(); // inside the click: browsers allow sound only after a gesture
     const nonce = crypto.getRandomValues(new Uint32Array(1))[0]! >>> 8; // packet design: a fresh nonce from a secure source
     const bytes = await encode(await publicKeys(), { type: TYPES.LEDGER_HEAD, minute: Math.floor(Date.now() / 60000), nonce, hops: 3, payload: digestPayload(v.ledger.digest) });
@@ -465,7 +471,9 @@ $('listen').onclick = async () => {
   busy(btn, true);
   put(status, 'Opening the microphone…');
   try {
+    setAudioType('auto');
     const c = audio();
+    void c.resume(); // inside the click, before any await: WebKit starts a context only from a gesture
     const m = await modem();
     // shortcut: the hum is not lowered while a packet arrives (ggwave reports a packet only once complete); the 1.7 kHz low-pass keeps it out of the packet band
     await openMic(c, (x) => { for (const b of m.receive(x)) void heard(b); });
@@ -478,6 +486,8 @@ $('listen').onclick = async () => {
     put(status, `Not listening. ${(e as Error).name === 'ReloadError' ? (e as Error).message : (e as Error).name === 'NotAllowedError' ? 'Microphone permission was refused: allow it for this page, then try again.' : 'The microphone could not be opened (it needs https and a free microphone).'}`);
   }
 };
+
+$('gatewayIphone').hidden = !isIphoneWeb();
 
 // Safari does not focus a clicked button: focus it, as other browsers do, so the focus moves above (Restart when the
 // week ends) follow a tap as they follow a key, and the Glossary takes focus back when it closes.
