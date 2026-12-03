@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { publicKeys } from '../src/core/packet/keys.ts';
-import { expectFocusNotObscured, expectSoundLayout, fakeMic, needs, test } from './layout.ts';
+import { expectFocusNotObscured, expectSoundLayout, fakeMic, IPHONE_TAB, needs, stubbed, stubPlatform, test } from './layout.ts';
 
 const SPEAK_LEAD_MS = 1000; // src/phone/send.ts (not imported: it pulls in the browser-only app module)
 
@@ -143,7 +143,18 @@ test.describe(() => {
   });
 });
 
+test('where the share sheet takes files (an iPhone), the heard-packet log goes to it as a CSV file', async ({ page }) => {
+  await stubPlatform(page, IPHONE_TAB);
+  await page.goto('/src/phone/?test#listen', { waitUntil: 'domcontentloaded' });
+  await hearReport(page, 4545);
+  const slot = await openSending(page);
+  await slot.getByRole('button', { name: 'Download the log (CSV)' }).click();
+  await expect.poll(async () => (await stubbed(page)).shared).toEqual([{ files: [{ name: expect.stringMatching(/^stratum-heard-\d{4}-\d\d-\d\d\.csv$/), type: 'text/csv', text: expect.stringMatching(/^time,type,key_set,hops,reject\n\d{4}-.+Z,REPORT,public,3,\n$/) }] }]);
+  await expectSoundLayout(page);
+});
+
 test('the heard-packet log downloads as CSV with its columns, and can be turned off', async ({ page }) => {
+  await stubPlatform(page, { canShareFiles: false }); // a browser whose share sheet takes no files
   await page.addInitScript(() => {
     const make = URL.createObjectURL;
     URL.createObjectURL = (b: Blob | MediaSource) => { (window as unknown as { csv: Blob }).csv = b as Blob; return make.call(URL, b); };
