@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { STRIP_H, STRIP_S, STRIP_W, stripPath, yourLevel } from './listen.ts';
+import { NOT_ALLOWED_AFTER_OPEN } from '../app.ts';
+import { t } from '../i18n.ts';
+import { lockKey, micError, STRIP_H, STRIP_S, STRIP_W, stripPath, yourLevel } from './listen.ts';
+
+describe('what Listen says on an iPhone', () => {
+  it('says what stops with the screen locked, by where it runs: the Home Screen app stops, a Safari tab may not (untested); elsewhere nothing', () => {
+    expect(t(lockKey(true, true))).toBe('Listening stops when you lock the screen or leave STRATUM; it says PAUSED when you come back.');
+    expect(t(lockKey(true, false))).toBe('Safari may keep listening with the screen locked; not yet tested on an iPhone.');
+    expect(lockKey(false, false)).toBe('');
+    expect(lockKey(false, true)).toBe(''); // an installed app on Android: as before
+  });
+
+  it('words a microphone that will not open by its cause, with the next step', () => {
+    const env = { mediaDevices: true, secure: true, safari: true };
+    expect(micError(undefined, 'Start listening', { ...env, mediaDevices: false })).toBe('This browser does not give STRATUM the microphone: open this page in Safari.');
+    expect(micError(undefined, 'Start listening', { ...env, mediaDevices: false, safari: false })).toBe('This page must be opened over https to use the microphone.'); // other browsers: as before
+    expect(micError(undefined, 'Start listening', { ...env, mediaDevices: false, secure: false })).toBe('This page must be opened over https to use the microphone.');
+    expect(micError(new DOMException('no', NOT_ALLOWED_AFTER_OPEN), 'Resume listening', env)).toBe('This phone refused the microphone after it had opened. Close STRATUM fully and open it again.');
+    expect(micError(new DOMException('no', 'NotAllowedError'), 'Resume listening', env)).toMatch(/^Microphone permission was refused\. .* tap Resume listening again\.$/);
+    expect(micError(new DOMException('Reload the page.', 'ReloadError'), 'Start listening', env)).toBe('Reload the page.');
+    expect(micError(new DOMException('busy', 'NotReadableError'), 'Start listening', env)).toBe('The microphone could not be opened. Close other apps using it and try again.');
+  });
+});
 
 describe('stripPath: the deviation over time', () => {
   const now = 1_800_000_000_000;

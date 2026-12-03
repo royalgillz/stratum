@@ -48,6 +48,9 @@
 #listenBtn { margin-top: var(--space-2); }
 /* Stop and the busy "Listening" are secondary: the accent stays for starting and resuming. */
 #listenBtn[data-act=stop], #listenBtn[aria-disabled=true] { color: var(--fg); background: var(--surface); border: 1px solid var(--muted); font-weight: 600; }
+/* On an iPhone: what stops when the screen locks, and a warning when the screen cannot be kept on. */
+#lockLine { margin: var(--space-1) 0; overflow-wrap: anywhere; }
+.awake { margin: var(--space-1) 0; padding-left: var(--space-2); border-left: 4px solid var(--amber); font-weight: 600; overflow-wrap: anywhere; }
 #relayCount { margin: var(--space-1) 0; font-size: var(--step--1); }
 #relayCount:empty { display: none; }
 .listen-card .threat { margin: var(--space-1) 0 0; }

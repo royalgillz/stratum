@@ -1,7 +1,7 @@
 // Breath Count: a breath counter, not a medical device. Every live count gives the counter-only output; the WHO-chart
 // classifier runs only on the scripted fictional "Try Ana's count", labelled SIMULATED.
 import { expect, test, type Page } from '@playwright/test';
-import { expectSoundLayout } from './layout.ts';
+import { expectSoundLayout, stubPlatform } from './layout.ts';
 
 const COUNTER = /A breath counter, not a medical device/;
 type W = { buzz: unknown[] };
@@ -191,4 +191,41 @@ test("a request from Ana's count that cannot play says it was not sent", async (
   await expect(page.locator('#careSent')).toHaveText(/^Not sent: \S/); // what went wrong, as on Report
   await expect(page.getByRole('button', { name: 'Request medicine' })).not.toHaveAttribute('aria-disabled', 'true');
   await expectSoundLayout(page);
+});
+
+test.describe('on a phone that cannot buzz (every iPhone browser)', () => {
+  test.beforeEach(async ({ page }) => {
+    await stubPlatform(page, { vibrate: false });
+    await page.addInitScript(() => { // records each tone cue (app.playCue), with no sound
+      const w = window as unknown as { cues: number[][] };
+      w.cues = [];
+      const add = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: [never, never]) {
+        if (type === 'reading') Object.defineProperty(this, 'playCue', { configurable: true, value: async (p: number[]) => void w.cues.push([...p]) });
+        return add.call(this, type, ...rest);
+      };
+    });
+    await page.clock.install();
+  });
+  const cues = (page: Page) => page.evaluate(() => (window as unknown as { cues: number[][] }).cues);
+
+  test('the end of a count is silent unless Alert sound is on', async ({ page }) => {
+    await page.goto('/src/phone/#care', { waitUntil: 'domcontentloaded' });
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await expect(page.locator('#screen-care .threat')).toHaveText('Counting makes no sound and sends nothing.');
+    await count(page, 45, 1300);
+    await expect(page.locator('#result .tc-word')).toHaveText('45 breaths in 60 s');
+    expect(await cues(page)).toEqual([]);
+  });
+
+  test('with Alert sound on, the end of a count plays two short tones, and the threat line says so', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('stratum.alertsound', 'on'));
+    await page.goto('/src/phone/#care', { waitUntil: 'domcontentloaded' });
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await expect(page.locator('#screen-care .threat')).toHaveText('Counting sends nothing. Alert sound is on, so the end of the count plays two short tones.');
+    await expectSoundLayout(page);
+    await count(page, 45, 1300);
+    await expect(page.locator('#result .tc-word')).toHaveText('45 breaths in 60 s');
+    await expect.poll(() => cues(page)).toEqual([[300, 200, 300]]);
+  });
 });
