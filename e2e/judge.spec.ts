@@ -7,6 +7,7 @@ const JUDGE = '/src/district/judge.html';
 const narrow = (page: Page) => page.viewportSize()!.width < 640;
 const card = (page: Page) => page.locator('#card .tiercard');
 const chapter = (page: Page, name: string) => page.getByRole('list', { name: 'Chapters: jump to one' }).getByRole('button', { name, exact: true });
+const IPHONE = 'or iPhone (Safari, iOS 16.4 or later; not yet tested on an iPhone)';
 
 /** Records each click, the end of its handlers and each AudioContext resume, with the audio session type at each, on
  *  `window.order`: a resume between a click and its end ran inside the tap, before any await. */
@@ -48,6 +49,7 @@ test.describe('judge mode', () => {
       await expect(page.locator('.qr img')).toBeHidden();
       await expect(page.locator('#try').getByRole('link', { name: 'Open the app' })).toHaveAttribute('href', '/src/phone/');
     } else {
+      await expect(page.locator('#try')).toContainText(`On a second phone, Android, in Chrome, ${IPHONE}, scan the code`);
       await expect(page.locator('#addr')).toHaveText(/\/src\/phone\/$/);
       await expect(page.locator('#try').getByRole('link', { name: 'Open the app' })).toBeHidden();
       await expectQr(page);
