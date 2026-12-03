@@ -168,16 +168,22 @@ Stated plainly, so nobody finds them for us.
 
 - Sound carries a few metres in one room. The device test showed one hop, phone to a laptop gateway, at up to 3 m (`docs/device-results.md`). On Nov 19 each distance was one send with the shipped codec; on Nov 20 the gateway verified 10 of 10 OK sends at 1 m and 10 of 10 at 3 m with the shipped codec, with no rejects. The 20/20 counts are from the earlier spike code (docs/spikes.md). The phone also passed a laptop tab's report on (one relay hop). Multi-hop reach is simulated.
 - A packet takes about 2 to 3 seconds. This is for status and short codes, not chat.
-- Phones relay other families' messages without being able to check them, so well-formed junk can cost air time. Each phone relays any one message at most once and at most 4 hops, but an attacker can make endless new messages, and phones carry each one up to 4 hops of rooms beyond the attacker's speaker.
+- Relaying (**Pass on**, Settings, Sending and passing on) is off on a new phone, with a receive-only choice. A phone with it on relays other families' messages without being able to check them, so well-formed junk can cost air time. Each phone relays any one message at most once and at most 4 hops, and passes on at most 5 public or unknown-tag packets in any 60 s, but an attacker can make endless new messages, and phones carry each one up to 4 hops of rooms beyond the attacker's speaker.
+- The rate limit slows honest family packets too: to a stranger's phone they are unknown-tag. In District 7 every relay is a stranger's phone, so the limit lowers STRATUM's messages delivered within 60 min from 0.48 to 0.36 and raises the mean hours until status known from 2.2 to 2.6 (seven-day week, 20 seeds, SIMULATED).
+- Every packet a phone plays, its own or one it passes on, waits in one queue: alerts and NEED, then OK, then reports, codebook and ledger digests. It holds 8 and drops the least urgent, newest one past that (the phone says "Not sent: more urgent messages filled the queue. Tap Send again."); an OK waiting over 30 s, or anything else over 60 s, plays with the alerts and needs. The queue and the inbox live in memory: a reload loses what waits.
 - Anyone who hears a message can replay it marked "no hops left", so phones that hear the replay first never pass the real message on.
-- Public alerts are not signed. A grid alert is relayed only if the receiving phone hears the same stress or hears no hum at all, so during a cut, or far from any hum, a forged alert still travels. A phone that is not listening (PAUSED) has not heard the room, so it does not count as hearing no hum and does not relay grid alerts.
-- Any phone can send a public HOLD WATER ("hold, do not drink") or ROUTE ("tunnel blocked") alert. Phones relay it with no check, up to its hop count, and show it from a single sender. The inbox counts the different member numbers that sent the same alert at the same place and marks it unconfirmed below three, but one attacker can claim several member numbers, so the count is a hint, not proof.
-- Public reports are not signed either. District 7's **Heard by sound** panel counts the different member numbers behind each report at each place and marks it unconfirmed below three, the same rule as the inbox, so it inherits the same weakness: one phone can pose as several senders. The reverse can happen too: each phone picks its member number at random (1 in 256 per pair), so two real phones can share one and count as a single sender. Its "cases heard by sound" figure adds each sender's latest people count, so two neighbours reporting the same sick people count them twice; it is an upper count, not a head count. A sender's latest report replaces its earlier one even when the latest gives no count, so a sender who resends without a count adds 0 people, and the row can say "no count given" although a count was heard; "from M senders" counts every sender, including those who gave no count. No outbreak estimate is made from it: a Chapman estimate needs a clinic list for the same place and the people on both lists, and the page has neither live.
+- Delivery is never claimed. "Your phone heard its own send" works only while listening, with the microphone open through the send, and says only that this phone heard itself, never that another phone did. "Heard relayed" needs a neighbour with Pass on turned on, now off by default, and anyone can set the hop byte, so it reads "(not verified)". "Heard by N family phones" needs family members to tap **Heard you** or **On my way**: there are no automatic receipts. The self-hear line is not tested on a device; if device runs show false "did not hear" lines, a flag in `src/phone/app.ts` (`SELF_HEAR_CHECK`) removes it.
+- Stop listening also stops hearing messages until **Start listening** is tapped again.
+- Public alerts are unverified: anyone can send them. A grid alert is relayed like any public packet, whatever the receiving phone's hum reading, so a forged alert travels as far as Pass on carries it.
+- Any phone can send a public HOLD WATER ("hold, do not drink") or ROUTE ("tunnel blocked") alert. Phones with Pass on relay it with no check, up to its hop count. The inbox and the banner show it as "unverified: anyone can send this" with "heard from N phones (can be faked)", and the phone does not buzz for it: one attacker can claim several member numbers, so the count is a hint, not proof.
+- Public reports are unverified too. District 7's **Heard by sound** panel counts the different member numbers behind each report at each place within one UTC day, gives "a of 3 senders", flags one source at exactly three, and marks a row STALE ("last heard HH:MM", "at least N") once 60 minutes pass with nothing newer; one phone can still pose as several senders. The reverse can happen too: a public member number is one byte that changes each UTC day, so two real phones can share one on a day and count as a single sender. Its "cases heard by sound" figure adds each sender's latest people count, so two neighbours reporting the same sick people count them twice; it is an upper count, not a head count. A sender's latest report replaces its earlier one even when the latest gives no count, so a sender who resends without a count adds 0 people, and the row can say "no count given" although a count was heard; "from M senders" counts every sender, including those who gave no count. No outbreak estimate is made from it: a Chapman estimate needs a clinic list for the same place and the people on both lists, and the page has neither live.
 - A public ledger digest names no sender: anyone can send one. The phone shows it only to compare with the District 7 screen.
 - Messages carry their send time from the sender's clock. A receiver whose clock runs more than
   2 minutes behind the sender rejects fresh messages as from the future. Phones underground have no
   time signal, so clocks can drift apart over a long blackout.
 - Messages older than 24 hours are rejected.
+- Packet v4 is designed, not built (`docs/intent/codec4/codec4-design.md`). Its keys roll forward each day; a packet up to 2 minutes in the future across midnight uses tomorrow's key, but a sender whose clock is further ahead than that across midnight is not decoded.
+- The hum and fan sensors trust any loudspeaker: a speaker playing a steady 400 and 800 Hz tone hides real stress, a falling one gives a false AMBER or RED, and loud noise above 1.875 kHz blocks messages in earshot. Nothing detects either (`docs/threat-model.md`).
 
 ## Fair sharing
 
@@ -205,24 +211,42 @@ Stated plainly, so nobody finds them for us.
 - Tiers show a shape as well as colour (● GREEN, ▲ AMBER, ■ RED), and sound transfer needs no hearing from the user.
   In Chrome on Android the phone also vibrates while the page is on screen (not with the screen off; on the Galaxy
   Z Fold 7 the 200 ms buzz felt weak; 500 ms pulses were clearly felt on a retest). Each alert has its own pattern: one
-  long buzz at AMBER, three short and three long at RED, long-short-long for a fan stop, two short taps for a family need, three short taps for a public
-  water or route alert (**Vibrate on alerts** on the Listen tab). RED and a fan stop buzz again every
+  long buzz at AMBER, three short and three long at RED, long-short-long for a fan stop, two short taps for a family need
+  (**Vibrate on alerts** in Settings, **Listen and alerts**). A public water or route alert is unverified and never
+  buzzes. A short 300 ms buzz now marks the end of your own send and two short buzzes the end of a breath
+  count; they are not tested on a device, and FT-09 checks they cannot be mistaken for an alert. RED and a fan stop buzz again every
   30 s until **Seen** is tapped in the banner at the top of the page, or the alert clears. AMBER flashes the screen amber,
   RED and a fan stop flash it red (a static border under reduced motion). The screen is kept awake while listening,
   where the browser allows it. These patterns, the repeat, the flash and the wake lock were tested on the Galaxy Z Fold 7
   on Nov 20 and work; the buzz strength is set by the phone's own settings. Since Dec 2 one banner under the app bar
-  carries every alert on every tab, and public alerts have their own three-tap buzz: the new banner, its repeat and
-  the new buzz are not tested on a device. At 200% zoom on a small phone, an active banner plus the two-row tab bar
-  leave about half the screen for the tab. A screen reader announces the
-  same events on any tab, a public alert with its sender count (`src/phone/alerts.ts`). iPhone browsers and Firefox
-  for Android have no web vibration. The app was not tested with
+  carries every alert on every tab: the banner and its repeat are not tested on a device. At 200% zoom on a small
+  phone, an active banner plus the two-row tab bar leave about half the screen for the tab. A screen reader announces
+  the same events on any tab, a public alert as unverified with "heard from N phones (can be faked)"
+  (`src/phone/alerts.ts`). iPhone browsers and Firefox for Android have no web vibration. The app was not tested with
   deaf, blind or non-reading users.
+- Listen's **Do now** line at NO HUM points to judge mode, not to "a fridge or charger": the tracker follows the
+  Hollow's 400 Hz hum, which mains appliances do not make.
+- **Your level** on the Listen tab says Safe only with a GREEN hum, a fan state heard (not STOPPED), no family need in
+  the last 30 min and the cut odds not past even under strain. A room with no fan stays "Fan: listening" and still
+  counts as fine; the cut-odds row needs a level chosen on Report, and those odds come from neighbours' unverified
+  reports, so Safe is only as good as what this phone hears.
 - People without a phone depend on a neighbour's phone or a shared laptop gateway.
 - Sending is audible: anyone within a few metres hears that someone sent a message. A family message's
   contents and sender are encrypted and its group tag changes every minute, but its type (OK, NEED and
   so on) and send time are in the clear, and public alerts are readable by anyone.
-- The family words are stored on the phone. Anyone holding the unlocked phone can read and send as the
-  family; **Leave family** deletes them (`src/phone/app.ts`, `leave()`).
+- A reply (**Heard you**, **On my way**) carries the replier's level and sector from Report; with none chosen it
+  carries level 0, no place.
+- **A phone taken from you** (`docs/privacy.md`, `docs/threat-model.md`). The family keys are kept as Web Crypto keys
+  no script can read back, but a copy of the browser's files recovers them, and with them the words. The words are not
+  kept by default; **Copy** puts them on the clipboard, which keeps them until something else is copied. The PIN is a
+  screen lock only: it encrypts nothing, a copy of the files lets someone try every short PIN, and clearing the
+  browser's site data removes it. **Remove everything** deletes what the app keeps under its name; it is not a
+  forensic wipe and cannot reach backups or the browser's own files. The shelter profile's defaults (the listening
+  log kept in memory only, the heard-packet log off) are recorded in the registry but wait for wave 4's profiles: every
+  build today uses the Hollow's.
+- Breath Count's live checks (250 ms double taps, 10 to 120 breaths, a gap over 3 typical intervals) are copied from
+  the core on the phone, not shared code, so a change to one must be made in both. The WHO chart runs only on the
+  scripted fictional count.
 - The app is in English only, announcements included. It was not translated or tested with non-English readers.
 
 ## Results that go against us

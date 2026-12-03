@@ -49,13 +49,34 @@ in CI. Leave room: let text wrap, give grid and flex children `min-width: 0`, an
 `playwright.config.ts` seeds `stratum.firstrun`, so the phone app opens straight on its screens; a spec that wants the
 first-run card uses `FIRST_VISIT` from `e2e/layout.ts`. Specs reach the app through its real event path: an init script
 keeps the object that gets the app's `reading` or `packet` listener, and the test dispatches events to it
-(`e2e/phone.spec.ts`, `e2e/family-board.spec.ts`).
+(`e2e/phone.spec.ts`, `e2e/family-board.spec.ts`). With `?test` in the address the phone also exposes
+`window.phoneTest.hear(bytes)`, which feeds 25 bytes into the path the modem feeds (`e2e/self-hear.spec.ts`,
+`e2e/report.spec.ts`). The newest specs: `self-hear.spec.ts` (the self-hear line), `wipe.spec.ts` (Remove everything)
+and `retention.spec.ts` (every stored key is registered and listed in About); all three also run on `zoom200`.
+
+**Known load flakes.** Under parallel load (several workers, or another worktree's suite running), the p10 harness test
+in `src/core/adapters` and SCEN-009's speed budget can time out. Run the file alone before chasing either.
 
 **Evidence.** `npm run evidence:check` reruns each generator on this Node in a scratch folder. Options: `--only
 seven-day,gecco` (any of seven-day, stress-week, 30-day, ablations, sweeps, gecco, enf-whu), `--jobs 2`, `--enf-data
 <dir>` (the ENF-WHU recordings are fetched, not committed, so `enf-whu.json` is skipped without them: see
 `data/README.md`), `--keep` (keep the regenerated copies). On one laptop, two jobs: seven-day 42 s, stress-week 30 s, 30-day
 2.7 min, ablations 1.8 min, sweeps 22 min, gecco 1 s, enf-whu 23 min. It warns when Node is not the `.nvmrc` version.
+
+## The phone app's seams
+
+- **Strings.** Every phone string goes through `t()` (`src/phone/i18n.ts`), from one catalogue per screen in
+  `src/phone/i18n/en/<namespace>.ts` (listen, report, family, odds, care, alerts, settings, shell). Times go through
+  `time()`, which follows the app's language. Never put a user-facing string in a screen file.
+- **What the phone keeps.** Every `localStorage` key and IndexedDB store is registered with a maximum age, in
+  `src/phone/vault.ts` or with `app.registerStore`, and listed in `docs/privacy.md`. `src/phone/vault.test.ts` fails on
+  a registered store the notice does not list, and `e2e/retention.spec.ts` fails on a stored key that is not
+  registered. The sweep, Remove everything and Settings, About all read the same registry.
+- **Sending.** Every sound the phone plays, its own sends and relays, goes through `src/phone/send.ts` and the core
+  send queue (`src/core/queue`). Screens talk through app events (`app.on`, `app.emit`: `reading`, `packet`,
+  `arrival`, `sent`, `echo`, `reply`, `relaying`, `noise`, `selfheard` and more, typed in `AppEvents`); what each send
+  event does to the alert surface is the `CUES` table in `src/phone/alerts.ts`. Settings has one slot per section
+  (`#set-listen`, `#set-send`, `#set-protect`, `#set-about`, `#set-wipe`) that each screen fills.
 
 ## `src/core` follows the specs
 

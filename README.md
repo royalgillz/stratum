@@ -20,18 +20,22 @@ A free phone app for shelters, metro stations and basements in a long blackout. 
   <img src="docs/media/hero.gif" width="800" alt="Judge mode's drawn phone listening to the grid hum: it shows GREEN, warns AMBER and then RED as the hum sags, shows NO HUM when the power is cut, and then a family 'I am OK' message arrives in its inbox, encoded and decoded by the real codec (no sound is played for it). Labelled SIMULATED.">
 </picture>
 
-<sub>Judge mode: a drawn phone runs the real tracker and codec on a SIMULATED grid; works muted.</sub>
+<sub>Judge mode: the real tracker and codec on a SIMULATED grid; works muted.</sub>
 
 </div>
 
-When the network is cut, STRATUM turns "I am OK" or a request for help into 2 to 3 seconds of sound, sealed with the family's key and passed on by phones in earshot. It also hears the mains hum sag and shares supply by a checkable rule. The demo is the Hollow, a fictional city: every number is LIVE (a real phone), REPLAY (real recordings) or SIMULATED (District 7).
+When the network is cut, STRATUM turns "I am OK" or a request for help into 2 to 3 seconds of sound, sealed with the family's key, that phones in earshot can pass on. It also hears the mains hum sag and shares supply by a checkable rule. The demo is the Hollow, a fictional city: every number is LIVE (a real phone), REPLAY (real recordings) or SIMULATED (District 7).
 
-**Who it helps.** Designed for a deaf resident (its own buzz for each alert, a screen flash, repeated until Seen), a blind resident (one screen-reader voice, each arrival said person first), someone who cannot move alone (the NEED "Help moving someone") and anyone whose screen goes off (a "STRATUM is not listening" notice). Not yet tested with deaf, blind or non-reading users.
+**Who it helps.** Designed for a deaf resident (a buzz per alert, a screen flash, repeated until Seen), a blind resident (each arrival said person first), someone who cannot move alone (the NEED "Help moving someone") and anyone whose screen goes off (a "not listening" notice). Not yet tested with deaf, blind or non-reading users.
 
 <table><tr>
 <td width="33%"><img src="docs/screenshots/phone-red.png" alt="Judge mode at RED: the drawn phone's tier card, the hum gauge 199.9 mHz below normal, the grid fed in beside the phone's reading, and the story's chapter bar. SIMULATED."><br><sub>Judge mode (SIMULATED)</sub></td>
-<td width="33%"><img src="docs/screenshots/district.png" alt="District 7 at the day-4 cut: under the Directorate's rule level 5 goes dark and 3,500 people are at risk; under STRATUM's rule every sector is trimmed to 75% and none is at risk. SIMULATED."><br><sub>District 7, both rules (SIMULATED)</sub></td>
+<td width="33%"><img src="docs/screenshots/district.png" alt="District 7 at the day-4 cut: under the Directorate's rule level 5 goes dark and 3,500 people are at risk; under STRATUM's rule every sector is trimmed to 75% and none is at risk. SIMULATED."><br><sub>District 7 (SIMULATED)</sub></td>
 <td width="33%"><img src="docs/screenshots/fairness.png" alt="Results at a glance on the evidence page: one dumbbell per problem, the Directorate's value beside STRATUM's, for problems 1 to 6. SIMULATED."><br><sub>The evidence (SIMULATED)</sub></td>
+</tr><tr>
+<td width="33%"><img src="docs/screenshots/phone-listen.png" alt="The phone app's Listen tab at AMBER: the alert banner with Seen, Your level: Be ready, the tier card with Power may go soon and a Do now line, the needle gauge and a 5-minute strip, 84.0 mHz below normal. Readings fed in by a test script, labelled SIMULATED."><br><sub>Listen (SIMULATED readings)</sub></td>
+<td width="33%"><img src="docs/screenshots/phone-report.png" alt="The phone app's Report tab: I am OK across the top, level and sector as buttons, then the Needs card: medicine, clean water, food, a medic visit, help moving someone."><br><sub>Report</sub></td>
+<td width="33%"><img src="docs/screenshots/family-board.png" alt="The phone app's Family tab with the family words hidden: the board says Authenticated to the family, then two members, one not heard for over 30 minutes, each with sent and arrived times and Heard you and On my way buttons. Test packets fed in by a test script, not a device reading."><br><sub>Family board (test packets)</sub></td>
 </tr></table>
 
 ## Try it in 3 minutes
@@ -45,14 +49,14 @@ On a laptop, no microphone needed.
 | 1:15 | **Next: the evidence** | Results at a glance, then Results against us |
 | 1:45 | **District 7**, **Jump to the day-4 cut** | Directorate: the starred square goes dark. STRATUM: trimmed |
 | 2:15 | **Stress week** | Built so STRATUM also loses |
-| 2:30 | [Phone app](https://stratum-nine-swart.vercel.app/src/phone/), **Care**, Years **1**, **Convulsions (fits)** | Breath Count turns RED (a decision aid, not a medical device) |
+| 2:30 | [Phone app](https://stratum-nine-swart.vercel.app/src/phone/), **Care**, **Try Ana's count (fictional)** | WHO-chart result on a scripted count (SIMULATED); live counts show only the number |
 
 Two phones and offline install: [docs/rung-test.md](docs/rung-test.md).
 
 ## How it works
 
 1. **Hear.** The phone tracks the grid hum: GREEN, AMBER, RED, or NO HUM, never a guess.
-2. **Pass on.** A message is a 25-byte packet only its family can read; each phone passes it on once, at most 4 hops.
+2. **Pass on.** A 25-byte packet authenticated to its family, who alone can read it. The phone says only "Played your OK out loud"; phones with Pass on (off by default) relay it once, at most 4 hops.
 3. **Share fairly.** Life floors first, then the worst-off, scored in District 7.
 
 ```mermaid
@@ -63,7 +67,7 @@ flowchart LR
   relay -- sound --> gw["District 7 gateway"] --> d7["District 7 (SIMULATED)"]
 ```
 
-No backend, no language model, no network call at run time.
+No language model, no network call while it runs.
 
 ## Results
 
@@ -77,17 +81,18 @@ No backend, no language model, no network call at run time.
 | Family OK by sound: 10 of 10 at 1 m and at 3 m (from only 10 trials, up to 26% could still fail) | LIVE, Galaxy Z Fold 7 |
 | Hum tracker: 31.2 mHz typical error on 130 recordings of a real 50 Hz grid. Against us: 37.3 false warnings an hour; NO HUM on 56.5% of readings with hum | REPLAY |
 | Water: GECCO 2018: 22/22 events at precision 0.017 (159 false alarms a week) | REPLAY |
-| Cuts warned 10 min ahead: D 0%, S 40% · Worst-off tenth: need met, D 66%, S 85% · Delivered within 60 min: D 0%, S 48% | SIMULATED, 20 seeds |
+| Cuts warned 10 min ahead: D 0%, S 40% · Worst-off tenth: need met, D 66%, S 85% · Delivered within 60 min: D 0%, S 36% | SIMULATED, 20 seeds |
 
 **Against us:** the Directorate's rule issues no warnings, so its 0% is by rule; with Fair Share switched off, STRATUM warns 15%. In the stress week the warning gain is gone, 0% under both, and the worst-off tenth stays ahead by less: Directorate 50%, STRATUM 63%. All fifteen problems: [docs/coverage.md](docs/coverage.md).
 
 ## Known limits
 
-- District 7 is a simulation; ten of the fifteen problems are scored only there.
+- District 7 is simulated; ten of the fifteen problems are scored only there.
 - Sound carries a few metres; more than one relay hop is simulated.
 - The power warning is research: false warnings on real grids, and nothing during a cut.
-- Public alerts are not signed ([threat model](docs/threat-model.md)). One test phone, Android Chrome, English.
+- Public alerts are unverified: anyone can send them ([threat model](docs/threat-model.md)). One test phone, Android Chrome, English.
 - A phone with its screen off stops listening (and says so). The Dec 2 screens are not tested on a device.
+- A seized phone: keys no script can read back, words not kept, a screen-lock PIN, **Remove everything** ([privacy](docs/privacy.md)).
 
 All of them: [docs/limits.md](docs/limits.md).
 
@@ -95,8 +100,8 @@ All of them: [docs/limits.md](docs/limits.md).
 
 ```sh
 npm ci && npm run dev    # Node 24
-npm test                 # 2 to 3 min
-npm run e2e              # Playwright, seven viewports
+npm test
+npm run e2e              # Playwright
 ```
 
 More: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SECURITY.md](SECURITY.md).
@@ -134,7 +139,7 @@ On one Windows laptop (Dec 2 2026): `npm test` 2 min 20 s (554 tests); `npm run 
 | --- | --- | --- |
 | Network down (no internet, no cell) | Everything, after one earlier visit with network: listening, tiers, alerts, sending and relaying by sound, Breath Count, the family board, and the District 7, judge mode and evidence pages | Installing for the first time. A new version waits for a visit with network, then for your tap on **Update** |
 | Gateway laptop off | Phones still hear the hum, warn, send, relay and show their family board, phone to phone | District 7's tally of heard reports, its family board, and the ledger digest by sound |
-| A phone's battery dies | Every other phone, which keeps relaying for others. Its family sees its last OK and how long ago it was heard | That phone hears and sends nothing, and misses what is sent meanwhile: relays forget a packet within seconds (catch-up by sound is on the [roadmap](ROADMAP.md)) |
+| A phone's battery dies | Every other phone; those with Pass on turned on keep relaying for others. Its family sees its last OK and how long ago it was heard | That phone hears and sends nothing, and misses what is sent meanwhile: relays forget a packet within seconds (catch-up by sound is on the [roadmap](ROADMAP.md)) |
 | No power anywhere | Phones on their own batteries: sending, relaying, the family board, Breath Count | The hum warning: with no hum the phone shows NO HUM. A phone will not last a multi-day blackout alone; battery use while listening is not yet measured |
 | Screen locked or off | Other phones nearby. While the page is on screen, the app keeps the screen awake | Listening on that phone: Android silences the microphone of a background page and Chrome freezes it. The Listen tab shows PAUSED with the time and the reason, a line says what was missed when it resumes, and an optional notice says "STRATUM is not listening" (the notice is not tested on a device) |
 | iPhone | Judge mode, District 7 and the evidence page are ordinary web pages | Nothing was tested on an iPhone. iPhone browsers have no web vibration |
@@ -150,7 +155,7 @@ On one Windows laptop (Dec 2 2026): `npm test` 2 min 20 s (554 tests); `npm run 
 | Listen shows NO HUM beside the laptop | Laptop volume up, judge mode's **Sound** pressed (its meter shows bars), phone about 30 cm from the speaker, and press **Calibrate** on the story's control bar so the phone hears the full 30 s calibration |
 | A message does not arrive | Receiver on **Listen** with **Start listening**; sender volume up; 30 cm to 3 m in a quiet room; family messages need the same six words; both clocks within 2 minutes of each other |
 | "Not sent: sound is blocked" | Browsers allow sound only after a tap. Tap **Send now** again |
-| No buzz | Turn on **Vibrate on alerts** on the Listen tab. The phone buzzes only while the page is on screen, as strongly as its own vibration settings allow |
+| No buzz | Turn on **Vibrate on alerts** in Settings, **Listen and alerts**. The phone buzzes only while the page is on screen, as strongly as its own vibration settings allow |
 | Another browser | Use Chrome on Android. Firefox for Android has no web vibration, and other browsers were not tested |
 | Nothing opens in Airplane mode | Open the site once with network first, and wait for **Ready offline** in the app bar |
 | "New version ready" | Tap **Update**. The app never switches version on its own |
@@ -162,10 +167,10 @@ On one Windows laptop (Dec 2 2026): `npm test` 2 min 20 s (554 tests); `npm run 
 
 ```text
 src/core/        pure TypeScript shared by the phone, the District 7 worker and the harness:
-                 tracker, packet, relay, tally, shed, witness, fairshare, care, air, kernel, world, scenario, adapters p01 to p15
+                 tracker, packet, relay, queue, tally, shed, witness, fairshare, care, air, kernel, world, scenario, adapters p01 to p15
 src/shared/      the design tokens, icons, site bar, tier card and hum gauge every page uses
 src/audio/       microphone, audio worklet, ggwave modem
-src/phone/       the phone app: Listen, Report, Family, Ledger, Care
+src/phone/       the phone app: Listen, Report, Family, Odds, Care
 src/home/        the home page
 src/district/    District 7, judge mode, the evidence page, the gateway
 harness/         Node runners that write public/evidence/*.json

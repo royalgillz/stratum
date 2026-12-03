@@ -52,6 +52,10 @@ audio context's state changes and `visibilitychange`.
 
 ## The bench page
 
-The CPU bench page (`spikes/cpu-bench.html`) arrives with the native spike: the tracker's and the modem's cost per
-second of audio, and the key-derivation time, measured on the phone itself. Like every page in `spikes/`, it is served
-by `npm run dev` only and never ships in the build. Open it on the phone through the same port forwarding.
+The CPU bench page, `http://localhost:5173/spikes/cpu-bench.html`, measures the tracker's and the modem's cost per
+second of audio, and the key-derivation time, on the phone itself. Like every page in `spikes/`, it is served by
+`npm run dev` only and never ships in the build. Open it on the phone through the same port forwarding, tap **Run**,
+then **Save CSV**; results go in [spikes.md](spikes.md).
+
+The heard-packet log (Settings, **Sending and passing on**, **Download the log (CSV)**) and the fan test log (Settings,
+**Listen and alerts**) are the CSV files a device report sends instead of screenshots.

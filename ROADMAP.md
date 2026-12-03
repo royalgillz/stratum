@@ -19,11 +19,13 @@ labelled fictional.
 - **A screen-off test for a native shell.** A time-boxed test of a thin Android app around the same web code, with a
   microphone service, to see whether it keeps listening with the screen off on three phones. Built further only if
   that test passes.
-- **Safe to hand out.** The phone says only what happened ("Played your OK out loud", then "Heard relayed" when a
-  reply comes); relaying and every sound the user did not choose are off until turned on; public alerts are marked
-  "anyone can send this"; family words shown once, then only on purpose; a one-tap wipe and an optional PIN; a list
-  of what the phone keeps and for how long, with nothing kept past its age; Listen redrawn as an instrument; a
-  breath counter that counts without advising. The next packet version is designed here, so nothing is built twice.
+- **Safe to hand out.** Done (2026-12-02): the phone says only what happened ("Played your OK out loud", then "Heard
+  relayed" or "Heard by N family phones"); Pass on is off until turned on; public alerts are marked "anyone can send
+  this" and never buzz; family words shown once, then only on purpose; a one-tap wipe and an optional PIN; a list of
+  what the phone keeps and for how long, with nothing kept past its age; Listen redrawn as an instrument; a breath
+  counter that counts without advising; one send queue and a relay rate limit, which lower District 7's simulated
+  delivery figure. Packet version 4 is designed, not built. Still to run on a phone: run sheet Part O (sending, self-hear,
+  passing on, TalkBack, wipe and PIN on the Fold 7), then the crowd test with the heard-packet log.
 - **Shelter mode and the staff board.** A neutral mode for real places, set up before the next cut and ending with a
   test message heard by a second phone; places the site names; a power line monitor that reports what it hears on
   50 or 60 Hz mains, with no warnings until a field test shows they hold; languages, Ukrainian first, shipped only

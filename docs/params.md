@@ -70,11 +70,36 @@ or `assumption: true`.
 | Gap line time on screen | 60 | s | phone | | true | The line saying what a pause missed stays until it has been on screen this long in all, or is tapped |
 | Microphone block to the main thread | 2048 | samples | phone (audio) | | true | About 43 ms at 48 kHz: 23 messages a second instead of 375 for 128-sample blocks. The tracker and decoder get the same samples in the same order |
 | Alert buzz patterns (AMBER, RED, fan stop, family need) | [700]; [150, 100, 150, 100, 150, 250, 500, 150, 500, 150, 500]; [500, 150, 200, 150, 500]; [200, 150, 200] | ms on, off, on | phone (alerts) | | true | One long at AMBER; three short and three long at RED; long, short, long for a fan stop; two short taps for a family need. 500 ms pulses were clearly felt on the Galaxy Z Fold 7, 200 ms felt weak (`docs/device-results.md`, Part N) |
-| Public alert buzz (PUBLIC_BUZZ) | [200, 150, 200, 150, 200] | ms on, off, on | phone (alerts) | | true | Three short taps for a public HOLD WATER or ROUTE alert. Not tested on a device |
+| Sent buzz (SENT_BUZZ) | [300] | ms on | phone (alerts) | | true | One short buzz when your own send has finished playing. Public alerts are unverified and never buzz. Not tested on a device (FT-09) |
+| Count-end buzz (COUNT_BUZZ) | [300, 200, 300] | ms on, off, on | phone (alerts, Care) | | true | Two short when a breath count ends. Not tested on a device (FT-09) |
 | Not-listening notice buzz (NOTICE_BUZZ) | [1000, 300, 1000] | ms on, off, on | phone (alerts, sw.js) | | true | Two very long pulses, unlike any alert. Android 8 and later may use the notification channel's own pattern instead |
 | Alert repeat (REPEAT_MS) | 30 | s | phone (alerts) | | true | RED and a fan stop buzz and flash again this often until Seen |
 | Alert hold (HOLD_MS) | 3 | s | phone (alerts) | | true | A tier or listening state is said to a screen reader once it has held this long, so a flicker is not announced |
-| Send status shrink | 4 | s | phone | | true | The sticky send status shrinks to one line this long after each change; "Not sent" keeps its size |
+| Send status sticky time | 4 | s | phone | | true | The send status leaves its sticky spot this long after each change and stays whole in the page below the cards, so every word can be read at 200% zoom; "Not sent" keeps its place |
+| Send queue cap (CAP) | 8 | packets | queue (phone, District 7) | | true | `src/core/queue/queue.ts`. Past it the least urgent, newest packet is dropped (QUEUE-003) |
+| Send queue classes | alerts and NEED; then OK; then reports, codebook and ledger digests | - | queue | | true | Lower class first, then the earlier packet (QUEUE-001) |
+| Send queue maximum wait (MAX_WAIT_MS) | none; 30,000; 60,000 | ms (alerts and NEED; OK; the rest) | queue | | true | A packet that waits longer ranks with the alerts and needs (QUEUE-002) |
+| Relay rate limit (RATE, WINDOW_MS) | 5 per 60,000 | packets per ms | relay | | true | `src/core/relay/relay.ts` (RELAY-010): relays of public or unknown-tag packets a phone or District 7 node schedules in any 60 s. Lowers STRATUM's 7-day delivery within 60 min from 0.48 to 0.36 (SIMULATED) |
+| Own packet hops (HOPS) | 3 | hops | phone (send) | | true | Hops left on every packet this phone sends |
+| "Sending" lead (SPEAK_LEAD_MS) | 1000 | ms | phone (send) | | true | "Sending" (or "Passing on") is said this long before the tones, so a screen reader is not talking over them |
+| Self-hear grace (SELF_GRACE_MS) | 2000 | ms | phone (send) | | true | How long after its own sound ends the phone waits to hear it back before saying it did not. SELF_HEAR_CHECK (on) turns the check off in one place if device runs show false "did not hear" lines |
+| Channel noisy (NOISE_REJECTS, NOISE_WINDOW_MS) | 5 in 60,000 | decode rejects in ms | phone (app) | | true | Other families' packets (unknown tag) are not counted |
+| Heard-packet log (LOG_MAX_AGE_MS, LOG_MAX_ROWS) | 7 days, 5,000 | -, rows | phone (app) | | true | Time, type, key set, hops and why a packet was turned away; no message contents. Off in the shelter profile |
+| Daily public member | first byte of HMAC-SHA-256(16-byte device secret, UTC day number) | - | phone (app) | | true | Changes each UTC day, so public packets are not linked across days by number |
+| Reply reference (refOf) | sender member byte times 256, plus the packet's last nonce byte | - | phone (codebook) | | true | Carried in a Heard you or On my way reply's value field. A reply with no place chosen gives level 0 |
+| Tally stale after (STALE_AFTER) | 60 | min | tally (District 7) | | true | `src/core/tally/tally.ts` (TALLY-006): a row with nothing newer for this long is STALE and its counts read "at least N". Senders are counted per UTC day (TALLY-002) |
+| Inbox size | 100 | rows | phone (Family) | | true | In memory only |
+| Board stale after (STALE_MIN) | 30 | min | phone (Family) | | true | A member not heard for longer is marked stale |
+| PIN check value | PBKDF2-HMAC-SHA-256, 100,000 iterations, 16-byte random salt | - | phone (vault) | https://www.w3.org/TR/WebCryptoAPI/#pbkdf2 | true | Web Crypto's PBKDF2; the iteration count is an assumption. A screen lock only: it encrypts nothing |
+| PIN shortest | 4 | characters | phone (vault) | | true | |
+| Wrong-PIN wait | no wait before tries 1 to 3, then 5 s doubling, at most 15 min | s | phone (vault) | | true | After three wrong tries in a row, the next try waits 5 s, doubling up to 15 minutes, counted across reloads |
+| Retention sweep | at start and every 60 | min | phone (vault) | | true | Deletes anything older than its store's maximum age (`docs/privacy.md`) |
+| Listening log maximum age | 7 | days | phone (gaps) | | true | Also at most 20 entries (above) |
+| Strip chart window (STRIP_S) | 300 | s | phone (Listen) | | true | The last 5 minutes of deviation, dashed at 50 and 150 mHz below normal |
+| Family need in Your level | 30 | min | phone (Listen) | | true | A family NEED counts toward "Your level" this long |
+| Cut odds in Your level | AMBER or RED, at least 1 event, p of 0.5 or more | - | phone (Listen) | | true | Otherwise the odds row counts as fine |
+| Odds rows refresh | 30 | s | phone (Odds) | | true | So "not re-heard for N min" moves on |
+| v4 iteration count N, epoch day E | pending FT-16 | iterations, day | packet v4 (designed, not built) | | true | Chosen from the device bench on the cheapest phone measured (`docs/spikes.md`, Device bench) |
 | Offline chip wait | 30 | s | phone | | true | How long the app bar waits for the worker's "every file saved" answer before leaving the Ready offline chip off; About gives up after 3 s |
 | District 7 worker slices | 120 per 200; 30 | ms of work per ms tick | District 7 (worker) | | true | 120 ms per 200 ms tick while a jump fast-forwards or the pre-pass runs paused; 30 ms while the week plays, so playing stays smooth |
 | District 7 time-lapse speeds | 1, 2, 5, 10 | x the kernel's time-lapse scale | District 7 | | true | Time-lapse acts only; REAL TIME acts always run at 1x |

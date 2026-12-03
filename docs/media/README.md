@@ -19,7 +19,7 @@ node docs/media/src/mark.mjs       # the mark as public/icon-192.png, icon-512.p
 npm run build
 npx vite preview --port 7901
 FFMPEG=<path to ffmpeg> node docs/media/src/hero.mjs http://localhost:7901    # hero.gif and hero.png, about 2 minutes
-node docs/media/src/shots.mjs http://localhost:7901                         # the web-page screenshots in docs/screenshots/, about a minute
+node docs/media/src/shots.mjs http://localhost:7901                         # the web-page and phone-app screenshots in docs/screenshots/, about a minute
 ```
 
 The hero recording zooms the page to 2x and hides the "Try it on a real phone" section below the story; its browser skips the page's Content-Security-Policy so that framing style can be added. Nothing else on the page is changed. The ffmpeg must have the GIF encoder and the `xfade` and `palettegen` filters, which Playwright's own ffmpeg lacks. Under heavy load the script can fail to align its clock to the video ("cannot align to the video"): run it again.

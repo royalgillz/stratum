@@ -33,7 +33,7 @@ These are known limits, written up in [docs/threat-model.md](docs/threat-model.m
 [docs/limits.md](docs/limits.md). A report that goes beyond what they say is welcome; a report that repeats them is
 already on the list.
 
-- Public alerts and reports are not signed: anyone can send one, and one sender can pose as several.
+- Public alerts and reports are unverified: anyone can send one, and one sender can pose as several.
 - Jamming the packet band, faking the hum with a speaker, and replaying a packet with hops 0 to stop it spreading.
 - No forward secrecy, and the six words are kept in plain text in the browser's storage.
 - The first visit, and every tapped update, trust whoever serves the site.

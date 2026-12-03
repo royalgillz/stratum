@@ -23,7 +23,8 @@ heard from another phone. Nothing is sent over a network: the app makes no netwo
   can read them or send messages that pass the check. A listener sees the time, a random number and a tag that
   changes every minute; in this version it also sees the kind of message (OK, NEED, report, alert).
 - Public alerts and public reports use keys anyone can know. Anyone can read them and anyone can send one, so the app
-  marks them unverified.
+  marks them unverified. They carry a member number that changes each day (UTC), so a listener cannot link your
+  public messages across days by that number; within one day it can.
 
 ## What the phone hears
 
@@ -43,18 +44,25 @@ profile will use once it exists. "Off" means kept only if you turn the feature o
 | `stratum.member` | This phone's member number | until you leave the family (a new one is made then) | on | on |
 | `stratum.nick.*` | Nicknames you gave family members | until you leave the family | on | on |
 | `stratum.level`, `stratum.sector` | Your level and sector (Report) | until you change them | on | on |
-| `stratum.relay` | The Pass on setting | until you change it | on | on |
+| `stratum.passon` | The Pass on setting (off, on or receive only; off on a new phone) | until you change it | on | on |
+| `stratum.relay` | Retired: the old Pass on setting, deleted when the app opens | retired | off | off |
+| `stratum.selfhear` | Whether this phone checks that it heard its own send | until you change it | on | on |
+| `stratum.secret` | A random device secret that makes the daily member number for public messages | until you remove everything | on | on |
 | `stratum.firstrun` | That you closed the first-run card | until you change it | on | on |
 | `stratum.gaps` | Listening log: when listening stopped and started (the latest 20) | up to 7 days | on | off (only the latest gap, in memory) |
-| `stratum.heardlog` | Heard-packet log for device reports: time, type, key set, hops and why a packet was turned away; no message contents | up to 7 days | on | off |
+| `stratum.heardlog` | Heard-packet log for device reports: time, type, key set, hops and why a packet was turned away; no message contents (at most 5,000 rows) | up to 7 days | on | off |
+| `stratum.heardlog.keep` | Whether the heard-packet log is kept | until you change it | on | on |
 | `stratum.vibrate`, `stratum.notify` | The vibrate and not-listening notice settings | until you change them | on | on |
 | `stratum.night`, `stratum.font` | Night colours and the readable font | until you change them | on | on |
 | `stratum.pin` | A check value made from the PIN (not the PIN) | until you remove the PIN | off | off |
 | `stratum.pintries` | Wrong PIN tries and the wait before the next | until the right PIN | off | off |
 
 A sweep when the app opens, and every hour while it is open, deletes anything older than its age. Kept only in memory,
-and gone when the page closes: the messages heard (the inbox), the family board, the alert history and whether the
-app is unlocked.
+and gone when the page closes: the messages heard (the inbox, at most 100), the family board, the alert history, the
+send queue and whether the app is unlocked.
+
+The heard-packet log is for device tests: Settings, Sending and passing on, **Download the log (CSV)** saves it as a
+file on this phone. It holds no message contents, and nothing is uploaded.
 
 Copy (on the family words) puts the words on this phone's clipboard, which keeps them until something else is copied.
 
@@ -65,10 +73,11 @@ Copy (on the family words) puts the words on this phone's clipboard, which keeps
   reload. Someone who copies the browser's files off the phone can still recover them, and with them the words.
 - **The words are not kept by default.** They show once after you create or join a family, then only behind Show
   family words while the app stays open, or after a reload if you turned on "Keep the words on this phone".
-- **The PIN is a lock on the screen only.** It hides the family words, Leave family, the board, the inbox and every
-  setting but Protect and About. It never blocks alerts, the alert banner or sending. It does not encrypt anything,
-  and someone who copies the phone's files can try every short PIN at once. After two wrong tries each try waits
-  longer (5 s, doubling, at most 15 minutes), counted across reloads.
+- **The PIN is a lock on the screen only.** It hides the family words, the board, messages and the alert history, and
+  locks the settings (every one but Protect this phone and About) and Leave family, until it is typed. It never blocks
+  alerts, the alert banner or sending. It does not encrypt anything, and someone who copies the phone's files can try
+  every short PIN at once. After three wrong tries in a row, the next try waits 5 s, doubling up to 15 minutes, counted
+  across reloads.
 - **Remove everything** (Settings, Protect this phone) deletes every store in the table above, and anything else the
   app saved under its name. It removes data from this app only: it is not a forensic wipe, the browser or the phone
   may keep copies the app cannot reach (backups, the browser's own files), and the offline copy of the app stays so

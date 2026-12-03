@@ -34,6 +34,24 @@ Phone A against the laptop: -10.4 mHz.
 | T5 | Fewer sectors or coarser time steps |
 | T4 | Cough count becomes a manual tap. The air warning stays simulated |
 
+## Device bench (N.2): receive-path cost and PBKDF2 time on the phone
+
+`spikes/cpu-bench.html` (served by `npm run dev` only; the build leaves it out) runs the shipped code on the phone
+itself: the microphone decimator, the hum tracker and the ggwave modem over synthetic 48 kHz audio (an 800 Hz tone at
+0.05 plus noise at 0.01) in blocks of 128 and 2,048 samples, as ms per second of audio; then PBKDF2 (SHA-256, eight
+test words, salt `STRATUM-v4`) at 100,000, 310,000, 600,000 and 1,000,000 iterations, as ms per 100,000. **Save CSV**
+downloads the rows with the browser, core count and memory. Run steps are in the page's header comment and
+[phone-testing.md](phone-testing.md): USB port forwarding, **Run**, **Save CSV**, the cheapest phone first.
+
+| Device | Tracker, ms per s of audio | ggwave, ms per s of audio | PBKDF2, ms per 100,000 | Source |
+| --- | --- | --- | --- | --- |
+| Windows laptop, Chromium, headless | about 12 to 13 | about 2 | about 28 | one check run when the page was written (Dec 2 2026); a laptop, not a phone |
+| Galaxy Z Fold 7, Chrome | pending | pending | pending | the founder's phone run (FT-16) |
+| The cheapest test phone | pending | pending | pending | FT-16, once FT-37's phones arrive |
+
+Results pending a phone run (FT-16). The PBKDF2 count for packet v4 (`docs/intent/codec4/codec4-design.md`) is chosen
+from the cheapest phone's row, not the laptop's; until then it is open in `docs/params.md`.
+
 ## Decisions
 
 Write each decision here with the date, so nobody reopens it.
