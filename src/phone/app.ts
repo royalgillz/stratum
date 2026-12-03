@@ -83,6 +83,26 @@ export const SELF_HEAR_CHECK = true;
 export const NOISE_REJECTS = 5, NOISE_WINDOW_MS = 60_000;
 /** The heard-packet log keeps a week, and at most this many rows so it never fills the phone's storage. */
 export const LOG_MAX_AGE_MS = 7 * DAY_MS, LOG_MAX_ROWS = 5000;
+/** The tone of `playCue`: above the fan band (150 to 1,700 Hz) and the hum, below the packets (from 1,875 Hz), so a cue
+ *  heard by a neighbour's phone is never read as hum, fan or a message. */
+export const CUE_HZ = 1780;
+/** The `name` of the error a reopen of the microphone throws when the browser refuses it although an earlier open in
+ *  this session worked (iOS before 27.2, after its audio service reset): a DOMException, as `ReloadError` is
+ *  (src/audio/mic.ts). Thrown by the reopen path (3iA.5); Listen words it (3iB.3). */
+export const NOT_ALLOWED_AFTER_OPEN = 'NotAllowedAfterOpen';
+
+/** What the open microphone says about itself, for the micinfo line and the head of each CSV: the capture settings
+ *  (echo cancellation, sample rate), the constraints the browser supports, the track's label (a Bluetooth headset names
+ *  itself), the audio context's sample rate and the rate samples really arrive at (null until measured), and warnings
+ *  in plain words. Null settings and an empty label: no microphone open. */
+export interface MicReport {
+  settings: MediaTrackSettings | null;
+  supported: MediaTrackSupportedConstraints | null;
+  label: string;
+  contextRate: number | null;
+  measuredRate: number | null;
+  warnings: string[];
+}
 
 const OLD_PASS_ON = 'stratum.relay', PASS_ON = 'stratum.passon', SELF_HEAR = 'stratum.selfhear', LOG = 'stratum.heardlog', LOG_KEEP = 'stratum.heardlog.keep', SECRET = 'stratum.secret';
 const LOG_ON = { hollow: true, shelter: false }; // the heard-packet log: kept by default in the Hollow, never in shelter mode
@@ -343,6 +363,39 @@ class App extends EventTarget {
     this.listening = true;
     this.emit('listening', true);
     return this.mic!.track.getSettings();
+  }
+
+  /** What the microphone open now reports (see MicReport). The measured rate and the warnings come with the iPhone
+   *  capture checks (3iA.3, 3iA.4). */
+  micReport(): MicReport {
+    const track = this.mic?.track;
+    return {
+      settings: track?.getSettings() ?? null,
+      supported: navigator.mediaDevices?.getSupportedConstraints() ?? null,
+      label: track?.label ?? '',
+      contextRate: this.ctx?.sampleRate ?? null,
+      measuredRate: null,
+      warnings: [],
+    };
+  }
+
+  /** Plays a buzz rhythm (`pattern`: ms on, off, on, ... as `navigator.vibrate` takes) as a tone at CUE_HZ, for a phone
+   *  that cannot buzz; resolves when it ends. Today on the plain Web Audio path; the iPhone send path (3iA.2) closes the
+   *  microphone around it. */
+  async playCue(pattern: readonly number[]) {
+    const { ctx } = await this.audio();
+    const tone = new OscillatorNode(ctx, { frequency: CUE_HZ }), level = new GainNode(ctx, { gain: 0 });
+    tone.connect(level).connect(ctx.destination);
+    let at = ctx.currentTime;
+    pattern.forEach((ms, i) => {
+      if (i % 2 === 0) { // a 5 ms ramp each way: no click at the edges
+        level.gain.setTargetAtTime(0.5, at, 0.005);
+        level.gain.setTargetAtTime(0, at + ms / 1000, 0.005);
+      }
+      at += ms / 1000;
+    });
+    await new Promise((r) => { tone.onended = r; tone.start(); tone.stop(at + 0.05); });
+    tone.disconnect();
   }
 
   /** From a tap on Stop listening: closes the microphone and ends the fan watch; no hum, fan or message is heard

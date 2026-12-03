@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encode } from '../core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../core/packet/keys.ts';
 import { HEARD_YOU, replyMessage } from './codebook.ts';
 import {
-  app, dailyMember, freshRows, heardCsv, LOG_MAX_AGE_MS, LOG_MAX_ROWS, NOISE_REJECTS, NOISE_WINDOW_MS, noisy, ownHeard,
+  app, CUE_HZ, dailyMember, freshRows, heardCsv, LOG_MAX_AGE_MS, LOG_MAX_ROWS, NOISE_REJECTS, NOISE_WINDOW_MS, noisy, ownHeard,
   packetId, SELF_GRACE_MS, SEND_STORES, type LogRow, type Noise,
 } from './app.ts';
 
@@ -120,5 +120,34 @@ describe('Pass on and the stores the send path keeps', () => {
   it('registers every store it keeps, the heard-packet log for 7 days and off in shelter mode', () => {
     for (const s of SEND_STORES) expect(app.stores.get(s.key)).toBe(s);
     expect(app.stores.get('stratum.heardlog')).toMatchObject({ maxAgeMs: LOG_MAX_AGE_MS, on: { hollow: true, shelter: false } });
+  });
+});
+
+describe('seams for the iPhone lanes', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('micReport says no microphone is open before listening, and nothing measured yet', () => {
+    expect(app.micReport()).toMatchObject({ settings: null, label: '', contextRate: null, measuredRate: null, warnings: [] });
+  });
+
+  it('playCue plays a buzz rhythm as a tone: on for each even step, off between, and resolves when it ends', async () => {
+    const gain: [number, number][] = [], tone: { frequency?: number; stopAt?: number } = {};
+    const ctx = { currentTime: 10, destination: {} };
+    vi.spyOn(app, 'audio').mockResolvedValue({ ctx, modem: {} } as unknown as Awaited<ReturnType<typeof app.audio>>);
+    vi.stubGlobal('GainNode', class { gain = { setTargetAtTime: (v: number, at: number) => void gain.push([v, Math.round((at - 10) * 1000)]) }; connect = (n: unknown) => n; });
+    vi.stubGlobal('OscillatorNode', class {
+      onended: (() => void) | null = null;
+      constructor(_: unknown, o: { frequency: number }) { tone.frequency = o.frequency; }
+      connect = (n: unknown) => n;
+      disconnect() {}
+      start() {}
+      stop(at: number) { tone.stopAt = Math.round((at - 10) * 1000); setTimeout(() => this.onended!(), 0); }
+    });
+    await app.playCue([200, 150, 200]);
+    expect(tone).toEqual({ frequency: CUE_HZ, stopAt: 600 });
+    expect(gain).toEqual([[0.5, 0], [0, 200], [0.5, 350], [0, 550]]);
   });
 });

@@ -105,4 +105,14 @@ export default {
   'reason.silent': 'microphone silenced',
   'reason.ended': 'microphone stopped',
   'reason.audio': 'sound interrupted (a call or the browser)',
+  'reason.sending': 'playing a message (microphone closed on purpose)',
+  // Reserved for wave 3i, shown by the lane item named (3iB.3, 3iA.3, 3iA.4): what an iPhone does while listening.
+  'lock.app': 'Listening stops when you lock the screen or leave STRATUM; it says PAUSED when you come back.',
+  'lock.tab': 'Safari may keep listening with the screen locked; not yet tested on an iPhone.',
+  wakeLock: 'This iPhone may lock its screen and stop listening: set Auto-Lock to Never while listening.',
+  'mic.noBrowser': 'This browser does not give STRATUM the microphone: open this page in Safari.',
+  'mic.afterOpen': 'The iPhone refused the microphone after it had opened. Close STRATUM fully and open it again.',
+  'mic.bluetooth': 'Bluetooth earbuds are connected: STRATUM hears and plays through them. Disconnect them to use the phone.',
+  'mic.rate': 'The microphone sends {measured} samples a second, not the {expected} it reports: readings may be off.',
+  'chip.offlineWeekly': 'Ready offline while you visit at least once a week',
 } satisfies Record<string, string>;

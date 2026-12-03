@@ -104,4 +104,10 @@ export default {
   holdsFirstRun: 'That you closed the first-run card', holdsGaps: 'Listening log: when listening stopped and started (latest 20)',
   holdsVibrate: 'The vibrate setting', holdsNotify: 'The not-listening notice setting', holdsNight: 'Night colours',
   holdsFont: 'Readable font', holdsPin: 'The PIN check value (not the PIN)', holdsTries: 'Wrong PIN tries and the wait',
+  // Reserved for wave 3i, shown by the lane item named: storage on an iPhone (3iC.2) and About's update line (3iC.5).
+  homeFirst: 'Add to Home Screen first, so the family is kept.',
+  wipeBoth: 'Removes what STRATUM keeps in this app. On iPhone, Safari and the Home Screen app keep separate copies: remove it in both.',
+  persistYes: 'Kept: this browser will not clear what STRATUM keeps on its own.',
+  persistNo: 'Not kept for sure: this browser may clear what STRATUM keeps when storage runs low.',
+  aboutUpdateApp: 'Updates when you next open STRATUM.',
 } satisfies Record<string, string>;

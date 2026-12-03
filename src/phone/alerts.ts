@@ -24,6 +24,10 @@ export const FAN_BUZZ = [500, 150, 200, 150, 500]; // long, short, long
 export const NOTICE_BUZZ = [1000, 300, 1000]; // two very long: the "not listening" notice
 export const SENT_BUZZ = [300]; // one short buzz: your own send has finished playing
 export const COUNT_BUZZ = [300, 200, 300]; // two short: a breath count has ended (Care)
+/** The rhythms a phone that cannot buzz may play as tones instead (`app.playCue`; the Alert sound setting, 3iB.1), by
+ *  name: 0.55 to 2.7 s each. Never a public alert's, and never the send-path cues. */
+export const TONE_CUES = { AMBER: AMBER_BUZZ, RED: RED_BUZZ, FAN: FAN_BUZZ, NEED: MESSAGE_BUZZ, COUNT: COUNT_BUZZ } as const;
+export type ToneCue = keyof typeof TONE_CUES;
 export const REPEAT_MS = 30_000;
 export const HOLD_MS = 3000; // a tier or listening state is said once it has held this long
 export const VIBRATE_KEY = 'stratum.vibrate';

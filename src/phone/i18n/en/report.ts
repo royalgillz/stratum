@@ -80,4 +80,7 @@ export default {
   holdsLog: 'Heard-packet log for device reports: time, type, key set, hops and why a packet was turned away; no message contents',
   holdsLogKeep: 'Whether the heard-packet log is kept',
   holdsSecret: 'A random device secret that makes the daily member number for public messages',
+  // Reserved for wave 3i, shown by the lane item named (3iA.1, 3iA.2).
+  tooOld: "This phone's software is too old to send or hear messages (iPhone: iOS 16.4 or later).",
+  selfNotCheckedClosed: 'Not checked whether your phone heard its own send: this phone closes the microphone while it plays.',
 } satisfies Record<string, string>;

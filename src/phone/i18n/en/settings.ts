@@ -15,4 +15,11 @@ export default {
   'listen.fanLog': 'Fan test log (for testers)',
   'listen.fanBody': "For testing the fan alert: saves this session's fan readings (time, level, state) as a CSV file. Nothing is uploaded.",
   'listen.fanSave': 'Save fan log',
+  // Reserved for wave 3i, shown by the lane item named: Listen and alerts on a phone that cannot buzz (3iB.1, 3iB.4).
+  'listen.noBuzz': 'This phone cannot buzz for STRATUM in the browser.',
+  'listen.alertSound': 'Alert sound',
+  'listen.alertSoundBody': 'Plays a short tone in place of each buzz. Off unless you turn it on.',
+  'listen.feelIphone': 'On an iPhone the screen flashes, the banner shows and a screen reader reads the alert out; with Alert sound on, a tone plays in place of the buzz. Not yet tested on an iPhone.',
+  'listen.screenOn': 'The screen stays on while listening.',
+  'listen.readings': 'Save readings',
 } satisfies Record<string, string>;

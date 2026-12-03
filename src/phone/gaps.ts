@@ -3,7 +3,9 @@
 import { clock, store } from './app.ts';
 import { t } from './i18n.ts';
 
-export type PauseWhy = 'hidden' | 'silent' | 'ended' | 'audio';
+/** Why the microphone was not heard. `sending` is a planned close while this phone plays (an iPhone cannot capture
+ *  while it plays through the Silent switch, 3iA.2): logged with its reason, never shown or said as a gap (3iB.2). */
+export type PauseWhy = 'hidden' | 'silent' | 'ended' | 'audio' | 'sending';
 /** One pause in Unix ms, with the reason it started. `heard`: sound still reached the app (a hidden page on a laptop),
  *  so packets were still decoded and only the hum and the fan were not checked. */
 export interface Gap { from: number; to: number; why: PauseWhy; heard?: boolean }
@@ -14,6 +16,7 @@ export const WHY_TEXT: Record<PauseWhy, string> = {
   silent: 'microphone silenced', // digital silence, or the browser marks the track muted (a call or another app)
   ended: 'microphone stopped',
   audio: 'sound interrupted (a call or the browser)',
+  sending: 'playing a message (microphone closed on purpose)',
 };
 const KEY = 'stratum.gaps', MAX = 20;
 
