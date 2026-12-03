@@ -182,6 +182,24 @@ describe('tracker', () => {
     expect(next.findIndex((r) => r.state === 'LIVE')).toBe(4 + 26);
   });
 
+  // @spec TRACK-011
+  it('after a planned gap keeps the tier, smoothing and hold: a RED held by hysteresis stays RED', () => {
+    const into = () => run([[35, 0], [6, -0.2], [5, -0.14]]); // RED, then -140 mHz: RED holds (it leaves only above -130)
+    expect(into().out.at(-1)!.tier).toBe('RED');
+    const { tracker } = into();
+    tracker.gap(true);
+    const x = hum(5, () => -0.14, 600);
+    expect(tracker.push(x.subarray(0, 1.9 * SR))).toEqual([]); // still a new window: nothing from before the close
+    const after = tracker.push(x.subarray(1.9 * SR));
+    expect(after).toHaveLength(7);
+    expect(after.slice(0, 4).every((r) => r.state === 'LIVE' && r.tier === undefined)).toBe(true); // 4 skipped, as at start
+    expect(after.slice(4).map((r) => r.tier)).toEqual(['RED', 'RED', 'RED']);
+
+    const { tracker: pause } = into(); // the same close as a pause restarts at GREEN and settles on AMBER
+    pause.gap();
+    expect(pause.push(hum(5, () => -0.14, 600)).slice(4).map((r) => r.tier)).toEqual(['GREEN', 'AMBER', 'AMBER']);
+  });
+
   // @spec TRACK-012
   it('carries t, state, snr and label on every reading, and f, deviation and tier only where defined', () => {
     const tr = createTracker({ sampleRate: SR, label: 'SIMULATED' });
