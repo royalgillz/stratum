@@ -55,9 +55,9 @@ export default {
   heard1Need: 'Heard by 1 family phone, {m} on the way · LIVE.',
   heardNNeed: 'Heard by {n} family phones, {m} on the way · LIVE.',
   notSent: 'Not sent: {why}',
-  blocked: 'sound is blocked. Tap Send again.',
+  blocked: 'sound is blocked. Try again.',
   noFamily: 'you left the family. Join it again on the Family tab.',
-  dropped: 'more urgent messages filled the queue. Tap Send again.',
+  dropped: 'more urgent messages filled the queue. Try again.',
 
   // Settings: sending and passing on.
   setTitle: 'Sending and passing on',

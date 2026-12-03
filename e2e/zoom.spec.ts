@@ -50,7 +50,7 @@ test('the send status leaves its spot over the screen a few seconds after it cha
   expect(await how(), 'in the page under the cards, nothing cut off').toEqual({ position: 'static', cut: false });
   await say('Played "People coughing or sick" out loud at 10:43.');
   await expect(sent).not.toHaveClass(/small/); // a change shows in view again
-  await say('Not sent: sound is blocked. Tap Send again.', 'err');
+  await say('Not sent: sound is blocked. Try again.', 'err');
   await page.clock.fastForward(5000);
   expect(await how()).toEqual({ position: 'sticky', cut: false }); // the reason stays in view
   await aboveBar();

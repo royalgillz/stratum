@@ -199,7 +199,7 @@ test.describe('report screen', () => {
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: 'Water looks wrong' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Send now' }).click();
-      await expect(page.locator(STATUS)).toContainText('Not sent: sound is blocked', { timeout: 15_000 });
+      await expect(page.locator(STATUS)).toContainText('Not sent: sound is blocked. Try again.', { timeout: 15_000 });
       await expect(page.getByRole('button', { name: 'Medicine' })).not.toHaveAttribute('aria-disabled');
       await expectSoundLayout(page);
     });

@@ -35,7 +35,7 @@ test.describe(() => {
       await page.addInitScript(() => { AudioContext.prototype.resume = () => new Promise(() => {}); });
       await familyAndPlace(page);
       await page.getByRole('button', { name: 'Request medicine' }).click();
-      await expect(page.locator('#careSent')).toHaveText(/^Not sent: sound is blocked/, { timeout: 15_000 });
+      await expect(page.locator('#careSent')).toHaveText('Not sent: sound is blocked. Try again.', { timeout: 15_000 });
       await expect(page.getByRole('button', { name: 'Request medicine' })).toBeEnabled();
       await expectSoundLayout(page);
     });
