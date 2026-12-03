@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { CHAPTERS, READY_CAPTION, STILL_MISSING } from '../src/district/judge-script.ts';
 import { REPLAY_TEXT } from '../src/district/judge-text.ts';
-import { expectQr, expectSoundLayout } from './layout.ts';
+import { expectQr, expectSoundLayout, needs, test } from './layout.ts';
 
 const JUDGE = '/src/district/judge.html';
 const narrow = (page: Page) => page.viewportSize()!.width < 640;
@@ -54,7 +54,7 @@ test.describe('judge mode', () => {
       new MutationObserver(() => seen.push([cap.textContent ?? '', document.querySelector('#card .tiercard')?.getAttribute('data-tier') ?? '', document.getElementById('step')!.textContent ?? '']))
         .observe(cap, { childList: true, characterData: true, subtree: true });
     });
-    await page.getByRole('button', { name: 'Play the 90-second story' }).click();
+    await page.getByRole('button', { name: 'Play the 90-second story' }).press('Enter'); // by keyboard: Safari does not focus a clicked button (3iD.4 adds the click)
     await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused(); // focus stays on the control
     await expect(card(page)).toHaveAttribute('data-tier', 'GREEN');
     await inView(page, '#bar');
@@ -111,37 +111,41 @@ test.describe('judge mode', () => {
     await expect(page.locator('#play')).toBeFocused();
   });
 
-  test('Pause holds the story, Resume carries on, Restart starts over; Sound is a pressed toggle with a level meter', async ({ page }) => {
-    test.setTimeout(60_000);
-    await page.goto(`${JUDGE}?speed=10`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'Play the 90-second story' }).click();
-    await expect(card(page)).toHaveAttribute('data-tier', 'GREEN', { timeout: 10_000 });
-    const sound = page.getByRole('button', { name: 'Sound', exact: true }), meter = page.locator('#meter');
-    await expect(meter).not.toHaveAttribute('data-level', '0'); // the hum reaches the speaker
-    await sound.click();
-    await expect(sound).toHaveAttribute('aria-pressed', 'false');
-    await expect(meter).toHaveAttribute('data-level', '0');
-    await sound.click();
-    await expect(sound).toHaveAttribute('aria-pressed', 'true');
+  test.describe(() => {
+    needs('AudioContext'); // the level meter reads Web Audio
 
-    await page.getByRole('button', { name: 'Pause' }).click();
-    const resume = page.getByRole('button', { name: 'Resume' });
-    await expect(resume).toBeFocused();
-    await expect(meter).toHaveAttribute('data-level', '0'); // nothing plays while paused
-    const step = page.locator('#step'), at = (await step.textContent())!;
-    await page.waitForTimeout(1500); // 15 s of story at x10
-    await expect(step).toHaveText(at);
-    await resume.click();
-    await expect(step).not.toHaveText(at);
-    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    test('Pause holds the story, Resume carries on, Restart starts over; Sound is a pressed toggle with a level meter', async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.goto(`${JUDGE}?speed=10`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Play the 90-second story' }).click();
+      await expect(card(page)).toHaveAttribute('data-tier', 'GREEN', { timeout: 10_000 });
+      const sound = page.getByRole('button', { name: 'Sound', exact: true }), meter = page.locator('#meter');
+      await expect(meter).not.toHaveAttribute('data-level', '0'); // the hum reaches the speaker
+      await sound.click();
+      await expect(sound).toHaveAttribute('aria-pressed', 'false');
+      await expect(meter).toHaveAttribute('data-level', '0');
+      await sound.click();
+      await expect(sound).toHaveAttribute('aria-pressed', 'true');
 
-    await expect(page.locator('#seq li').nth(2)).toHaveText(/AMBER/, { timeout: 10_000 });
-    await page.getByRole('button', { name: 'Restart' }).click();
-    await expect(page.locator('#inbox')).toHaveText('No messages yet');
-    await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/);
-    await expect(page.locator('#seq li').nth(1)).toHaveText(/GREEN/);
-    await expect(chapter(page, 'GREEN')).toHaveAttribute('aria-current', 'step');
-    await expectSoundLayout(page);
+      await page.getByRole('button', { name: 'Pause' }).press('Enter'); // by keyboard, as above
+      const resume = page.getByRole('button', { name: 'Resume' });
+      await expect(resume).toBeFocused();
+      await expect(meter).toHaveAttribute('data-level', '0'); // nothing plays while paused
+      const step = page.locator('#step'), at = (await step.textContent())!;
+      await page.waitForTimeout(1500); // 15 s of story at x10
+      await expect(step).toHaveText(at);
+      await resume.click();
+      await expect(step).not.toHaveText(at);
+      await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+
+      await expect(page.locator('#seq li').nth(2)).toHaveText(/AMBER/, { timeout: 10_000 });
+      await page.getByRole('button', { name: 'Restart' }).click();
+      await expect(page.locator('#inbox')).toHaveText('No messages yet');
+      await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/);
+      await expect(page.locator('#seq li').nth(1)).toHaveText(/GREEN/);
+      await expect(chapter(page, 'GREEN')).toHaveAttribute('aria-current', 'step');
+      await expectSoundLayout(page);
+    });
   });
 
   test('Calibrate plays the calibration in real time; a jump ahead fast-forwards the same tracker and says so; a jump back starts over', async ({ page }) => {

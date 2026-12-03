@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
-import { expectSoundLayout } from './layout.ts';
+import { expectSoundLayout, needs, test } from './layout.ts';
 
 // The app object is not on window. This test-only hook keeps a reference to whatever object
 // subscribes to 'packet' (the app), so a fake heard packet can go through the real event path.
@@ -39,8 +39,10 @@ const replyFrom = (page: Page, member: number, to: number, code: number) =>
       .dispatchEvent(new CustomEvent('reply', { detail: { heard: { decoded, bytes: new Uint8Array(25), at: Date.now() }, ref: (to << 8) | 0x2a } }));
   }, [member, to, code] as const);
 
+// The focus tests here press the control by keyboard: Safari does not focus a clicked button, and focus that follows
+// the keyboard is the point (3iC.6 adds the tap).
 const create = async (page: Page) => {
-  await page.getByRole('button', { name: 'Create a family' }).click();
+  await page.getByRole('button', { name: 'Create a family' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Leave family' })).toBeVisible();
 };
 
@@ -66,8 +68,9 @@ test.describe('family start and words', () => {
     await expect(page.getByRole('tab', { name: 'Family' })).toBeFocused();
   });
 
-  test('shows the words once after Create, labelled, with Copy and Read again; then only behind Show family words', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('shows the words once after Create, labelled, with Copy and Read again; then only behind Show family words', async ({ page, context, browserName }) => {
+    // Playwright's clipboard permissions exist in Chromium only; WebKit allows the copy from the tap.
+    if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await create(page);
     const words = page.locator('.words');
     await expect(words).toBeFocused();
@@ -76,12 +79,17 @@ test.describe('family start and words', () => {
     await expect(words).toHaveAccessibleName(`Family words: ${text.split(' ').join(', ')}.`);
     await expect(page.locator('#board')).toContainText('You are member 7.');
     await expectSoundLayout(page);
+    // WebKit lets a page read the clipboard only inside a tap: there the text the page wrote to it is checked instead.
+    await page.evaluate(() => {
+      const c = navigator.clipboard, write = c.writeText.bind(c);
+      c.writeText = (s) => (Object.assign(window, { copied: s }), write(s));
+    });
     await page.getByRole('button', { name: 'Copy' }).click();
     await expect(page.locator('#wordsNote')).toContainText('Copied.');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+    expect(await page.evaluate((real) => (real ? navigator.clipboard.readText() : (window as unknown as { copied: string }).copied), browserName === 'chromium')).toBe(text);
     await page.getByRole('button', { name: 'Read the words again' }).click();
     await expect(page.locator('#wordsVoice')).toHaveText(`Family words: ${text.split(' ').join(', ')}.`);
-    await page.getByRole('button', { name: 'Hide the words' }).click();
+    await page.getByRole('button', { name: 'Hide the words' }).press('Enter');
     await expect(words).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Show family words' })).toBeFocused();
     await page.getByRole('button', { name: 'Show family words' }).click();
@@ -101,7 +109,7 @@ test.describe('family start and words', () => {
     await leave.click();
     await expect(leave).toBeVisible(); // dismissed: still in the family
     page.once('dialog', (d) => void d.accept());
-    await leave.click();
+    await leave.press('Enter');
     await expect(page.getByRole('button', { name: 'Create a family' })).toBeFocused();
     const member = await page.evaluate(() => localStorage.getItem('stratum.member'));
     await create(page);
@@ -167,7 +175,7 @@ test.describe('family board', () => {
     await expectSoundLayout(page);
 
     page.once('dialog', (d) => void d.accept('Grandma'));
-    await page.getByRole('button', { name: 'Nickname for member 202' }).click();
+    await page.getByRole('button', { name: 'Nickname for member 202' }).press('Enter');
     await expect(rows.nth(0)).toContainText('Grandma (member 202)');
     await expect(page.getByRole('button', { name: 'Nickname for member 202' })).toBeFocused(); // the rebuild keeps focus
     await expectSoundLayout(page);
@@ -213,14 +221,18 @@ test.describe('family board', () => {
     await expect(row.locator('.replies')).toHaveText(/^Heard by 2 family phones, 1 on the way\s*LIVE$/);
   });
 
-  test('a reply goes only from a tap on the row, through the send path, and says only that it was played', async ({ page }) => {
-    await hear(page, 202, 1, 1, 0x21);
-    const sent = page.evaluate(() => new Promise<number>((ok) => (window as unknown as { testApp: EventTarget }).testApp
-      .addEventListener('sent', (e) => ok((e as CustomEvent<{ bytes: Uint8Array }>).detail.bytes.length), { once: true })));
-    await page.getByRole('button', { name: 'On my way to member 202' }).click();
-    await expect(page.locator('#replyStatus')).toContainText('Played "On my way" out loud', { timeout: 15_000 });
-    expect(await sent).toBe(25);
-    await expectSoundLayout(page);
+  test.describe(() => {
+    needs('AudioContext'); // the reply plays as sound
+
+    test('a reply goes only from a tap on the row, through the send path, and says only that it was played', async ({ page }) => {
+      await hear(page, 202, 1, 1, 0x21);
+      const sent = page.evaluate(() => new Promise<number>((ok) => (window as unknown as { testApp: EventTarget }).testApp
+        .addEventListener('sent', (e) => ok((e as CustomEvent<{ bytes: Uint8Array }>).detail.bytes.length), { once: true })));
+      await page.getByRole('button', { name: 'On my way to member 202' }).click();
+      await expect(page.locator('#replyStatus')).toContainText('Played "On my way" out loud', { timeout: 15_000 });
+      expect(await sent).toBe(25);
+      await expectSoundLayout(page);
+    });
   });
 });
 
@@ -276,7 +288,7 @@ test.describe('PIN lock', () => {
     await create(page);
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByLabel('New PIN (at least 4 characters)').fill('2468');
-    await page.getByRole('button', { name: 'Set PIN' }).click();
+    await page.getByRole('button', { name: 'Set PIN' }).press('Enter');
     await expect(page.getByRole('button', { name: 'Lock now' })).toBeFocused();
     await expectSoundLayout(page);
   });
@@ -322,6 +334,7 @@ test.describe('PIN lock', () => {
     for (let i = 0; i < 3; i++) {
       await pin.fill('1111');
       await go.click();
+      await expect(pin).toHaveValue(''); // this try has been checked, so the next does not overlap it (slower in WebKit)
       await expect(page.locator('#famLock .err')).toContainText('Wrong PIN.');
     }
     await expect(page.locator('#famLock .err')).toHaveText('Wrong PIN. Wait 5 s before the next try.');

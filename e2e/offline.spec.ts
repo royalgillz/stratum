@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { expectSoundLayout } from './layout.ts';
+import { expect, type Page } from '@playwright/test';
+import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
 
 // The Hollow has no network: after one visit online, every page must open and run from the service worker's cache.
 test.use({ serviceWorkers: 'allow' });
@@ -16,19 +16,23 @@ async function reloadOffline(page: Page, path: string) {
   expect(await page.evaluate(() => navigator.onLine)).toBe(false);
 }
 
-for (const scheme of ['light', 'dark'] as const) {
-  test(`phone page, ${scheme}: offline after one visit, five tabs and Listen work`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await reloadOffline(page, '/src/phone/');
-    for (const [tab, heading] of [['Report', 'Report'], ['Family', 'Family'], ['Odds', 'Odds of a power cut'], ['Care', 'Breath Count'], ['Listen', 'Listen to the grid']]) {
-      await page.getByRole('tab', { name: tab }).click();
-      await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-    }
-    await page.getByRole('button', { name: 'Start listening' }).click(); // worklet and ggwave come from the cache
-    await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
-    await expectSoundLayout(page);
-  });
-}
+test.describe(() => {
+  needs('mediaDevices', 'AudioContext');
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`phone page, ${scheme}: offline after one visit, five tabs and Listen work`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await fakeMic(page);
+      await reloadOffline(page, '/src/phone/');
+      for (const [tab, heading] of [['Report', 'Report'], ['Family', 'Family'], ['Odds', 'Odds of a power cut'], ['Care', 'Breath Count'], ['Listen', 'Listen to the grid']]) {
+        await page.getByRole('tab', { name: tab }).click();
+        await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+      }
+      await page.getByRole('button', { name: 'Start listening' }).click(); // worklet and ggwave come from the cache
+      await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
+      await expectSoundLayout(page);
+    });
+  }
+});
 
 test('the Ready offline chip shows only while every file of this build is saved', async ({ page }) => {
   await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
@@ -65,7 +69,9 @@ test('judge mode offline after one visit: the story plays', async ({ page }) => 
   await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/, { timeout: 10_000 });
 });
 
-test('a network that connects but never answers: the saved page opens at once, from the cache', async ({ page, context }) => {
+test('a network that connects but never answers: the saved page opens at once, from the cache', async ({ page, context, browserName }) => {
+  // Playwright's routing works through a service worker only in Chromium: in WebKit the unanswered route holds the reload.
+  test.skip(browserName !== 'chromium', "Playwright's network routing past a service worker is Chromium only");
   await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
   await saved(page);
   await context.route('**/src/phone/', () => {}); // never answered; the worker does not ask the network for a saved page

@@ -1,9 +1,9 @@
 // Failure paths the happy-path specs do not reach: blocked storage, blocked sound, a stale worklet,
 // two sends at once, and a phone OK heard while the district week is paused.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
-import { expectSoundLayout } from './layout.ts';
+import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
 
 async function familyAndPlace(page: Page) {
   await page.goto('/src/phone/#report', { waitUntil: 'domcontentloaded' });
@@ -16,75 +16,84 @@ async function familyAndPlace(page: Page) {
   await page.getByRole('button', { name: "Try Ana's count (fictional)" }).click();
 }
 
-for (const scheme of ['light', 'dark'] as const) {
-  test(`${scheme}: with storage blocked, Care sends for the place chosen on Report`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } }));
-    await familyAndPlace(page);
-    await expect(page.locator('#careWhere')).toHaveText('Sends for level 3, sector B (change on the Report tab).');
-    await page.getByRole('button', { name: 'Request medicine' }).click();
-    await expect(page.locator('#careSent')).toContainText('Played your medicine request out loud', { timeout: 15_000 });
-    await expectSoundLayout(page);
-  });
+test.describe(() => {
+  needs('AudioContext'); // these play a packet
 
-  test(`${scheme}: when the browser blocks sound, Request medicine says not sent and comes back`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.addInitScript(() => { AudioContext.prototype.resume = () => new Promise(() => {}); });
-    await familyAndPlace(page);
-    await page.getByRole('button', { name: 'Request medicine' }).click();
-    await expect(page.locator('#careSent')).toHaveText(/^Not sent: sound is blocked/, { timeout: 15_000 });
-    await expect(page.getByRole('button', { name: 'Request medicine' })).toBeEnabled();
-    await expectSoundLayout(page);
-  });
-}
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`${scheme}: with storage blocked, Care sends for the place chosen on Report`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } }));
+      await familyAndPlace(page);
+      await expect(page.locator('#careWhere')).toHaveText('Sends for level 3, sector B (change on the Report tab).');
+      await page.getByRole('button', { name: 'Request medicine' }).click();
+      await expect(page.locator('#careSent')).toContainText('Played your medicine request out loud', { timeout: 15_000 });
+      await expectSoundLayout(page);
+    });
 
-test('one phone plays one packet at a time: a Care request waits for a Report send', async ({ page }) => {
-  test.setTimeout(60_000);
-  await page.addInitScript(() => {
-    const w = window as unknown as { onAir: [number, number][] };
-    w.onAir = [];
-    const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...a: Parameters<typeof start>) {
-      const t = this.context.currentTime;
-      w.onAir.push([t, t + this.buffer!.duration]);
-      return start.apply(this, a);
-    };
-  });
-  await familyAndPlace(page);
-  await page.getByRole('tab', { name: 'Report' }).click();
-  await page.getByRole('button', { name: 'Power cut here' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Send now' }).click();
-  await expect(page.locator('#sent')).toContainText('Sending');
-  await page.getByRole('tab', { name: 'Care' }).click();
-  await page.getByRole('button', { name: 'Request medicine' }).click();
-  await expect(page.locator('#careSent')).toContainText('Played your medicine request out loud', { timeout: 20_000 });
-  const onAir = await page.evaluate(() => (window as unknown as { onAir: [number, number][] }).onAir);
-  expect(onAir).toHaveLength(2);
-  expect(onAir[1][0]).toBeGreaterThanOrEqual(onAir[0][1] - 0.05); // the second starts once the first has ended
-});
+    test(`${scheme}: when the browser blocks sound, Request medicine says not sent and comes back`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.addInitScript(() => { AudioContext.prototype.resume = () => new Promise(() => {}); });
+      await familyAndPlace(page);
+      await page.getByRole('button', { name: 'Request medicine' }).click();
+      await expect(page.locator('#careSent')).toHaveText(/^Not sent: sound is blocked/, { timeout: 15_000 });
+      await expect(page.getByRole('button', { name: 'Request medicine' })).toBeEnabled();
+      await expectSoundLayout(page);
+    });
+  }
 
-for (const [path, button] of [['/src/phone/#listen', 'Start listening'], ['/src/district/', 'Listen for phones']]) {
-  test(`a stale worklet leaves no microphone open (${path})`, async ({ page }) => {
+  test('one phone plays one packet at a time: a Care request waits for a Report send', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.addInitScript(() => {
-      const w = window as unknown as { streams: MediaStream[] };
-      w.streams = [];
-      AudioWorklet.prototype.addModule = () => Promise.reject(new Error('gone'));
-      const gum = MediaDevices.prototype.getUserMedia;
-      MediaDevices.prototype.getUserMedia = async function (this: MediaDevices, c?: MediaStreamConstraints) {
-        const s = await gum.call(this, c);
-        w.streams.push(s);
-        return s;
+      const w = window as unknown as { onAir: [number, number][] };
+      w.onAir = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...a: Parameters<typeof start>) {
+        const t = this.context.currentTime;
+        w.onAir.push([t, t + this.buffer!.duration]);
+        return start.apply(this, a);
       };
     });
-    await page.goto(path, { waitUntil: 'domcontentloaded' });
-    for (let i = 0; i < 2; i++) {
-      await page.getByRole('button', { name: button }).click();
-      await expect(page.getByText('STRATUM was updated: reload the page to listen.')).toBeVisible();
-    }
-    const live = await page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.flatMap((s) => s.getTracks()).filter((t) => t.readyState === 'live').length);
-    expect(live).toBe(0);
+    await familyAndPlace(page);
+    await page.getByRole('tab', { name: 'Report' }).click();
+    await page.getByRole('button', { name: 'Power cut here' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Send now' }).click();
+    await expect(page.locator('#sent')).toContainText('Sending');
+    await page.getByRole('tab', { name: 'Care' }).click();
+    await page.getByRole('button', { name: 'Request medicine' }).click();
+    await expect(page.locator('#careSent')).toContainText('Played your medicine request out loud', { timeout: 20_000 });
+    const onAir = await page.evaluate(() => (window as unknown as { onAir: [number, number][] }).onAir);
+    expect(onAir).toHaveLength(2);
+    expect(onAir[1][0]).toBeGreaterThanOrEqual(onAir[0][1] - 0.05); // the second starts once the first has ended
   });
-}
+});
+
+test.describe(() => {
+  needs('mediaDevices', 'AudioContext');
+
+  for (const [path, button] of [['/src/phone/#listen', 'Start listening'], ['/src/district/', 'Listen for phones']]) {
+    test(`a stale worklet leaves no microphone open (${path})`, async ({ page }) => {
+      await fakeMic(page); // first: the wrapper below wraps it
+      await page.addInitScript(() => {
+        const w = window as unknown as { streams: MediaStream[] };
+        w.streams = [];
+        AudioWorklet.prototype.addModule = () => Promise.reject(new Error('gone'));
+        const gum = MediaDevices.prototype.getUserMedia;
+        MediaDevices.prototype.getUserMedia = async function (this: MediaDevices, c?: MediaStreamConstraints) {
+          const s = await gum.call(this, c);
+          w.streams.push(s);
+          return s;
+        };
+      });
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      for (let i = 0; i < 2; i++) {
+        await page.getByRole('button', { name: button }).click();
+        await expect(page.getByText('STRATUM was updated: reload the page to listen.')).toBeVisible();
+      }
+      const live = await page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.flatMap((s) => s.getTracks()).filter((t) => t.readyState === 'live').length);
+      expect(live).toBe(0);
+    });
+  }
+});
 
 test('a phone OK heard while the week is paused is on the board at once, and stays after Restart', async ({ page }) => {
   await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });

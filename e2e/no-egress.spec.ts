@@ -1,6 +1,7 @@
 // Nothing leaves the site: every page, used as a visitor would, asks only its own origin for anything, and the phone's
 // About line counts the same (0 requests left this site).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { fakeMic, needs, test } from './layout.ts';
 
 const PAGES: [string, (page: Page) => Promise<void>][] = [
   ['/', async () => {}],
@@ -22,13 +23,17 @@ const PAGES: [string, (page: Page) => Promise<void>][] = [
   ['/src/district/coverage.html', async (page) => { await expect(page.locator('#matrix > li')).toHaveCount(15, { timeout: 15_000 }); }],
 ];
 
-for (const [path, use] of PAGES) {
+const LISTENS = '/src/phone/'; // taps Start listening
+
+for (const [path, use] of PAGES) test.describe(() => {
+  if (path === LISTENS) needs('mediaDevices', 'AudioContext');
   test(`${path}: every request stays on this site`, async ({ page, baseURL }) => {
     test.setTimeout(60_000);
+    if (path === LISTENS) await fakeMic(page);
     const away: string[] = [];
     page.on('request', (r) => { if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== new URL(baseURL!).origin) away.push(r.url()); });
     await page.goto(path, { waitUntil: 'load' });
     await use(page);
     expect(away).toEqual([]);
   });
-}
+});

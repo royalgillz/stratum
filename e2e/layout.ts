@@ -1,9 +1,180 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 
 /** Storage with the phone's first-run card already dismissed, so specs start on the screen itself (playwright.config.ts). */
 export const seenFirstRun = (origin: string) => ({ cookies: [], origins: [{ origin, localStorage: [{ name: 'stratum.firstrun', value: 'done' }] }] });
 /** No storage at all: a first visit. */
 export const FIRST_VISIT = { cookies: [], origins: [] };
+
+/** Browser APIs a spec may need that a browser build can lack: Playwright's WebKit on Windows has no microphone and no
+ *  Web Audio, and no Notification at phone sizes. */
+export type Api = 'mediaDevices' | 'AudioContext' | 'Notification';
+
+/** Playwright's `test` with `apis`: which of those this project's browser has, probed once per worker on a page of a
+ *  secure origin with the project's mobile and touch settings (WebKit drops Notification on a mobile page). */
+export const test = base.extend<object, { apis: Record<Api, boolean> }>({
+  apis: [async ({ browser }, use, info) => {
+    const { isMobile, hasTouch } = info.project.use;
+    const context = await browser.newContext({ isMobile, hasTouch });
+    const page = await context.newPage();
+    await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>probe</title>' }));
+    await page.goto('http://localhost/'); // answered above: no server needed, and localhost is a secure context
+    const apis = await page.evaluate(() => ({ mediaDevices: 'mediaDevices' in navigator, AudioContext: typeof AudioContext === 'function', Notification: typeof Notification === 'function' }));
+    await context.close();
+    await use(apis);
+  }, { scope: 'worker' }],
+});
+
+/** Skips the tests of this file or describe block where the browser lacks an API they need. Checked by feature, never
+ *  by project name, so a WebKit build that has the API (WebKit on a Mac) runs them. Specs that call it import `test`
+ *  from this file. */
+export const needs = (...want: Api[]) => test.skip(({ apis }) => want.some((a) => !apis[a]), `needs ${want.join(', ')}, which this browser lacks`);
+
+/** A synthetic microphone for every spec that opens one, in place of Chromium's fake device (a Chromium flag): a faint
+ *  room (noise about 75 dB under full scale, still above the app's digital-silence step), with a steady fan (`fan`, noise at full
+ *  level) or the district's hum (`hum`: 400 Hz and a stronger 800 Hz, far louder than the room) on it. Controls on
+ *  `window.mic`: `fan(on)`, `hum(on)`, `silence(on)` (digital silence, as from a muted microphone), `track` (the latest
+ *  one) and `opens` (how many times a page opened it). Needs `mediaDevices` and `AudioContext` (`needs`); where they
+ *  are missing it does nothing. Add it before any init script that wraps `AudioContext` or `getUserMedia`. */
+export const fakeMic = (page: Page, o: { fan?: boolean; hum?: boolean } = {}) => page.addInitScript((o) => {
+  if (typeof AudioContext !== 'function' || typeof MediaDevices !== 'function') return;
+  const AC = AudioContext; // the browser's own, even when a spec wraps the global later
+  const mic = { opens: 0, track: null as MediaStreamTrack | null, fan(on: boolean) { void on; }, hum(on: boolean) { void on; }, silence(on: boolean) { void on; } };
+  Object.assign(window, { mic });
+  MediaDevices.prototype.getUserMedia = async () => {
+    mic.opens++;
+    const c = new AC();
+    await c.resume();
+    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0, s = 1; i < d.length; i++) d[i] = ((s = (s * 16807) % 2147483647) / 2147483647 - 0.5) * 0.2; // fixed noise
+    const noise = new AudioBufferSourceNode(c, { buffer: buf, loop: true });
+    const all = new GainNode(c), fan = new GainNode(c, { gain: o.fan ? 1 : 0 }), hum = new GainNode(c, { gain: o.hum ? 1 : 0 });
+    noise.connect(fan).connect(all);
+    noise.connect(new GainNode(c, { gain: 0.003 })).connect(all); // the room
+    for (const [hz, gain] of [[400, 0.03], [800, 0.06]]) {
+      const tone = new OscillatorNode(c, { frequency: hz });
+      tone.connect(new GainNode(c, { gain })).connect(hum);
+      tone.start();
+    }
+    hum.connect(all);
+    const out = c.createMediaStreamDestination();
+    all.connect(out);
+    noise.start();
+    Object.assign(mic, {
+      track: out.stream.getAudioTracks()[0],
+      fan: (on: boolean) => (fan.gain.value = on ? 1 : 0),
+      hum: (on: boolean) => (hum.gain.value = on ? 1 : 0),
+      silence: (on: boolean) => (all.gain.value = on ? 0 : 1),
+    });
+    return out.stream;
+  };
+}, o);
+
+/** `window.mic`, the controls of `fakeMic`. */
+export interface FakeMic { opens: number; track: MediaStreamTrack; fan(on: boolean): void; hum(on: boolean): void; silence(on: boolean): void }
+
+/** What the app reads about the platform (src/shared/platform.ts), set before the page loads, so a WebKit or Chromium
+ *  project can stand in for an iPhone, its Home Screen app or the native app. An option left out keeps the browser's own;
+ *  `false` removes the feature. What the page did with the stubs is on `window.platformStub` (`stubbed`). */
+export interface PlatformStub {
+  /** `navigator.vibrate`; true: a stub that records each pattern in `buzz`. */
+  vibrate?: boolean;
+  /** `Notification`; a permission: a stub class with it, granting on request and recording each notice in `notices`. */
+  notification?: false | NotificationPermission;
+  /** `navigator.audioSession` (WebKit only); true: a stub, type `auto`, recording each type set in `audioTypes`. */
+  audioSession?: boolean;
+  /** `navigator.wakeLock`; true: granted (`wakeLocks` counts the requests); `refused`: rejected with NotAllowedError. */
+  wakeLock?: boolean | 'refused';
+  /** `navigator.canShare` and `share` with files; true: stubs that record each share in `shared` (title, text, files). */
+  canShareFiles?: boolean;
+  /** `navigator.serviceWorker` (the native app has none). */
+  serviceWorker?: boolean;
+  /** `window.Capacitor.isNativePlatform()` answers true: the native app. */
+  native?: boolean;
+  /** `navigator.maxTouchPoints`. */
+  touchPoints?: number;
+  /** What `matchMedia('(display-mode: ...)')` matches: a tab is `browser`; an installed iOS app reads `fullscreen`. */
+  displayMode?: 'browser' | 'standalone' | 'fullscreen';
+}
+/** What the page did with the stubs. */
+export interface Stubbed {
+  buzz: number[][];
+  notices: { title: string; body?: string }[];
+  audioTypes: string[];
+  wakeLocks: number;
+  shared: { title?: string; text?: string; files: { name: string; type: string; text: string }[] }[];
+}
+
+/** An iPhone in a Safari tab, as far as a page can tell: no buzz, no Notification, an audio session, touch, file
+ *  sharing and a wake lock; not installed. */
+export const IPHONE_TAB: PlatformStub = { vibrate: false, notification: false, audioSession: true, wakeLock: true, canShareFiles: true, touchPoints: 5, displayMode: 'browser' };
+/** The same iPhone in the Home Screen app: it reads as fullscreen, and Notification exists, not yet allowed. */
+export const IPHONE_APP: PlatformStub = { ...IPHONE_TAB, displayMode: 'fullscreen', notification: 'default' };
+
+/** Sets the platform features in `o` before every page of this test loads (example: `await stubPlatform(page, IPHONE_TAB)`). */
+export const stubPlatform = (page: Page, o: PlatformStub) => page.addInitScript((o) => {
+  const rec: Stubbed = { buzz: [], notices: [], audioTypes: [], wakeLocks: 0, shared: [] };
+  Object.assign(window, { platformStub: rec });
+  const nav = Navigator.prototype as unknown as Record<string, unknown>;
+  const value = (key: string, v: unknown) => Object.defineProperty(nav, key, { configurable: true, writable: true, value: v });
+  const getter = (key: string, get: () => unknown) => Object.defineProperty(nav, key, { configurable: true, get });
+  if (o.vibrate === false) delete nav.vibrate;
+  if (o.vibrate) value('vibrate', (p: number | number[]) => (rec.buzz.push([p].flat()), true));
+  const w = window as unknown as Record<string, unknown>;
+  if (o.notification === false) delete w.Notification;
+  else if (o.notification) {
+    const permission = o.notification;
+    w.Notification = class {
+      static permission: NotificationPermission = permission;
+      static async requestPermission() { return (this.permission = 'granted'); }
+      onclick: (() => void) | null = null;
+      constructor(title: string, opts?: NotificationOptions) { rec.notices.push({ title, body: opts?.body }); }
+      close() {}
+    };
+  }
+  if (o.audioSession === false) delete nav.audioSession;
+  if (o.audioSession) {
+    let type = 'auto';
+    const session = Object.defineProperties(new EventTarget(), {
+      type: { get: () => type, set: (v: string) => { rec.audioTypes.push(v); type = v; } },
+      state: { get: () => 'inactive' },
+      onstatechange: { value: null, writable: true },
+    });
+    getter('audioSession', () => session);
+  }
+  if (o.wakeLock === false) delete nav.wakeLock;
+  else if (o.wakeLock) {
+    const refused = o.wakeLock === 'refused';
+    getter('wakeLock', () => ({
+      async request() {
+        rec.wakeLocks++;
+        if (refused) throw new DOMException('Wake lock refused', 'NotAllowedError');
+        const lock = Object.assign(new EventTarget(), { type: 'screen', released: false, onrelease: null,
+          async release() { lock.released = true; lock.dispatchEvent(new Event('release')); } });
+        return lock;
+      },
+    }));
+  }
+  if (o.canShareFiles === false) { delete nav.canShare; delete nav.share; }
+  if (o.canShareFiles) {
+    value('canShare', (d?: ShareData) => Boolean(d));
+    value('share', async (d: ShareData = {}) => {
+      rec.shared.push({ title: d.title, text: d.text, files: await Promise.all((d.files ?? []).map(async (f) => ({ name: f.name, type: f.type, text: await f.text() }))) });
+    });
+  }
+  if (o.serviceWorker === false) delete nav.serviceWorker;
+  if (o.native) w.Capacitor = { isNativePlatform: () => true };
+  if (o.touchPoints !== undefined) getter('maxTouchPoints', () => o.touchPoints);
+  if (o.displayMode) {
+    const own = window.matchMedia.bind(window);
+    window.matchMedia = (q: string) => {
+      const asked = [...q.matchAll(/display-mode:\s*([a-z-]+)/g)].map((m) => m[1]), r = own(q);
+      return asked.length ? Object.defineProperty(r, 'matches', { value: asked.includes(o.displayMode!) }) : r;
+    };
+  }
+}, o);
+
+/** What the page did with `stubPlatform`'s stubs so far. */
+export const stubbed = (page: Page) => page.evaluate(() => (window as unknown as { platformStub: Stubbed }).platformStub);
 
 /** Layout rules every page meets on every viewport (project UI rule). */
 export async function expectSoundLayout(page: Page) {

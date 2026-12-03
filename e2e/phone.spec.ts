@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
-import { expectFocusNotObscured, expectSoundLayout, expectTabBar, FIRST_VISIT } from './layout.ts';
+import { expect, type Page } from '@playwright/test';
+import { expectFocusNotObscured, expectSoundLayout, expectTabBar, fakeMic, FIRST_VISIT, needs, test, type Api } from './layout.ts';
 
 const VISIBLE_TABS = [
   ['Listen', 'Listen to the grid'],
@@ -117,7 +117,7 @@ test.describe('phone page', () => {
     await input.press('Enter'); // the phone keyboard's Go button submits
     await expect(page.locator('.words')).toBeFocused(); // the new words are read out
     page.once('dialog', (d) => void d.accept());
-    await page.getByRole('button', { name: 'Leave family' }).click();
+    await page.getByRole('button', { name: 'Leave family' }).press('Enter'); // by keyboard: Safari does not focus a clicked button (3iC.6 adds the tap)
     await expect(page.getByRole('button', { name: 'Create a family' })).toBeFocused();
     await expectSoundLayout(page);
   });
@@ -190,12 +190,14 @@ test.describe('phone page', () => {
     });
   }
 
-  for (const [name, setup, says] of [
-    ['refused', () => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError')); }, 'Microphone permission was refused'],
-    ['not https', () => { Object.defineProperty(navigator, 'mediaDevices', { value: undefined }); }, 'must be opened over https'],
-    ['worklet gone after an update', () => { AudioWorklet.prototype.addModule = () => Promise.reject(new DOMException('Unable to load a worklet', 'AbortError')); }, 'STRATUM was updated: reload the page to listen.'],
-  ] as const) {
+  for (const [name, setup, says, apis] of [
+    ['refused', () => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError')); }, 'Microphone permission was refused', ['mediaDevices']],
+    ['not https', () => { Object.defineProperty(navigator, 'mediaDevices', { value: undefined }); }, 'must be opened over https', []],
+    ['worklet gone after an update', () => { AudioWorklet.prototype.addModule = () => Promise.reject(new DOMException('Unable to load a worklet', 'AbortError')); }, 'STRATUM was updated: reload the page to listen.', ['mediaDevices', 'AudioContext']],
+  ] as const satisfies readonly (readonly [string, () => void, string, readonly Api[]])[]) test.describe(() => {
+    needs(...apis);
     test(`a microphone that will not open (${name}) says why in plain words`, async ({ page }) => {
+      await fakeMic(page);
       await page.addInitScript(setup);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: 'Start listening' }).click();
@@ -204,27 +206,32 @@ test.describe('phone page', () => {
       await expect(page.getByRole('button', { name: 'Start listening' })).toBeEnabled();
       await expectSoundLayout(page);
     });
-  }
+  });
 
-  test('opens the microphone and reports a tracker state, never a fake reading; the toggle keeps focus', async ({ page }) => {
-    const btn = page.locator('#listenBtn');
-    await btn.click();
-    // Chrome's fake microphone plays a beep, not grid hum: the honest answer is NO HUM or calibrating.
-    await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
-    await expect(page.locator('#relayCount')).toHaveText('Passed on 0 messages this session · LIVE');
-    await expect(btn).not.toHaveAttribute('aria-pressed'); // the label says the state: "Stop listening, pressed" would read as stop being on
-    await expect(btn).toBeFocused(); // never natively disabled, so focus stays on it
-    await expect(page.getByRole('list', { name: 'Status' })).toContainText('Listening');
-    await expect(page.locator('#levelWord')).toHaveText('Unknown'); // never Safe without a heard hum
-    await expect(btn).toHaveText('Stop listening');
-    await btn.click();
-    await expect(btn).toHaveText('Start listening');
-    await expect(btn).not.toHaveAttribute('aria-pressed');
-    await expect(btn).toBeFocused();
-    await expect(page.locator('#tier')).toHaveText('Not listening'); // stopped by the user: not "yet"
-    await expect(page.locator('#levelWord')).toHaveText('Unknown');
-    await expect(page.getByRole('list', { name: 'Status' })).toContainText('Not listening');
-    await expectSoundLayout(page);
+  test.describe(() => {
+    needs('mediaDevices', 'AudioContext');
+    test('opens the microphone and reports a tracker state, never a fake reading; the toggle keeps focus', async ({ page }) => {
+      await fakeMic(page);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const btn = page.locator('#listenBtn');
+      await btn.press('Enter'); // by keyboard: keeping keyboard focus is the point (Safari does not focus a clicked button)
+      // A room with no grid hum: the honest answer is NO HUM or calibrating.
+      await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
+      await expect(page.locator('#relayCount')).toHaveText('Passed on 0 messages this session · LIVE');
+      await expect(btn).not.toHaveAttribute('aria-pressed'); // the label says the state: "Stop listening, pressed" would read as stop being on
+      await expect(btn).toBeFocused(); // never natively disabled, so focus stays on it
+      await expect(page.getByRole('list', { name: 'Status' })).toContainText('Listening');
+      await expect(page.locator('#levelWord')).toHaveText('Unknown'); // never Safe without a heard hum
+      await expect(btn).toHaveText('Stop listening');
+      await btn.press('Enter');
+      await expect(btn).toHaveText('Start listening');
+      await expect(btn).not.toHaveAttribute('aria-pressed');
+      await expect(btn).toBeFocused();
+      await expect(page.locator('#tier')).toHaveText('Not listening'); // stopped by the user: not "yet"
+      await expect(page.locator('#levelWord')).toHaveText('Unknown');
+      await expect(page.getByRole('list', { name: 'Status' })).toContainText('Not listening');
+      await expectSoundLayout(page);
+    });
   });
 });
 
@@ -393,14 +400,13 @@ test.describe('settings sheet', () => {
     await expect(sheet.locator('.legend')).toHaveText('LIVE measured on this phone, REPLAY real recordings played back, SIMULATED from the model of the Hollow.');
     await expect(sheet).toContainText('The first visit and an update still trust whoever serves this site');
     await expectSoundLayout(page);
-    // Tab and Shift+Tab cycle inside the sheet.
-    for (let i = 0; i < 12; i++) {
-      await page.keyboard.press('Tab');
-      expect(await page.evaluate(() => !!document.activeElement?.closest('#settings'))).toBe(true);
-    }
-    for (let i = 0; i < 12; i++) {
-      await page.keyboard.press('Shift+Tab');
-      expect(await page.evaluate(() => !!document.activeElement?.closest('#settings'))).toBe(true);
+    // Tab and Shift+Tab cycle inside the sheet, past its last and its first stop.
+    const stops = await sheet.evaluate((d) => [...d.querySelectorAll<HTMLElement>('button, input, select, summary, a[href]')].filter((e) => e.offsetParent !== null).length);
+    for (const key of ['Tab', 'Shift+Tab']) {
+      for (let i = 0; i < stops + 2; i++) {
+        await page.keyboard.press(key);
+        expect(await page.evaluate(() => !!document.activeElement?.closest('#settings')), `${key} ${i + 1} of ${stops + 2}`).toBe(true);
+      }
     }
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
@@ -468,7 +474,7 @@ test.describe('settings sheet', () => {
     await page.getByLabel('Readable font').check();
     await page.keyboard.press('Escape');
     await page.evaluate(() => document.fonts.ready);
-    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^"Atkinson Hyperlegible"/);
+    expect((await page.evaluate(() => getComputedStyle(document.body).fontFamily)).replaceAll('"', '')).toMatch(/^Atkinson Hyperlegible,/); // WebKit writes the name unquoted
     expect(await page.evaluate(() => document.fonts.check('16px "Atkinson Hyperlegible"'))).toBe(true);
     for (const [tab] of VISIBLE_TABS) {
       await page.getByRole('tab', { name: tab }).click();

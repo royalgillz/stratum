@@ -99,7 +99,7 @@ test.describe('Odds screen', () => {
     await fire(page, 'reading', reading('GREEN'));
     const amber = page.getByRole('button', { name: 'AMBER', exact: true }), red = page.getByRole('button', { name: 'RED', exact: true }); // the shapes are not part of the names
     await expect(amber).toHaveAttribute('aria-pressed', 'true');
-    await red.click();
+    await red.press('Enter'); // by keyboard: keeping focus is the point (Safari does not focus a clicked button)
     await expect(red).toHaveAttribute('aria-pressed', 'true');
     await expect(red).toBeFocused(); // redrawn, focus kept on the choice
     await expect(page.locator('.odds-cap')).toHaveText('Odds of being cut at ■ RED, by level (LIVE)');

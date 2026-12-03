@@ -1,9 +1,11 @@
 // Remove everything (Settings, Protect this phone): after every feature has stored something, the wipe walks the
 // retention registry and leaves no STRATUM data in localStorage or IndexedDB; the offline copy (the worker's cache) stays.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
-import { expectSoundLayout } from './layout.ts';
+import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
+
+needs('mediaDevices', 'AudioContext'); // useEverything listens
 
 test.use({ serviceWorkers: 'allow', permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
 
@@ -21,6 +23,7 @@ const stored = (page: Page) => page.evaluate(async () => ({
 /** Uses every feature that keeps something: a family with its words kept, a nickname from a real heard packet, a PIN,
  *  night colours, listening; the settings other screens own are set as those screens would set them. */
 async function useEverything(page: Page) {
+  await fakeMic(page);
   await page.goto('/src/phone/?test#family', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Create a family' }).click();
   const words = (await page.locator('.words').textContent())!.trim();

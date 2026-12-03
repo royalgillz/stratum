@@ -1,8 +1,10 @@
 // The self-hear check: while listening, the phone's own decoder hearing its own send says so; not hearing it gives a
 // volume hint; not listening says "not checked". Never counted as delivery or as a relay. CI has no speaker or real
 // microphone, so the ?test seam plays the loopback: the bytes of the send are fed back in as the sound ends.
-import { expect, test, type Page } from '@playwright/test';
-import { expectSoundLayout } from './layout.ts';
+import { expect, type Page } from '@playwright/test';
+import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
+
+needs('mediaDevices', 'AudioContext'); // every test sends, and listens
 
 /** Keeps the app object (it gets a 'packet' listener) so a test can feed a send's own bytes back in. */
 const hookApp = (page: Page) => page.addInitScript(() => {
@@ -20,6 +22,7 @@ const loopback = (page: Page) => page.evaluate(() => {
 });
 
 async function setUp(page: Page, listen: boolean) {
+  await fakeMic(page);
   await hookApp(page);
   await page.goto('/src/phone/?test#family', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Create a family' }).click();

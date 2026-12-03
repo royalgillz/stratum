@@ -1,6 +1,7 @@
 // The Content-Security-Policy on every built page (vite.config.ts) blocks nothing the pages need: no
 // securitypolicyviolation while each page is used, ggwave included, and an injected inline script does not run.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { fakeMic, needs, test } from './layout.ts';
 
 const used: [string, (page: Page) => Promise<void>][] = [
   ['/', async () => {}],
@@ -22,9 +23,13 @@ const used: [string, (page: Page) => Promise<void>][] = [
   ['/src/district/coverage.html', async (page) => { await expect(page.locator('#matrix > li')).toHaveCount(15, { timeout: 15_000 }); }],
 ];
 
-for (const [path, use] of used) {
+const LISTENS = '/src/phone/'; // taps Start listening
+
+for (const [path, use] of used) test.describe(() => {
+  if (path === LISTENS) needs('mediaDevices', 'AudioContext');
   test(`${path}: a strict policy, and nothing it blocks`, async ({ page }) => {
     test.setTimeout(60_000);
+    if (path === LISTENS) await fakeMic(page);
     await page.addInitScript(() => {
       const w = window as unknown as { blocked: string[] };
       w.blocked = [];
@@ -45,4 +50,4 @@ for (const [path, use] of used) {
     expect(blocked.filter((b) => b !== 'script-src-elem inline')).toEqual([]); // only the one just tried
     expect(errors.filter((e) => !/serviceWorker|service worker/i.test(e))).toEqual([]);
   });
-}
+});

@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { publicKeys } from '../src/core/packet/keys.ts';
-import { expectFocusNotObscured, expectSoundLayout } from './layout.ts';
+import { expectFocusNotObscured, expectSoundLayout, fakeMic, needs, test } from './layout.ts';
 
 const SPEAK_LEAD_MS = 1000; // src/phone/send.ts (not imported: it pulls in the browser-only app module)
 
@@ -74,27 +74,31 @@ for (const mode of ['Off', 'Receive only'] as const) {
   });
 }
 
-test('with Pass on on, a heard message is played on, and a status line in view says so a second before the sound and while it plays', async ({ page }) => {
-  await recordOnAir(page);
-  await page.clock.install();
-  await page.goto('/src/phone/?test#report', { waitUntil: 'domcontentloaded' });
-  await (await openSending(page)).getByRole('radio', { name: /^On/ }).check();
-  await page.keyboard.press('Escape');
-  const chip = page.getByRole('status').filter({ hasText: 'Passing on a message (playing sound)' });
-  await expect(chip).toBeHidden();
-  await hearReport(page, 4343);
-  await page.clock.fastForward(10_000); // the relay's slot: at most 9 s
-  await expect(chip).toBeVisible();
-  await expectSoundLayout(page);
-  await page.clock.resume();
-  await expect(chip).toBeHidden({ timeout: 10_000 });
-  expect(await onAir(page)).toBe(1);
-  // Said before the tones, as an own send's "Sending" is: a screen reader never talks over them (U21).
-  const t = await page.evaluate(() => {
-    const w = window as unknown as { startedAt: number[]; shownAt: number };
-    return { startedAt: w.startedAt, shownAt: w.shownAt };
+test.describe(() => {
+  needs('AudioContext'); // the message is played on
+
+  test('with Pass on on, a heard message is played on, and a status line in view says so a second before the sound and while it plays', async ({ page }) => {
+    await recordOnAir(page);
+    await page.clock.install();
+    await page.goto('/src/phone/?test#report', { waitUntil: 'domcontentloaded' });
+    await (await openSending(page)).getByRole('radio', { name: /^On/ }).check();
+    await page.keyboard.press('Escape');
+    const chip = page.getByRole('status').filter({ hasText: 'Passing on a message (playing sound)' });
+    await expect(chip).toBeHidden();
+    await hearReport(page, 4343);
+    await page.clock.fastForward(10_000); // the relay's slot: at most 9 s
+    await expect(chip).toBeVisible();
+    await expectSoundLayout(page);
+    await page.clock.resume();
+    await expect(chip).toBeHidden({ timeout: 10_000 });
+    expect(await onAir(page)).toBe(1);
+    // Said before the tones, as an own send's "Sending" is: a screen reader never talks over them (U21).
+    const t = await page.evaluate(() => {
+      const w = window as unknown as { startedAt: number[]; shownAt: number };
+      return { startedAt: w.startedAt, shownAt: w.shownAt };
+    });
+    expect(t.startedAt[0] - t.shownAt).toBeGreaterThanOrEqual(SPEAK_LEAD_MS - 1);
   });
-  expect(t.startedAt[0] - t.shownAt).toBeGreaterThanOrEqual(SPEAK_LEAD_MS - 1);
 });
 
 test('while the status line shows, a focused control never hides under it or the banner (Shift+Tab through Report)', async ({ page }) => {
@@ -113,25 +117,30 @@ test('while the status line shows, a focused control never hides under it or the
   await expectSoundLayout(page);
 });
 
-test('with Pass on on, the Listen tab counts each message this phone passes on while listening', async ({ page }) => {
-  // The app object is not reachable from a built page: remember whichever target gets a 'relayed' listener.
-  await page.addInitScript(() => {
-    localStorage.setItem('stratum.passon', 'on');
-    const add = EventTarget.prototype.addEventListener;
-    EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: [EventListenerOrEventListenerObject | null, (boolean | AddEventListenerOptions)?]) {
-      if (type === 'relayed') (window as unknown as { relayApp: EventTarget }).relayApp = this;
-      return add.call(this, type, ...rest);
-    };
+test.describe(() => {
+  needs('mediaDevices', 'AudioContext');
+
+  test('with Pass on on, the Listen tab counts each message this phone passes on while listening', async ({ page }) => {
+    await fakeMic(page);
+    // The app object is not reachable from a built page: remember whichever target gets a 'relayed' listener.
+    await page.addInitScript(() => {
+      localStorage.setItem('stratum.passon', 'on');
+      const add = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: [EventListenerOrEventListenerObject | null, (boolean | AddEventListenerOptions)?]) {
+        if (type === 'relayed') (window as unknown as { relayApp: EventTarget }).relayApp = this;
+        return add.call(this, type, ...rest);
+      };
+    });
+    await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Start listening' }).click();
+    await expect(page.getByText('Passed on 0 messages this session · LIVE')).toBeVisible({ timeout: 15_000 });
+    const relay = () => page.evaluate(() => (window as unknown as { relayApp: EventTarget }).relayApp.dispatchEvent(new CustomEvent('relayed', { detail: new Uint8Array(1) })));
+    await relay();
+    await expect(page.getByRole('status').filter({ hasText: 'Passed on 1 message this session · LIVE' })).toBeVisible();
+    await relay();
+    await expect(page.getByText('Passed on 2 messages this session · LIVE')).toBeVisible();
+    await expectSoundLayout(page);
   });
-  await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Start listening' }).click();
-  await expect(page.getByText('Passed on 0 messages this session · LIVE')).toBeVisible({ timeout: 15_000 });
-  const relay = () => page.evaluate(() => (window as unknown as { relayApp: EventTarget }).relayApp.dispatchEvent(new CustomEvent('relayed', { detail: new Uint8Array(1) })));
-  await relay();
-  await expect(page.getByRole('status').filter({ hasText: 'Passed on 1 message this session · LIVE' })).toBeVisible();
-  await relay();
-  await expect(page.getByText('Passed on 2 messages this session · LIVE')).toBeVisible();
-  await expectSoundLayout(page);
 });
 
 test('the heard-packet log downloads as CSV with its columns, and can be turned off', async ({ page }) => {

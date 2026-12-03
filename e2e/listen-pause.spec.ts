@@ -2,18 +2,19 @@
 // PAUSED (never NO HUM) and pauses the fan line, with Resume listening on the button; on hearing again a gap line and
 // the listening log say what was missed. Driven by a synthetic microphone and Playwright's clock.
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
-import { expectSoundLayout } from './layout.ts';
+import { expect, type Page } from '@playwright/test';
+import { expectSoundLayout, fakeMic, needs, test, type FakeMic } from './layout.ts';
 
-type W = { silence(on: boolean): void; track: MediaStreamTrack; ctx: AudioContext; opens: number; tiers: string[]; testApp: EventTarget };
+needs('mediaDevices', 'AudioContext');
+type W = { mic: FakeMic; ctx: AudioContext; tiers: string[]; testApp: EventTarget };
 
-/** The district's hum over a faint room; silence(true) gives digital silence; every #tier text is kept; the app's audio context and the latest microphone track are on window. */
+/** The district's hum over a faint room (fakeMic); every #tier text is kept; the app's audio context is on window. */
 async function setup(page: Page) {
   await page.clock.install();
+  await fakeMic(page, { hum: true });
   await page.addInitScript(() => {
     const w = window as unknown as W;
     w.tiers = [];
-    w.opens = 0;
     document.addEventListener('DOMContentLoaded', () => {
       const el = document.getElementById('tier')!;
       new MutationObserver(() => w.tiers.push(el.textContent!)).observe(el, { childList: true, characterData: true, subtree: true });
@@ -24,37 +25,17 @@ async function setup(page: Page) {
       return add.call(this, type, ...rest);
     };
     const AC = AudioContext;
-    window.AudioContext = class extends AC { constructor(o?: AudioContextOptions) { super(o); w.ctx ??= this; } }; // only the app's
-    MediaDevices.prototype.getUserMedia = async () => {
-      w.opens++;
-      const c = new AC();
-      await c.resume();
-      const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
-      for (let i = 0, s = 1; i < d.length; i++) d[i] = ((s = (s * 16807) % 2147483647) / 2147483647 - 0.5) * 0.2;
-      const noise = new AudioBufferSourceNode(c, { buffer: buf, loop: true });
-      const mic = new GainNode(c, { gain: 1 }), out = c.createMediaStreamDestination();
-      noise.connect(new GainNode(c, { gain: 0.003 })).connect(mic);
-      for (const [hz, gain] of [[400, 0.03], [800, 0.06]]) {
-        const o = new OscillatorNode(c, { frequency: hz });
-        o.connect(new GainNode(c, { gain })).connect(mic);
-        o.start();
-      }
-      mic.connect(out);
-      noise.start();
-      w.silence = (on) => { mic.gain.value = on ? 0 : 1; };
-      w.track = out.stream.getAudioTracks()[0];
-      return out.stream;
-    };
+    window.AudioContext = class extends AC { constructor(o?: AudioContextOptions) { super(o); w.ctx ??= this; } }; // only the app's: fakeMic keeps the browser's own
   });
   await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
 }
 
-const silence = (page: Page, on: boolean) => page.evaluate((on) => (window as unknown as W).silence(on), on);
+const silence = (page: Page, on: boolean) => page.evaluate((on) => (window as unknown as W).mic.silence(on), on);
 const tiers = (page: Page) => page.evaluate(() => (window as unknown as W).tiers);
-const opens = (page: Page) => page.evaluate(() => (window as unknown as W).opens);
+const opens = (page: Page) => page.evaluate(() => (window as unknown as W).mic.opens);
 /** What the browser does to a track: sets `muted` or `readyState` and fires the event. */
 const trackSays = (page: Page, prop: 'muted' | 'readyState', value: boolean | string, event: string) => page.evaluate(([prop, value, event]) => {
-  const t = (window as unknown as W).track;
+  const t = (window as unknown as W).mic.track;
   Object.defineProperty(t, prop, { configurable: true, get: () => value });
   t.dispatchEvent(new Event(event as string));
 }, [prop, value, event] as const);

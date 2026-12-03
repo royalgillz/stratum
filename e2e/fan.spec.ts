@@ -1,8 +1,11 @@
 // Fan-stop alert on the Listen tab, driven through the page by a synthetic microphone:
 // steady noise (the fan) over a faint floor (the room), then the fan stops.
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
-import { expectSoundLayout } from './layout.ts';
+import { expect, type Page } from '@playwright/test';
+import { expectSoundLayout, fakeMic, needs, test, type FakeMic } from './layout.ts';
+
+needs('mediaDevices', 'AudioContext');
+type Mic = { mic: FakeMic };
 
 const STOPPED = 'FAN STOPPED: the air may stop moving. Check the fan and the vents, and move to moving air if you feel unwell. · LIVE';
 
@@ -21,25 +24,11 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`${scheme}: a fan heard running, then stopped, raises the alert within 5 s`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.emulateMedia({ colorScheme: scheme });
+    await fakeMic(page, { fan: true });
     await page.addInitScript(() => {
-      const w = window as unknown as { fanStop(): void; mute(): void; buzz: unknown[] };
+      const w = window as unknown as { buzz: unknown[] };
       w.buzz = [];
       Object.defineProperty(navigator, 'vibrate', { value: (p: unknown) => (w.buzz.push(p), true) });
-      MediaDevices.prototype.getUserMedia = async () => {
-        const c = new AudioContext();
-        await c.resume();
-        const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
-        for (let i = 0, s = 1; i < d.length; i++) d[i] = ((s = (s * 16807) % 2147483647) / 2147483647 - 0.5) * 0.2; // fixed noise
-        const noise = new AudioBufferSourceNode(c, { buffer: buf, loop: true });
-        const fan = new GainNode(c, { gain: 1 }), room = new GainNode(c, { gain: 0.003 }); // the room 50 dB under the fan
-        const out = c.createMediaStreamDestination();
-        noise.connect(fan).connect(out);
-        noise.connect(room).connect(out);
-        noise.start();
-        w.fanStop = () => { fan.gain.value = 0; };
-        w.mute = () => { room.gain.value = 0; }; // digital silence, as from a muted microphone
-        return out.stream;
-      };
     });
     await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
     const fan = page.locator('#fan');
@@ -51,7 +40,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expectSoundLayout(page);
 
     const stoppedAt = Date.now();
-    await page.evaluate(() => (window as unknown as { fanStop(): void }).fanStop());
+    await page.evaluate(() => (window as unknown as Mic).mic.fan(false));
     await expect(fan).toHaveText(STOPPED, { timeout: 5_000 });
     expect(Date.now() - stoppedAt).toBeLessThanOrEqual(5_000);
     expect(await page.evaluate(() => (window as unknown as { buzz: unknown[] }).buzz)).toHaveLength(1);
@@ -72,7 +61,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expectSoundLayout(page);
 
     // A muted microphone gives no readings: listening pauses, and the fan line waits instead of keeping the old state.
-    await page.evaluate(() => (window as unknown as { mute(): void }).mute());
+    await page.evaluate(() => (window as unknown as Mic).mic.silence(true));
     await expect(page.locator('#tier')).toHaveText('PAUSED', { timeout: 5_000 });
     await expect(page.locator('#state')).toHaveText('Not listening');
     await expect(fan).toHaveText('Fan: paused');
@@ -83,35 +72,13 @@ for (const scheme of ['light', 'dark'] as const) {
 
 test('the in-world hum alone is not a fan, and a hum cut is not a fan stop', async ({ page }) => {
   test.setTimeout(90_000);
-  await page.addInitScript(() => {
-    const w = window as unknown as { humCut(): void };
-    MediaDevices.prototype.getUserMedia = async () => {
-      const c = new AudioContext();
-      await c.resume();
-      const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
-      for (let i = 0, s = 1; i < d.length; i++) d[i] = ((s = (s * 16807) % 2147483647) / 2147483647 - 0.5) * 0.2;
-      const noise = new AudioBufferSourceNode(c, { buffer: buf, loop: true });
-      const room = new GainNode(c, { gain: 0.003 }), hum = new GainNode(c, { gain: 1 });
-      const out = c.createMediaStreamDestination();
-      noise.connect(room).connect(out);
-      // The district's hum: 400 Hz and a stronger 800 Hz, far louder than the room.
-      for (const [hz, gain] of [[400, 0.03], [800, 0.06]]) {
-        const o = new OscillatorNode(c, { frequency: hz });
-        o.connect(new GainNode(c, { gain })).connect(hum);
-        o.start();
-      }
-      hum.connect(out);
-      noise.start();
-      w.humCut = () => { hum.gain.value = 0; };
-      return out.stream;
-    };
-  });
+  await fakeMic(page, { hum: true });
   await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
   const fan = page.locator('#fan');
   await page.getByRole('button', { name: 'Start listening' }).click();
   await expect(fan).toHaveText('Fan: listening for a steady fan · LIVE');
   await page.waitForTimeout(15_000); // past the 10 s a steady sound needs to count as a fan
-  await page.evaluate(() => (window as unknown as { humCut(): void }).humCut());
+  await page.evaluate(() => (window as unknown as Mic).mic.hum(false));
   await page.waitForTimeout(6_000); // past the 5 s mark for a stop
   await expect(fan).toHaveText('Fan: listening for a steady fan · LIVE');
   const rows = (await fanLog(page)).slice(1);

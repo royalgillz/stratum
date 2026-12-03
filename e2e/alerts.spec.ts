@@ -1,10 +1,10 @@
 // The alert surface on the phone (src/phone/alerts.ts), driven through the app's real events: the banner on every tab,
 // buzz patterns, the "Do now" line, calm recovery cues, the send path's cues, the history of alerts, the count on the
 // Family tab, the app's one voice and the not-listening notice.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
-import { expectSoundLayout } from './layout.ts';
+import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
 
 const WORDS = 'abandon ability able about above absent';
 type W = { testApp: EventTarget; buzz: unknown[] };
@@ -257,46 +257,51 @@ test('a pause ends every alert at the pause: nothing is shown as still on while 
   await expect(page.locator('#alertLog li')).toHaveText([`■ RED ${from} to ${to}, not seen`]);
 });
 
-test('the not-listening notice: asked for only after the explanation, posted when the page hides while listening, gone on return', async ({ page }) => {
-  await page.addInitScript(() => {
-    const w = window as unknown as { asked: number; notes: { title: string; o: NotificationOptions & { vibrate?: number[] } }[]; shut: number };
-    w.asked = 0; w.notes = []; w.shut = 0;
-    class N {
-      static permission: NotificationPermission = 'default';
-      static async requestPermission() { w.asked++; N.permission = 'granted'; return N.permission; }
-      onclick: (() => void) | null = null;
-      constructor(title: string, o: NotificationOptions) { w.notes.push({ title, o }); }
-      close() { w.shut++; }
-    }
-    Object.defineProperty(window, 'Notification', { value: N });
+test.describe(() => {
+  needs('mediaDevices', 'AudioContext');
+
+  test('the not-listening notice: asked for only after the explanation, posted when the page hides while listening, gone on return', async ({ page }) => {
+    await fakeMic(page);
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked: number; notes: { title: string; o: NotificationOptions & { vibrate?: number[] } }[]; shut: number };
+      w.asked = 0; w.notes = []; w.shut = 0;
+      class N {
+        static permission: NotificationPermission = 'default';
+        static async requestPermission() { w.asked++; N.permission = 'granted'; return N.permission; }
+        onclick: (() => void) | null = null;
+        constructor(title: string, o: NotificationOptions) { w.notes.push({ title, o }); }
+        close() { w.shut++; }
+      }
+      Object.defineProperty(window, 'Notification', { value: N });
+    });
+    const setHidden = (hidden: boolean) => page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    const notes = () => page.evaluate(() => (window as unknown as { notes: { title: string; o: { requireInteraction?: boolean; vibrate?: number[]; tag?: string } }[] }).notes);
+    await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Start listening' }).click();
+    await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
+    await setHidden(true); // not turned on: no notice, and no permission asked
+    await setHidden(false);
+    expect(await notes()).toEqual([]);
+    expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(0);
+
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByRole('dialog')).toContainText('A phone browser stops the microphone when the screen turns off');
+    await page.getByRole('button', { name: 'Turn on the notice' }).click();
+    await expect(page.locator('#notifyState')).toHaveText('On: a notice appears when this phone stops listening.');
+    expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(1);
+    await expectSoundLayout(page);
+    await page.keyboard.press('Escape');
+
+    await setHidden(true);
+    await expect.poll(notes).toEqual([{ title: 'STRATUM is not listening', o: expect.objectContaining({ requireInteraction: true, vibrate: [1000, 300, 1000], tag: 'not-listening' }) }]);
+    await setHidden(false);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { shut: number }).shut)).toBe(1);
+    await expect(page.locator('#gap')).toBeVisible(); // the gap line records the pause as before
   });
-  const setHidden = (hidden: boolean) => page.evaluate((h) => {
-    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, hidden);
-  const notes = () => page.evaluate(() => (window as unknown as { notes: { title: string; o: { requireInteraction?: boolean; vibrate?: number[]; tag?: string } }[] }).notes);
-  await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Start listening' }).click();
-  await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
-  await setHidden(true); // not turned on: no notice, and no permission asked
-  await setHidden(false);
-  expect(await notes()).toEqual([]);
-  expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(0);
-
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await expect(page.getByRole('dialog')).toContainText('A phone browser stops the microphone when the screen turns off');
-  await page.getByRole('button', { name: 'Turn on the notice' }).click();
-  await expect(page.locator('#notifyState')).toHaveText('On: a notice appears when this phone stops listening.');
-  expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(1);
-  await expectSoundLayout(page);
-  await page.keyboard.press('Escape');
-
-  await setHidden(true);
-  await expect.poll(notes).toEqual([{ title: 'STRATUM is not listening', o: expect.objectContaining({ requireInteraction: true, vibrate: [1000, 300, 1000], tag: 'not-listening' }) }]);
-  await setHidden(false);
-  await expect.poll(() => page.evaluate(() => (window as unknown as { shut: number }).shut)).toBe(1);
-  await expect(page.locator('#gap')).toBeVisible(); // the gap line records the pause as before
 });
 
 // Headless Chromium refuses showNotification even with the permission granted, so the browser's notification list is
@@ -304,9 +309,11 @@ test('the not-listening notice: asked for only after the explanation, posted whe
 // The worker's notificationclick handler needs a real phone (FT-08).
 test.describe('the not-listening notice as a phone shows it: through the service worker registration', () => {
   test.use({ serviceWorkers: 'allow' });
+  needs('mediaDevices', 'AudioContext', 'Notification');
 
   test('posted on hide while listening and closed on return, even when the return comes before the post is done', async ({ page }) => {
     test.setTimeout(60_000);
+    await fakeMic(page);
     await page.addInitScript(() => {
       const open: { tag?: string; close(): void }[] = [];
       Object.assign(window, { notices: open });
