@@ -26,6 +26,20 @@
 
         </activity>
 
+        <!-- Spike settings: its own launcher entry, for the tester to pick the WebView variant. -->
+        <activity
+            android:name=".SettingsActivity"
+            android:label="STRATUM spike settings"
+            android:taskAffinity="org.stratum.spike.settings"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+        </activity>
+
         <!-- Started only from the Listen tap, while the app is on screen (Android 14 rules for a microphone service). -->
         <service
             android:name=".ListenService"

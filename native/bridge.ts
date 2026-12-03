@@ -17,6 +17,11 @@ export type Action = { do: 'start' } | { do: 'stop' } | { do: 'notify'; kind: Ki
 
 export const TITLE: Record<Kind, string> = { RED: 'STRATUM: RED', FAN: 'STRATUM: the fan stopped', NEED: 'STRATUM: a family need' };
 
+/** The audible keep-alive variant's tone, played only while listening in that variant (the tester's pick in Spike
+ *  settings, off by default): 30 Hz at about -50 dBFS, below the fan band (150 to 1,700 Hz), the hum band (795 to 805
+ *  Hz) and 50 Hz mains, yet well above the level (about -72 dBFS) at which the browser counts a page as playing sound. */
+export const TONE = { hz: 30, gain: 0.003 };
+
 /** Whitespace tidied. */
 export const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
 
@@ -76,8 +81,10 @@ export function install(win: Window, cap: Cap) {
     state(await call('requestNotifications'));
     return api.Notice.permission;
   });
+  let variant = 'as-is', tone: AudioContext | null = null;
   function state(s: unknown) {
-    const o = (s ?? {}) as { notifications?: string };
+    const o = (s ?? {}) as { variant?: string; notifications?: string };
+    if (o.variant) variant = o.variant;
     if (o.notifications) api.Notice.permission = o.notifications === 'granted' ? 'granted' : o.notifications === 'denied' ? 'denied' : 'default';
   }
   const w = win as unknown as Record<string, any>;
@@ -103,6 +110,8 @@ export function install(win: Window, cap: Cap) {
     for (const a of plan(prev, next)) {
       if (a.do === 'notify') void call('notify', { kind: a.kind, title: a.title, body: a.body });
       else void call(a.do);
+      if (a.do === 'start' && variant === 'keepalive') tone ??= keepAlive();
+      if (a.do === 'stop') { void tone?.close(); tone = null; }
     }
     if (stopAsked && next.live) { stopAsked = false; $('#listenBtn')?.click(); }
     prev = next;
@@ -116,6 +125,14 @@ export function install(win: Window, cap: Cap) {
   doc.addEventListener('click', (e) => {
     if (e.isTrusted && (e.target as Element | null)?.closest?.('#listenBtn')) stopAsked = false; // the user's own tap wins
   }, true);
+}
+
+/** Starts the keep-alive tone (a WebView in this shell may play sound without a tap; the Listen tap came just before). */
+function keepAlive() {
+  const ctx = new AudioContext(), osc = new OscillatorNode(ctx, { frequency: TONE.hz });
+  osc.connect(new GainNode(ctx, { gain: TONE.gain })).connect(ctx.destination);
+  osc.start();
+  return ctx;
 }
 
 const cap = (globalThis as { Capacitor?: Cap }).Capacitor;

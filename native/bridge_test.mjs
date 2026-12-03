@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { alertOf, noticeApi, plan, TITLE } from './bridge.ts';
+import { alertOf, noticeApi, plan, TITLE, TONE } from './bridge.ts';
 import { compile, tag, TAG } from './scripts/inject.mjs';
 
 const banner = (o) => ({ hidden: false, tier: '', kind: '', text: 'x', ...o });
@@ -32,6 +32,12 @@ test('plan: a notice per new alert, again at the 30 s pulse, never twice for the
   assert.equal(plan(snap({ alert: red }), snap({ alert: red, pulse: true })).length, 1);
   assert.equal(plan(snap({ alert: need }), snap({ alert: { ...need, text: 'Member 9 needs help' } })).length, 1);
   assert.equal(plan(snap({ alert: red }), snap()).length, 0);
+});
+
+test('the keep-alive tone stays below mains and the fan band, near silent, yet above the audible-page level', () => {
+  const dbfs = 20 * Math.log10(TONE.gain);
+  assert.ok(TONE.hz < 50, 'below 50 Hz mains and the 150 Hz fan band');
+  assert.ok(dbfs > -72 && dbfs < -45, `${dbfs.toFixed(1)} dBFS`);
 });
 
 test('noticeApi: the page notice API posts, lists and closes native notices', async () => {
