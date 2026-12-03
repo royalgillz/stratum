@@ -1,9 +1,10 @@
 // The shell's bridge (native spike). scripts/inject.mjs compiles this file to a plain script and adds it to the phone
 // page copied into the APK; dist/ and the web app are never changed. It reads the page's DOM and, from it, starts
-// ListenService when Listen starts listening and stops it when listening stops, and turns the page's alerts into native
-// notices while the app is off screen (a WebView has no Notification API of its own). For the run log it reports the
-// Listen card's reading as shown and the hex of every packet the page's modem decodes. It acts on the page only when the
-// user taps Stop in the listening notice: then it taps the page's own Stop.
+// ListenService when Listen starts listening and stops it when listening stops (or when the page loads and finds it
+// running), and turns the page's alerts into native notices while the app is off screen (a WebView has no Notification
+// API of its own). For the run log it reports the Listen card's reading as shown and the hex of every packet the page's
+// modem decodes. It acts on the page only when the user taps Stop in the listening notice: then it taps the page's own
+// Stop.
 
 /** Capacitor's own bridge object on the page, which carries calls to the Stratum plugin (StratumPlugin.kt). */
 interface Cap {
@@ -96,7 +97,11 @@ export function install(win: Window, cap: Cap) {
   w.Notification = api.Notice;
   const reg = w.ServiceWorkerRegistration?.prototype;
   if (reg) Object.assign(reg, { showNotification: api.showNotification, getNotifications: api.getNotifications });
-  void call('state').then(state);
+  void call('state').then((s) => {
+    state(s);
+    // A fresh page never listens: a service still running is left from a page that is gone (a reload), so stop it.
+    if ((s as { running?: boolean } | undefined)?.running && !prev.listening) void call('stop');
+  });
   cap.addListener('Stratum', 'state', state);
 
   // Every packet the page's modem decodes (src/audio/modem.ts calls ggwave's global factory at the first Listen), as hex,

@@ -22,7 +22,8 @@ import androidx.core.content.ContextCompat
  * A foreground service of type microphone: while it runs, the app counts as in use, so Android does not silence the
  * WebView's microphone when the screen goes off. It opens no microphone itself; the page's own getUserMedia does.
  * Started only from the Listen tap (bridge.ts calls StratumPlugin.start while the app is on screen, as Android 14
- * requires), stopped by Stop in the app or by Stop in its notice.
+ * requires), stopped by Stop in the app or by Stop in its notice, and when the page that listens is gone: the app's
+ * screen destroyed (StratumPlugin), the task swiped away (stopWithTask) or the page reloaded (bridge.ts).
  */
 class ListenService : Service() {
     private val handler = Handler(Looper.getMainLooper())

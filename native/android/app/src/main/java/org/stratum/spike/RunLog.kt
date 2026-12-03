@@ -11,9 +11,10 @@ import java.time.Instant
 /**
  * The run log, shared as CSV from Spike settings (the device-test rule: CSV, not screenshots). Rows: "tick" once a
  * minute while ListenService runs, "packet" for each packet the page's modem decoded (its hex), "screen-on" and
- * "screen-off", the service's start and stop, notices, and "open" with the phone's details. Every row carries the
- * variant. The reading is the Listen card as the page itself last showed it, written only if the page reported it in
- * the last READING_MS; page_age_s says how long the page has been silent. Nothing is filled in for the page.
+ * "screen-off", the service's start and stop, notices, "open" with the phone's details and "close" when the app's
+ * screen (and with it the page) is destroyed. Every row carries the variant. The reading is the Listen card as the
+ * page itself last showed it, written only if the page reported it in the last READING_MS; page_age_s says how long
+ * the page has been silent. Nothing is filled in for the page.
  */
 object RunLog {
     const val HEADER = "time,event,variant,screen,service,doze,reading,packet_hex,battery_pct,charging,page_age_s,note"

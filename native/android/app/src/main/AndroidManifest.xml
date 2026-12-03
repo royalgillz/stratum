@@ -40,10 +40,12 @@
 
         </activity>
 
-        <!-- Started only from the Listen tap, while the app is on screen (Android 14 rules for a microphone service). -->
+        <!-- Started only from the Listen tap, while the app is on screen (Android 14 rules for a microphone service).
+             stopWithTask: swiped from recents, the page is gone, so the service and its notice go too. -->
         <service
             android:name=".ListenService"
             android:exported="false"
+            android:stopWithTask="true"
             android:foregroundServiceType="microphone" />
 
         <provider

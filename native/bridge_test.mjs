@@ -66,18 +66,25 @@ test('noticeApi: the page notice API posts, lists and closes native notices', as
   assert.deepEqual(cancelled, ['not-listening', 'not-listening']);
 });
 
-test('inject: the compiled bridge is a classic script that installs itself only beside Capacitor', async () => {
-  const js = compile(readFileSync(new URL('./bridge.ts', import.meta.url), 'utf8'));
-  assert.doesNotMatch(js, /^\s*(export|import)\b/m);
-  vm.runInNewContext(js, { console }); // no window: nothing happens
+const js = compile(readFileSync(new URL('./bridge.ts', import.meta.url), 'utf8'));
+
+/** The compiled bridge on a bare page (no Listen screen yet) whose Stratum.state answers `state`. */
+function load(state = {}) {
   const calls = [], listeners = [], doc = { querySelector: () => null, addEventListener() {} };
   const win = {
     console, document: doc, MutationObserver: class { observe() {} }, setInterval() {},
     ggwave_factory: async () => ({ decode: (_inst, x) => x }), // the modem's global, as ggwave.js defines it
-    Capacitor: { nativePromise: async (p, m, o) => { calls.push([`${p}.${m}`, o]); return {}; }, addListener: (p, e) => listeners.push(e) },
+    Capacitor: { nativePromise: async (p, m, o) => { calls.push([`${p}.${m}`, o]); return m === 'state' ? state : {}; }, addListener: (p, e) => listeners.push(e) },
   };
   win.window = win;
   vm.runInNewContext(js, win);
+  return { win, calls, listeners };
+}
+
+test('inject: the compiled bridge is a classic script that installs itself only beside Capacitor', async () => {
+  assert.doesNotMatch(js, /^\s*(export|import)\b/m);
+  vm.runInNewContext(js, { console }); // no window: nothing happens
+  const { win, calls, listeners } = load();
   assert.equal(typeof win.Notification, 'function');
   assert.deepEqual(calls, [['Stratum.state', undefined]]);
   assert.deepEqual(listeners.sort(), ['state', 'stopRequested']);
@@ -87,6 +94,24 @@ test('inject: the compiled bridge is a classic script that installs itself only 
   assert.equal(calls.length, 2);
   assert.equal(calls[1][0], 'Stratum.report');
   assert.equal(calls[1][1].packet, 'c801');
+});
+
+test('inject: a page that loads while the service runs stops it (the page that listened is gone)', async () => {
+  const stale = load({ running: true }), idle = load({ running: false });
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual(stale.calls.map(([m]) => m), ['Stratum.state', 'Stratum.stop']);
+  assert.deepEqual(idle.calls.map(([m]) => m), ['Stratum.state']);
+});
+
+test('the phone page still has every hook the bridge reads (src/phone, src/audio)', () => {
+  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const listen = src('phone/screens/listen.ts'), alerts = src('phone/alerts.ts'), page = src('phone/index.html');
+  for (const id of ['intro', 'gaugeBox', 'tier', 'dev', 'listenBtn']) assert.ok(listen.includes(`id="${id}"`), id);
+  assert.ok(listen.includes("$('#intro', root).hidden = app.listening;"), 'the intro is hidden exactly while listening');
+  assert.ok(listen.includes("$('#gaugeBox', root).hidden = !live;"), 'the gauge shows only while live');
+  for (const id of ['alertBanner', 'alertBannerText']) assert.ok(page.includes(`id="${id}"`) && alerts.includes(`'#${id}'`), id);
+  for (const s of ['banner.dataset.tier =', 'banner.dataset.kind =', "banner.classList.add('again')"]) assert.ok(alerts.includes(s), s);
+  assert.ok(src('audio/modem.ts').includes('await ggwave_factory()'), 'the modem calls the global ggwave factory');
 });
 
 test('inject: one tag, last in the body', () => {

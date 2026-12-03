@@ -72,9 +72,9 @@ class SettingsActivity : AppCompatActivity() {
 
     companion object {
         val VARIANTS = listOf(
-            Variant.AS_IS to "As is (default): the WebView as Capacitor ships it. The page is told when it is hidden and pauses the hum, as in a browser.",
-            Variant.VISIBLE to "Kept reported visible: the page is never told it is hidden, so it never pauses, even with the screen off.",
-            Variant.KEEPALIVE to "Audible keep-alive: while listening, the phone plays a near-silent 30 Hz tone (about -50 dBFS, below the fan and hum bands) so the browser counts the page as playing sound. This is a sound you did not tap for: a test variant only, off unless you pick it here.",
+            Variant.AS_IS to "As is (default): the WebView as Capacitor ships it. The page is meant to be told when it is hidden and to pause the hum, as in a browser (not tested on a device).",
+            Variant.VISIBLE to "Kept reported visible: meant to keep the page from being told it is hidden, so it does not pause, even with the screen off (not tested on a device).",
+            Variant.KEEPALIVE to "Audible keep-alive: while listening, the phone plays a near-silent 30 Hz tone (about -50 dBFS, below the fan and hum bands), meant to make the browser count the page as playing sound (not tested on a device). This is a sound you did not tap for: a test variant only, off unless you pick it here.",
         )
     }
 }

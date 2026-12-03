@@ -43,6 +43,13 @@ class StratumPlugin : Plugin() {
     override fun handleOnStop() { visible = false }
     override fun handleOnResume() { notifyListeners("state", snapshot()) } // the variant may have changed in Spike settings
 
+    /** The page dies with the activity (Back finishes it on Android 11 and older), so nothing listens any more. */
+    override fun handleOnDestroy() {
+        RunLog.add(context, "close")
+        context.stopService(Intent(context, ListenService::class.java))
+        if (instance === this) instance = null
+    }
+
     /** For ListenService: tells the page an event with no data. */
     fun tell(event: String) = notifyListeners(event, JSObject())
 
@@ -79,12 +86,18 @@ class StratumPlugin : Plugin() {
     }
 
     /** { kind, title, body }: a notice for an alert the page raised, posted only while the app is off screen (screen
-     *  off or another app in front); on screen the page's own banner shows it. One notice per kind, the newest. */
+     *  off or another app in front); on screen the page's own banner shows it. One notice per kind, the newest. Not
+     *  posted, and logged so, when Android would drop it: notices denied or off for the app, or the Alerts channel off. */
     @PluginMethod
     fun notify(call: PluginCall) {
         val kind = call.getString("kind") ?: "notice"
         val body = call.getString("body") ?: ""
-        val posted = !(visible && context.getSystemService(PowerManager::class.java).isInteractive)
+        val why = when {
+            visible && context.getSystemService(PowerManager::class.java).isInteractive -> "app on screen"
+            !notificationsOn() || manager().getNotificationChannel(ALERTS)?.importance == NotificationManager.IMPORTANCE_NONE -> "notices off"
+            else -> null
+        }
+        val posted = why == null
         if (posted) {
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             manager().notify(kind, ALERT_ID, NotificationCompat.Builder(context, ALERTS)
@@ -97,7 +110,7 @@ class StratumPlugin : Plugin() {
                 .setAutoCancel(true)
                 .build())
         }
-        RunLog.add(context, "notice", note = "$kind ${if (posted) "posted" else "not posted: app on screen"}")
+        RunLog.add(context, "notice", note = "$kind ${if (posted) "posted" else "not posted: $why"}")
         call.resolve(JSObject().put("posted", posted))
     }
 

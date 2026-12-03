@@ -5,9 +5,12 @@ name: Android spike
 
 on:
   push:
+    branches: ['**'] # branches only: a tag push skips path filters, so without this every tag would build
     paths:
       - 'native/**'
       - '.github/workflows/android.yml'
+      - 'src/phone/**' # the page the bridge reads (bridge_test.mjs checks its hooks)
+      - 'src/audio/modem.ts'
   workflow_dispatch:
 
 concurrency:
@@ -55,14 +58,16 @@ jobs:
         working-directory: native/android
         run: ./gradlew assembleDebug --no-daemon
       - name: Permissions in the APK (fails if INTERNET is there)
+        shell: bash # with pipefail: a failed aapt2 fails the step instead of leaving an empty list
         run: |
+          mkdir out
+          cp native/android/app/build/outputs/apk/debug/app-debug.apk out/
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)aapt2"
-          "$aapt2" dump permissions native/android/app/build/outputs/apk/debug/app-debug.apk | tee permissions.txt
-          ! grep -q 'android.permission.INTERNET' permissions.txt
+          "$aapt2" dump permissions out/app-debug.apk | tee out/permissions.txt
+          grep -q 'android.permission.RECORD_AUDIO' out/permissions.txt # the list is real
+          ! grep -q 'android.permission.INTERNET' out/permissions.txt
       - uses: actions/upload-artifact@v4
         with:
           name: stratum-spike-debug-apk
-          path: |
-            native/android/app/build/outputs/apk/debug/app-debug.apk
-            permissions.txt
+          path: out/ # app-debug.apk and permissions.txt at the artifact's top level
           retention-days: 14

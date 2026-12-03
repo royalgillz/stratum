@@ -28,7 +28,9 @@ Nothing here is a device result until FT-16's run is recorded in `docs/device-re
   does not silence the WebView's microphone when the screen goes off. It opens no microphone itself: the page's own
   `getUserMedia` does, through the WebView's permission flow (Capacitor asks for `RECORD_AUDIO`). It is started only
   from the Listen tap while the app is on screen (Android 14's rule for a microphone service), and stopped by the app's
-  Stop or by Stop in its notice, "STRATUM is listening".
+  Stop or by Stop in its notice, "STRATUM is listening". It also stops when the page that listens is gone: the app's
+  screen closed (Back closes it on Android 11 and older), the app swiped from recents, or the page reloaded (the bridge
+  finds the service running at load and stops it).
 - **The Stratum plugin** (in the app module, no extra package) is what the page calls:
 
   | Call | Does |
@@ -36,7 +38,7 @@ Nothing here is a device result until FT-16's run is recorded in `docs/device-re
   | `state()` | `{ variant, notifications, running, error }` |
   | `start()` | On Android 13 and later asks for `POST_NOTIFICATIONS`, then starts ListenService (refused if the microphone permission is not granted) |
   | `stop()` | Stops ListenService |
-  | `notify({ kind, title, body })` | A native notice for an alert the page raised, posted only while the app is off screen; returns `{ posted }` |
+  | `notify({ kind, title, body })` | A native notice for an alert the page raised, posted only while the app is off screen and its notices are on; returns `{ posted }` |
   | `cancel({ kind })` | Takes that notice down |
   | `requestNotifications()` | For the page's own notice switch (Settings, When listening stops) |
   | `report({ reading?, packet?, at })` | The Listen card's reading as shown, or a decoded packet's hex, for the run log |
@@ -57,7 +59,8 @@ Nothing here is a device result until FT-16's run is recorded in `docs/device-re
   looks for one. Injecting from the plugin at page load was the other choice: it races the app's own scripts, and
   injecting before them means a document-start script from native code, more code for the same result. Capacitor's
   own script reaches the page as a document-start script, which the page's policy does not block; on a WebView too
-  old for that, Capacitor falls back to an inline script that the policy would block (not tested on a device).
+  old for that, Capacitor inserts an inline script right after `<head>`, before the policy's meta tag, and a policy set
+  by a meta tag does not apply to what comes before it, so that script is expected to run too (not tested on a device).
 - **Three WebView variants in one APK**, picked in **STRATUM spike settings** (its own launcher icon), default
   "as is". Stop listening before changing it; every run log row says which variant was in use.
   1. *As is*: the WebView as Capacitor ships it. The page is told when it is hidden, and the app then pauses the hum
@@ -69,20 +72,21 @@ Nothing here is a device result until FT-16's run is recorded in `docs/device-re
      This is a sound the user did not tap for (rule 10): it exists only as a test variant, off unless the tester picks
      it, and the picker says so.
 - **The run log** (`runlog.csv` in the app's own files) has one row a minute while listening, one per packet the page's
-  modem decoded, and one per screen change, start, stop, notice and app open. Columns: `time, event, variant, screen,
-  service, doze, reading, packet_hex, battery_pct, charging, page_age_s, note`. The reading is the Listen card's two
-  lines as the page showed them, written only if the page reported it in the last 90 s; `page_age_s` says how long
-  the page has been silent. Nothing is filled in for the page. Share it from Spike settings, **Share run log (CSV)**.
+  modem decoded, and one per screen change, start, stop, notice, app open and app close. Columns: `time, event,
+  variant, screen, service, doze, reading, packet_hex, battery_pct, charging, page_age_s, note`. The reading is the
+  Listen card's two lines as the page showed them, written only if the page reported it in the last 90 s;
+  `page_age_s` says how long the page has been silent. Nothing is filled in for the page. Share it from Spike settings, **Share run log (CSV)**.
   It holds the hex of every packet heard (other families' too, still encrypted) and stays on the phone until shared:
   clear it after the run.
 
 ## Build in CI and get the APK
 
-`.github/workflows/android.yml` runs on every push that touches `native/` or the workflow, and by hand: GitHub,
-**Actions**, **Android spike**, **Run workflow** (or `gh workflow run android.yml --ref native/spike`). It builds
-`dist/` at the root, type-checks the bridge, runs the tests below, runs `cap sync` and `gradlew assembleDebug`, lists
-the APK's permissions and fails if `INTERNET` is among them. Download the artifact **stratum-spike-debug-apk** from
-the run's page, or:
+`.github/workflows/android.yml` runs on every branch push that touches `native/`, the workflow, `src/phone/` or
+`src/audio/modem.ts` (the page the bridge reads), and by hand: GitHub, **Actions**, **Android spike**, **Run
+workflow** (or `gh workflow run android.yml --ref native/spike`). It builds `dist/` at the root, type-checks the
+bridge, runs the tests below, runs `cap sync` and `gradlew assembleDebug`, lists the APK's permissions and fails if
+`INTERNET` is among them (or if the list is empty). Download the artifact **stratum-spike-debug-apk** from the run's
+page, or, in a folder outside the repository (it holds `app-debug.apk` and `permissions.txt`):
 
 ```sh
 gh run list --workflow android.yml --limit 3
@@ -126,8 +130,9 @@ read back from the APK.
 
 ## Tests
 
-- `npm test` here: `node --test` over `bridge_test.mjs` (the bridge's pure parts, and the compiled script run in a bare
-  context) and `tools/match_test.mjs` (the matcher on fixture CSVs).
+- `npm test` here: `node --test` over `bridge_test.mjs` (the bridge's pure parts, the compiled script run in a bare
+  context, and a check that the phone page still has every element and attribute the bridge reads) and
+  `tools/match_test.mjs` (the matcher on fixture CSVs).
 - `npx tsc -p native/tsconfig.json` at the root: the bridge's type check with the root's TypeScript.
 - The Kotlin is compiled only by CI's Gradle build; it has no unit tests (the spike's evidence is the device run).
 

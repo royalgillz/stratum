@@ -24,6 +24,8 @@ Order: steps 1 to 3 once per phone; step 4 (1 h screen off) once per variant on 
 4. Keep the beacon tab in front for the whole step. **Start** begins the hum and sends one family OK every 5 minutes,
    the first 5 minutes after Start; **Send one OK now** sends one at once. Each send is a row in the CSV with its time
    and packet hex. The OKs go out with no hops left, so no phone passes them on and the phones stay silent.
+   For the same reason a phone shows and says each beacon OK as "Passed on 3 times (not verified)": no phone passed
+   it on, the phone heard the laptop directly.
 
 ## 3. Set up each phone (once, about 10 minutes)
 
@@ -91,7 +93,8 @@ The phone stays on USB for the `adb` commands; `battery unplug` makes it act as 
 | 0:31 | Wake, unlock, look at Listen and the Family inbox; **Stop listening**; share the run log | `node native/tools/match.mjs <phone.csv> <beacon.csv>` | below |
 
 The run log's `doze` column says `idle` for the rows written while Doze was on; a gap in its minute ticks means the
-phone slept.
+phone slept. Ticks that go on with a blank `reading` and a growing `page_age_s` mean the page stopped while the
+service ran; the matcher lists these as page silences.
 
 | Variant | OKs decoded (of 6) | Share | Gaps | Ticks missing while idle | Listening at the end |
 | --- | --- | --- | --- | --- | --- |
@@ -106,7 +109,7 @@ Minutes 5 (96 OKs in 8 hours), **Start**. On each phone: **Clear run log**, **St
 screen off. Do not touch anything for 8 hours. Then, when the page shows 96 OKs sent: beacon **Stop**, **Export CSV**; on each phone write down what
 Listen shows, **Stop listening**, share the run log; run the matcher once per phone against the one beacon CSV.
 
-| Phone | Variant | Start | End | OKs decoded (of 96) | Share | Gaps (start to end) | Log silences | Listening at the end | Battery start | Battery end |
+| Phone | Variant | Start | End | OKs decoded (of 96) | Share | Gaps (start to end) | Log silences / page silences | Listening at the end | Battery start | Battery end |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Fold 7 | | | | | | | | | | |
 | | | | | | | | | | | |

@@ -1,6 +1,7 @@
 // N.4: matches a phone's run log (STRATUM spike settings, Share run log) with the laptop beacon's log
 // (spikes/beacon.html, Export CSV). It reports the share of the beacon's family OKs the phone decoded, every run of
-// missed OKs with its start and end, and every silence in the phone's log while its listening service ran.
+// missed OKs with its start and end, every silence in the phone's log while its listening service ran, and every run
+// of rows in which the service ran but the page itself had gone silent (frozen or gone: R-03).
 //
 //   node native/tools/match.mjs phone.csv beacon.csv [window_s]
 //
@@ -11,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 
 export const WINDOW_S = 120;
 export const SILENCE_S = 150; // the service writes a tick every 60 s: a longer quiet means the phone or the app slept
+export const PAGE_S = 90; // the page reports every 30 s while listening; RunLog blanks the reading after 90 s without one
 
 /** Rows of a CSV as objects keyed by its header. Quoted fields may hold commas, quotes and line breaks. */
 export function parseCsv(text) {
@@ -76,6 +78,17 @@ export function match(phone, beacon, windowS = WINDOW_S) {
     if (a.service === 'running' && s > SILENCE_S) silences.push({ start: a.time, end: b.time, seconds: s });
   }
 
+  // The service kept writing rows but the page reported nothing: a page silence. The service-start row may come before
+  // the page's first report, so it never counts.
+  const pageSilences = [];
+  let run = null;
+  for (const r of log) {
+    const age = Number(r.page_age_s) || 0;
+    if (r.service !== 'running' || r.event === 'service-start' || (age <= PAGE_S && r.reading)) { run = null; continue; }
+    if (run) { run.end = r.time; run.pageAgeS = Math.max(run.pageAgeS, age); }
+    else pageSilences.push(run = { start: r.time, end: r.time, pageAgeS: age });
+  }
+
   const ours = new Set(sends.map((s) => key(s.hex)));
   const delays = sends.filter((s) => s.heard !== null).map((s) => (s.heard - s.at) / 1000).sort((a, b) => a - b);
   return {
@@ -83,6 +96,7 @@ export function match(phone, beacon, windowS = WINDOW_S) {
     decoded: delays.length,
     gaps,
     silences,
+    pageSilences,
     outside: sends.filter((s) => s.outside).map((s) => s.n),
     other: heard.filter((r) => !ours.has(key(r.packet_hex))).length,
     variants: [...new Set(log.map((r) => r.variant).filter(Boolean))],
@@ -110,6 +124,8 @@ export function report(m) {
   if (m.outside.length) out.push(`Heard, but more than ${m.windowS} s from the send (check both clocks): #${m.outside.join(', #')}`);
   out.push(`Silences in the phone log while listening (over ${SILENCE_S} s): ${m.silences.length || 'none'}`);
   for (const s of m.silences) out.push(`  ${s.start} to ${s.end} (${s.seconds} s)`);
+  out.push(`Page silences while listening (rows with no reading from the page for over ${PAGE_S} s): ${m.pageSilences.length || 'none'}`);
+  for (const p of m.pageSilences) out.push(`  ${p.start} to ${p.end} (page_age_s up to ${p.pageAgeS})`);
   out.push(`Other packets the phone decoded (not from this beacon): ${m.other}`);
   return out.join('\n');
 }
