@@ -2,52 +2,88 @@ import { describe, expect, it } from 'vitest';
 import type { Decoded } from '../../core/packet/codec.ts';
 import { TYPES } from '../../core/packet/codec.ts';
 import type { Reading } from '../../core/tracker/tracker.ts';
-import { ledgerView, oddsCell } from './ledger.ts';
+import { ledgerView, oddsRow, reportLine, reportRows } from './ledger.ts';
 
-describe('oddsCell', () => {
-  it('prints a muted "no data yet", never 50%, when no event was observed', () => {
-    expect(oddsCell({ p: 0.5, cuts: 0, events: 0, label: 'LIVE' })).toBe('<span class="muted">no data yet</span>');
+describe('oddsRow', () => {
+  it('prints "no data yet", never 50% and no bar, when no event was observed', () => {
+    const html = oddsRow(3, { p: 0.5, cuts: 0, events: 0, label: 'LIVE' }, false);
+    expect(html).toContain('no data yet');
+    expect(html).not.toContain('50%');
+    expect(html).not.toContain('<svg');
   });
-  it('prints the percentage in bold and its evidence', () => {
-    expect(oddsCell({ p: 4 / 7, cuts: 3, events: 5, label: 'LIVE' })).toBe('<strong>57%</strong>\n3 cuts in 5 observed events');
-    expect(oddsCell({ p: 2 / 3, cuts: 1, events: 1, label: 'LIVE' })).toBe('<strong>67%</strong>\n1 cut in 1 observed event');
-    expect(oddsCell({ p: 1 / 3, cuts: 0, events: 1, label: 'LIVE' })).toBe('<strong>33%</strong>\n0 cuts in 1 observed event');
+  it('prints a bar as wide as the percentage, the percentage in bold and its evidence; the chosen level is marked', () => {
+    const html = oddsRow(5, { p: 4 / 7, cuts: 3, events: 5, label: 'LIVE' }, true);
+    expect(html).toContain('class="odds-row mine"');
+    expect(html).toContain('Level 5 (your level)');
+    expect(html).toContain('<rect class="bar-fg" width="57" height="10"/>');
+    expect(html).toContain('<strong>57%</strong> 3 of 5 observed events cut');
+    expect(oddsRow(2, { p: 2 / 3, cuts: 1, events: 1, label: 'LIVE' }, false)).toContain('<strong>67%</strong> 1 of 1 observed event cut');
+  });
+});
+
+const T0 = 1_800_000_000_000; // a whole minute
+const report = (member: number, code: number, extra: Partial<Decoded> = {}, payload: Partial<Decoded['payload']> = {}): Decoded => ({
+  type: TYPES.REPORT, payload: { member, code, level: 2, sector: 0, flags: code === 0x11 ? 1 : 0, value: 0, ...payload }, hops: 3,
+  minute: T0 / 60000 + 2, keySet: 'public', public: true, duplicate: false, timesHeard: 1, ...extra,
+});
+
+describe('reportRows: Worse, Better and Cleared', () => {
+  it('keeps one row per place and topic, counts distinct phones, and badges the change from the report before', () => {
+    const rows = reportRows([
+      { d: report(1, 0x10), at: T0 },
+      { d: report(2, 0x10), at: T0 + 60_000 },
+      { d: report(3, 0x11), at: T0 + 120_000 }, // power back at the same place: cleared
+      { d: report(4, 0x15, {}, { level: 4, value: 2 }), at: T0 + 30_000 },
+      { d: report(5, 0x15, {}, { level: 4, value: 5 }), at: T0 + 90_000 }, // more people sick: worse
+      { d: report(6, 0x15, {}, { level: 4, sector: 1, value: 5 }), at: T0 },
+      { d: report(7, 0x15, {}, { level: 4, sector: 1, value: 2 }), at: T0 + 10_000 }, // fewer: better
+    ]);
+    expect(rows.map((r) => [r.level, r.sector, r.code, r.phones, r.badge])).toEqual([
+      [2, 0, 0x11, 3, 'CLEARED'], [4, 0, 0x15, 2, 'WORSE'], [4, 1, 0x15, 2, 'BETTER'],
+    ]);
+  });
+
+  it('counts a relayed copy as heard again but never as a new report; the same report again drops the badge', () => {
+    const rows = reportRows([
+      { d: report(1, 0x10), at: T0 },
+      { d: report(1, 0x10, { duplicate: true, timesHeard: 2 }), at: T0 + 300_000 },
+    ]);
+    expect(rows).toEqual([{ level: 2, sector: 0, code: 0x10, phones: 1, public: true, lastAt: T0 + 300_000 }]);
+    expect(reportRows([{ d: report(1, 0x10), at: T0 }, { d: report(2, 0x11), at: T0 }, { d: report(3, 0x11), at: T0 }])[0].badge).toBeUndefined();
+  });
+
+  it('says "not re-heard for N min" instead of letting a row expire, with its source and label', () => {
+    const [r] = reportRows([{ d: report(1, 0x10), at: T0 }]);
+    expect(reportLine(r, T0 + 20_000)).toBe('Level 2, sector A: Power cut here · from 1 phone · public, unverified · heard just now · LIVE');
+    expect(reportLine({ ...r, phones: 3, public: false }, T0 + 4 * 60_000 + 5000)).toBe('Level 2, sector A: Power cut here · from 3 phones · family · not re-heard for 4 min · LIVE');
   });
 });
 
 describe('ledgerView', () => {
-  const T0 = 1_800_000_000_000; // a whole minute
   const reading = (tier?: Reading['tier']): Reading => ({ t: 0, state: tier ? 'LIVE' : 'NO_HUM', snrDb: 20, label: 'LIVE', tier });
-  const report = (member: number, extra: Partial<Decoded> = {}): Decoded => ({
-    type: TYPES.REPORT, payload: { member, code: 0, level: 2, sector: 0, flags: 0, value: 0 }, hops: 0,
-    minute: T0 / 60000 + 2, keySet: 'fam', public: false, duplicate: false, timesHeard: 1, ...extra,
-  });
-  const cells = (html: string, level: number) =>
-    [...html.matchAll(/<tr><th scope="row">(\d)<\/th>(.*?)<\/tr>/gs)].find((m) => m[1] === String(level))![2];
+  const fam = (member: number, extra: Partial<Decoded> = {}): Decoded => report(member, 0x10, { keySet: 'fam', public: false, ...extra });
 
-  it('turns tiers and power reports into odds, marks the current column, and counts reports by kind', () => {
+  it('turns tiers and power reports into odds rows, counts reports by kind, and gives the Listen tab the same figures', () => {
     let now = T0;
     const v = ledgerView(() => now);
     v.reading(reading('GREEN'));
     now += 60_000; v.reading(reading('RED'));
-    for (const m of [1, 2, 3]) v.packet(report(m)); // three distinct phones: level 2 without power
-    v.packet(report(1, { duplicate: true })); // a second hearing counts once
-    v.packet(report(9, { public: true, keySet: 'public', payload: { member: 9, code: 0, level: 5, sector: 0, flags: 1, value: 0 } }));
+    for (const m of [1, 2, 3]) v.packet(fam(m)); // three distinct phones: level 2 without power
+    v.packet(fam(1, { duplicate: true })); // a second hearing counts once
+    v.packet(report(9, 0x10, {}, { level: 5, flags: 1 }));
     now += 60_000; v.reading(reading()); // NO HUM keeps the tier
     now += 3 * 60_000; v.reading(reading('GREEN'));
-    expect(cells(v.html('RED'), 2)).toContain('no data yet'); // still inside the 10 minutes after
+    expect(v.html('RED', 2)).toContain('Level 2 (your level)</span><span class="muted">no data yet'); // still inside the 10 minutes after
     now += 10 * 60_000;
-    const html = v.html('RED');
-    // RED lifts AMBER too, so both columns saw the one event.
-    expect(cells(html, 2)).toBe('<td><strong>67%</strong>\n1 cut in 1 observed event</td><td class="now"><strong>67%</strong>\n1 cut in 1 observed event</td>');
-    expect(cells(html, 3)).toBe('<td><span class="muted">no data yet</span></td><td class="now"><span class="muted">no data yet</span></td>');
-    expect(html).toContain('<th scope="col" class="now">■ RED (now)</th>');
-    expect(html).toContain('<th scope="col">▲ AMBER</th>');
-    expect(html).toContain('(LIVE)');
+    // RED lifts AMBER too, so both tiers saw the one event.
+    for (const s of ['AMBER', 'RED'] as const) expect(v.html(s, 2)).toContain('<strong>67%</strong> 1 of 1 observed event cut');
+    const html = v.html('RED', 0, 'RED');
+    expect(html).toContain('Odds of being cut at ■ RED, by level (LIVE) (now)');
+    expect(html.match(/class="odds-row"/g)).toHaveLength(6);
     expect(html).toContain('Reports heard (LIVE): 3 from your family, 1 public.');
-    expect(v.html()).not.toContain('class="now"'); // GREEN, NO HUM and calibrating mark nothing
-    // The Listen tab's line: the same figures as the cell, in words.
+    expect(v.reports()).toEqual({ family: 3, pub: 1 });
     expect(v.line(2, 'RED')).toBe('Level 2: cut in 1 of 1 past RED event, odds 67% · LIVE');
     expect(v.line(3, 'AMBER')).toBe('Level 3: no data yet (needs reports from 3 phones)');
+    expect(v.rows().map((r) => r.level)).toEqual([2, 5]);
   });
 });

@@ -1,87 +1,153 @@
-// Odds tab: each level's odds of being cut at AMBER and RED (problems 1 and 2), from the tiers this
-// phone hears and neighbours' power reports. Core: src/core/shed (docs/intent/shed/shed-design.md).
+// Odds tab: each level's odds of being cut at AMBER and RED (problems 1 and 2), from the tiers this phone hears and
+// neighbours' power reports, as six rows with a bar; then the reports heard, each with whether things got worse or
+// better. Core: src/core/shed (docs/intent/shed/shed-design.md). Outside src/core.
 import type { Tier } from '../../core/contracts.ts';
-import type { Decoded } from '../../core/packet/codec.ts';
+import { TYPES, type Decoded } from '../../core/packet/codec.ts';
 import { createShedLedger, type CutOdds, type StressTier } from '../../core/shed/shed.ts';
 import type { Reading } from '../../core/tracker/tracker.ts';
-import { $, app } from '../app.ts';
+import { icon } from '../../shared/icons.ts';
+import { esc, GLYPH } from '../../shared/tiercard.ts';
+import { $, app, type Heard } from '../app.ts';
+import { CODEBOOK } from '../codebook.ts';
+import { t } from '../i18n.ts';
 
-const TIERS: StressTier[] = ['AMBER', 'RED'];
-const HEAD = { AMBER: '▲ AMBER', RED: '■ RED' } as const;
+const LEVELS = [1, 2, 3, 4, 5, 6];
+const HEAD = (s: StressTier) => `${GLYPH[s]} ${s}`;
 
-/** One odds cell (HTML): bold percentage, then its evidence on a second line; a muted "no data yet" (never 50%) with no observed event. */
-export function oddsCell({ p, cuts, events }: CutOdds) {
-  if (events === 0) return '<span class="muted">no data yet</span>';
-  return `<strong>${Math.round(p * 100)}%</strong>\n${cuts} ${cuts === 1 ? 'cut' : 'cuts'} in ${events} observed ${events === 1 ? 'event' : 'events'}`;
+/** One odds row (HTML): the level, a bar, the percentage and its evidence; "no data yet" (never 50%, no bar) with no
+ *  observed event. `mine`: the level chosen on the Report tab, tinted. */
+export function oddsRow(level: number, { p, cuts, events }: CutOdds, mine: boolean) {
+  const name = `${t('odds.level', { level })}${mine ? ` ${t('odds.mine')}` : ''}`;
+  if (events === 0) return `<li class="odds-row${mine ? ' mine' : ''}"><span class="lvl">${name}</span><span class="muted">${t('odds.noData')}</span></li>`;
+  const pct = Math.round(p * 100);
+  return `<li class="odds-row${mine ? ' mine' : ''}"><span class="lvl">${name}</span>` +
+    `<svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="bar-bg" width="100" height="10"/><rect class="bar-fg" width="${pct}" height="10"/></svg>` +
+    `<span class="pct"><strong>${pct}%</strong> ${t(events === 1 ? 'odds.evidenceOne' : 'odds.evidence', { cuts, events })}</span></li>`;
 }
 
-/** One ledger for the page's life (the design keeps no storage), fed by readings and packets; `html` draws the table. */
+export type Badge = 'WORSE' | 'BETTER' | 'CLEARED';
+export interface ReportRow { level: number; sector: number; code: number; phones: number; public: boolean; lastAt: number; badge?: Badge }
+/** How bad a report says things are, for the badges: a power cut 1 and power back 0; a count of people its count
+ *  (1 when not given); any other report 1. */
+const severity = (d: Decoded) => (d.payload.code === 0x11 ? 0 : d.payload.code === 0x15 ? d.payload.value || 1 : 1);
+/** Power cut and power back are one topic at a place, so "power back" clears a cut. */
+const topic = (d: Decoded) => `${d.payload.level}:${d.payload.sector}:${d.payload.code === 0x11 ? 0x10 : d.payload.code}`;
+
+/** The reports heard, one row per place and topic, newest first: the latest report's code, how many phones sent that
+ *  topic, when it was last heard (a relayed copy counts as heard again), and a badge when the latest first-hand report
+ *  differs from the one before: Worse, Better, or Cleared (back to nothing wrong). Rows never expire. */
+export function reportRows(heard: { d: Decoded; at: number }[]): ReportRow[] {
+  const rows = new Map<string, ReportRow & { sev?: number; members: Set<number> }>();
+  for (const { d, at } of heard) {
+    if (d.type !== TYPES.REPORT) continue;
+    const k = topic(d), r = rows.get(k) ?? { level: d.payload.level, sector: d.payload.sector, code: d.payload.code, phones: 0, public: d.public, lastAt: at, members: new Set<number>() };
+    r.lastAt = Math.max(r.lastAt, at);
+    if (!d.duplicate) {
+      const s = severity(d);
+      if (r.sev !== undefined && s !== r.sev) r.badge = s > r.sev ? 'WORSE' : s === 0 ? 'CLEARED' : 'BETTER';
+      else if (r.sev !== undefined) delete r.badge;
+      r.sev = s;
+      r.code = d.payload.code;
+      r.public = d.public;
+      r.phones = r.members.add(d.payload.member).size;
+    }
+    rows.set(k, r);
+  }
+  return [...rows.values()].sort((a, b) => b.lastAt - a.lastAt).map(({ sev: _s, members: _m, ...r }) => r);
+}
+
+/** One report row's line: "Level 5, sector A: Power cut here · from 3 phones · public, unverified · not re-heard for 4 min". */
+export function reportLine(r: ReportRow, now: number) {
+  const what = CODEBOOK.find((e) => e.code === r.code)?.label ?? `${r.code}`;
+  const min = Math.floor((now - r.lastAt) / 60000);
+  return [t('odds.reports.row', { level: r.level, sector: String.fromCharCode(65 + r.sector), what }),
+    r.phones === 1 ? t('odds.reports.fromOne') : t('odds.reports.from', { n: r.phones }),
+    t(r.public ? 'odds.reports.public' : 'odds.reports.family'),
+    min < 1 ? t('odds.reports.just') : t('odds.reports.since', { n: min })].join(' · ') + ' · LIVE';
+}
+
+/** One ledger for the page's life (the design keeps no storage), fed by readings and packets. */
 export function ledgerView(clock: () => number = Date.now) {
   const ledger = createShedLedger({ label: 'LIVE' });
+  const heard: { d: Decoded; at: number }[] = [];
   let now = 0, family = 0, pub = 0;
   const tick = () => (now = Math.max(now, clock())); // the ledger refuses time going backwards
   return {
     reading(r: Reading) {
       if (r.tier) ledger.tier(tick(), r.tier, r.label); // NO HUM and calibrating carry no tier: the ledger keeps the last one
     },
-    packet(d: Decoded) {
+    packet(d: Decoded, at = clock()) {
       if (ledger.report(d)) d.public ? pub++ : family++;
+      if (d.type === TYPES.REPORT) heard.push({ d, at }); // shortcut: kept for the page's life, as the ledger's reports are
     },
-    /** One line for the Listen tab: the odds of `level` at tier `t`, the same figures as its table cell. */
-    line(level: number, t: StressTier) {
+    /** The odds of `level` being cut at tier `s`. */
+    odds(level: number, s: StressTier) {
       tick();
-      const { p, cuts, events, label } = ledger.odds(level, t, now);
-      if (events === 0) return `Level ${level}: no data yet (needs reports from 3 phones)`;
-      return `Level ${level}: cut in ${cuts} of ${events} past ${t} ${events === 1 ? 'event' : 'events'}, odds ${Math.round(p * 100)}% · ${label}`;
+      return ledger.odds(level, s, now);
     },
-    /** The table, with the column of `cur` (the tier heard now) marked. */
-    html(cur?: Tier) {
-      tick();
-      const cls = (t: StressTier) => (t === cur ? ' class="now"' : '');
-      return `<table class="ledger">
-          <caption>Odds of being cut, by level (${ledger.odds(1, 'AMBER', now).label})</caption>
-          <thead><tr><th scope="col">Level</th>${TIERS.map((t) => `<th scope="col"${cls(t)}>${HEAD[t]}${t === cur ? ' (now)' : ''}</th>`).join('')}</tr></thead>
-          <tbody>${[1, 2, 3, 4, 5, 6].map((l) => `<tr><th scope="row">${l}</th>${TIERS.map((t) =>
-            `<td${cls(t)}>${oddsCell(ledger.odds(l, t, now))}</td>`).join('')}</tr>`).join('')}</tbody>
-        </table>
-        <p class="muted">Reports heard (LIVE): ${family} from your family, ${pub} public.</p>`;
+    /** Reports the ledger counted, by key set. */
+    reports: () => ({ family, pub }),
+    rows: () => reportRows(heard),
+    /** One line for the Listen tab: the odds of `level` at tier `s`, the same figures as its row. */
+    line(level: number, s: StressTier) {
+      const { p, cuts, events, label } = this.odds(level, s);
+      if (events === 0) return t('odds.lineNone', { level });
+      return t(events === 1 ? 'odds.lineOne' : 'odds.line', { level, cuts, events, tier: s, p: Math.round(p * 100), label });
+    },
+    /** Six level rows at tier `s`, `mine` tinted, with the caption. */
+    html(s: StressTier, mine: number, cur?: Tier) {
+      const label = this.odds(1, s).label;
+      return `<p class="odds-cap">${esc(t('odds.caption', { tier: HEAD(s), label }))}${s === cur ? ` ${t('odds.now')}` : ''}</p>` +
+        `<ul class="odds-rows">${LEVELS.map((l) => oddsRow(l, this.odds(l, s), l === mine)).join('')}</ul>` +
+        `<p class="muted">${t('odds.counts', { family, pub })}</p>`;
     },
   };
 }
 
-/** The page's one ledger, shared by this tab and the Listen tab's odds line; fed before any screen draws. */
+/** The page's one ledger, shared by this tab and the Listen tab; fed before any screen draws. */
 export const shared = ledgerView();
 app.on('reading', (r) => shared.reading(r));
-app.on('packet', ({ decoded }) => shared.packet(decoded));
+app.on('packet', ({ decoded, at }: Heard) => shared.packet(decoded, at));
 
 export function mountLedger(root: HTMLElement) {
   root.innerHTML = `
-    <h2>Odds of a power cut</h2>
-    <p class="muted">Chance each level loses power the next time the grid is under strain, from what neighbours reported.</p>
+    <h2>${t('odds.title')}</h2>
     <div id="ledgerOut"></div>
-    <details><summary>How this is worked out</summary><p class="muted">Each number estimates the chance a level is cut in the next stress event at that tier. It
-      starts from an even guess and moves toward what neighbours reported, so a few events never give 0% or 100%.
-      A level counts as cut in an event when 3 different phones report it without power during the event or the
-      10 minutes after. It cannot say who sent a report: anyone can send public reports, and one person can pose
-      as three. A level already dark before the event counts too. A level with fewer than 3 phones reporting has
-      no data yet. The event happening now counts once it is over.</p></details>
-    <p class="muted">Kept in this page's memory only: the ledger resets when the page reloads.</p>`;
+    <p class="muted">${t('odds.intro')}</p>
+    <details><summary>${t('odds.how')}</summary><p class="muted">${t('odds.how.body')}</p></details>
+    <p class="muted">${t('odds.memory')}</p>`;
 
   const out = $('#ledgerOut', root);
-  let shown = '';
+  let shown = '', pick: StressTier | null = null; // the tier the user chose; else the tier heard (RED), or AMBER
 
   function render() {
+    const cur = app.lastReading?.tier, s = pick ?? (cur === 'RED' ? 'RED' : 'AMBER'), now = Date.now();
+    const rows = shared.rows();
     const html = app.listening
-      ? shared.html(app.lastReading?.tier)
-      : `<p id="ledger-empty">Not listening. Start listening on the Listen tab: this phone then records the
-          stress events it hears and the power reports neighbours send.</p>
-        <button id="goListen">Go to Listen</button>`;
+      ? `<div class="seg" role="group" aria-label="${t('odds.tiers')}">${(['AMBER', 'RED'] as const).map((x) =>
+          `<button data-tier="${x}" aria-pressed="${x === s}">${HEAD(x)}</button>`).join('')}</div>` +
+        shared.html(s, Number(app.place.level), cur) +
+        `<h3>${t('odds.reports.title')}</h3>` +
+        (rows.length ? `<ul class="list report-rows">${rows.map((r) => `<li>${r.badge ? `<span class="badge-${r.badge.toLowerCase()} rbadge">${t(`odds.badge.${r.badge}`)}</span> ` : ''}${esc(reportLine(r, now))}</li>`).join('')}</ul>`
+          : `<p class="muted">${t('odds.reports.none')}</p>`)
+      : `<div class="empty">${icon('odds', 32)}<p id="ledger-empty">${t('odds.empty')}</p><button id="goListen" class="primary">${t('odds.goListen')}</button></div>`;
     if (html !== shown) out.innerHTML = shown = html;
   }
-  out.onclick = (e) => { if ((e.target as HTMLElement).closest('#goListen')) location.hash = 'listen'; }; // no inline handler: the CSP blocks those
+  // No inline handlers: the CSP blocks those.
+  out.onclick = (e) => {
+    const el = e.target as HTMLElement;
+    if (el.closest('#goListen')) location.hash = 'listen';
+    const b = el.closest<HTMLButtonElement>('.seg button');
+    if (b) {
+      pick = b.dataset.tier as StressTier;
+      render();
+      out.querySelector<HTMLElement>(`.seg [data-tier=${pick}]`)?.focus(); // redrawn: focus stays on the choice
+    }
+  };
 
   app.on('reading', render);
   app.on('packet', render);
   app.on('listening', render);
+  setInterval(() => { if (!root.hidden) render(); }, 30_000); // "not re-heard for N min" moves on
   render();
 }

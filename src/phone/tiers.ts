@@ -1,21 +1,40 @@
-// Tier words and the deviation line for the phone Listen tab (judge mode keeps its own in src/district/judge-text.ts).
+// The hum in plain words for the phone (the Listen card and the alert banner): the tier word with its glyph, what it
+// means, what to do now, and why. Judge mode keeps its own in src/district/judge-text.ts. Outside src/core.
 import enf from '../../public/evidence/enf-whu.json'; // bundled at build time, so the REPLAY figures show offline
+import type { Tier } from '../core/contracts.ts';
+import { GLYPH } from '../shared/tiercard.ts';
+import { t } from './i18n.ts';
 
-/** NO_HUM is grey and never a tier: no hum heard says nothing about the grid. */
-export const TIER_TEXT = { GREEN: '● GREEN: normal', AMBER: '▲ AMBER: WARNING, grid under strain', RED: '■ RED: DANGER, cut likely soon', NO_HUM: '○ NO HUM' } as const;
+/** What the Listen card shows. STOPPED: no hum after a tier was heard (the power may be off); NO_HUM: no hum heard yet.
+ *  Neither is a tier: no hum says nothing about the grid, so neither warns (it fails closed). */
+export type HumState = Tier | 'NO_HUM' | 'STOPPED' | 'CALIBRATING' | 'PAUSED';
+/** Every state with a "Do now" line: the hum, a fan stop, the two public alerts, a family need and a noisy channel. */
+export type DoState = Tier | 'NO_HUM' | 'STOPPED' | 'FAN' | 'HOLD_WATER' | 'ROUTE' | 'NEED' | 'NOISE';
 
-export const CALIBRATING_TEXT = 'Learning this grid’s normal sound, about 30 s.';
+/** "● GREEN", "○ NO HUM" (also for STOPPED), "Calibrating…", "PAUSED". */
+export function tierWord(s: HumState) {
+  const w = s === 'STOPPED' ? 'NO_HUM' : s;
+  return w === 'CALIBRATING' || w === 'PAUSED' ? t(`listen.word.${w}`) : `${GLYPH[w]} ${t(`listen.word.${w}`)}`;
+}
+/** The state in plain words: "Power looks steady". */
+export const plainState = (s: HumState) => t(`listen.state.${s}`);
+/** "■ RED: Power is likely to go soon": the banner's line, and what a screen reader hears for the state. */
+export const humLine = (s: HumState) => `${tierWord(s)}: ${plainState(s)}`;
+/** One line per state: what to do now. */
+export const doNow = (s: DoState) => t('listen.doNow', { what: t(`listen.do.${s}`) });
 
 /** "48.7 mHz below normal (hum pitch) · LIVE": plain words, no minus sign to decode. */
-export const devText = (mHz: number, label: string) => `${Math.abs(mHz).toFixed(1)} mHz ${mHz < 0 ? 'below' : 'above'} normal (hum pitch) · ${label}`;
+export const devText = (mHz: number, label: string) =>
+  t('listen.dev', { mHz: Math.abs(mHz).toFixed(1), dir: t(mHz < 0 ? 'listen.below' : 'listen.above'), label });
 
 // The same tracker on real recorded grids (npm run score:enf). The evidence file asks for both medians together.
-const w = enf.withHum, c = w.clipMedians, t = enf.tiers.absolute;
-export const REPLAY_TEXT = `In a replay of ${w.clips} recordings of a real 50 Hz grid, the tracker was typically ${Math.round(c.medianMHz)} mHz off; ${Math.round((100 * c.over500) / c.clips)}% of the ${c.clips} scored followed another hum instead · REPLAY`;
-export const REPLAY_SUMMARY = `Checked on ${w.clips} recordings of a real grid: typically ${Math.round(c.medianMHz)} mHz off · REPLAY`;
-export const REPLAY_DETAILS = `The tracker replayed ${w.clips} recordings of a real 50 Hz grid (ENF-WHU) and was checked against the grid's own record. ` +
-  `Median of each recording's median error: ${c.medianMHz} mHz (${c.clips} recordings; ${w.clips - c.clips} gave no reading). ` +
-  `Median over all ${w.scored.toLocaleString('en-US')} readings pooled: ${w.medianMHz} mHz, lower because clean recordings give more readings. ` +
-  `${c.over500} of the ${c.clips} recordings were off by over 500 mHz: the tracker locked onto another tone. ` +
-  `Warnings, checked the same way over ${t.comparedHours} hours of tiers from ${t.clipsCompared} recordings: while the real grid stayed GREEN, the tracker showed AMBER or RED on ${(100 * t.falseAlarmShare).toFixed(1)}% of readings, ` +
-  `${t.falseEntriesPerHour} false warnings an hour; it showed GREEN on ${(100 * t.missShare).toFixed(1)}% of readings where the real grid was AMBER or RED. The grid here runs at 400 Hz, not 50 Hz, so take these figures as a guide · REPLAY`;
+const w = enf.withHum, c = w.clipMedians, a = enf.tiers.absolute;
+const replayVars = () => ({
+  clips: w.clips, median: Math.round(c.medianMHz), over: Math.round((100 * c.over500) / c.clips), scored: c.clips,
+  clipMedian: c.medianMHz, none: w.clips - c.clips, readings: w.scored.toLocaleString('en-US'), pooled: w.medianMHz,
+  over500: c.over500, hours: a.comparedHours, compared: a.clipsCompared, falseShare: (100 * a.falseAlarmShare).toFixed(1),
+  falsePerHour: a.falseEntriesPerHour, missShare: (100 * a.missShare).toFixed(1),
+});
+export const replaySummary = () => t('listen.replay.summary', replayVars());
+export const replayText = () => t('listen.replay.text', replayVars());
+export const replayDetails = () => t('listen.replay.details', replayVars());

@@ -1,5 +1,6 @@
 // The alert surface on the phone (src/phone/alerts.ts), driven through the app's real events: the banner on every tab,
-// buzz patterns, the history of alerts, the count on the Family tab, the app's one voice and the not-listening notice.
+// buzz patterns, the "Do now" line, calm recovery cues, the send path's cues, the history of alerts, the count on the
+// Family tab, the app's one voice and the not-listening notice.
 import { expect, test, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
@@ -21,12 +22,19 @@ async function hookApp(page: Page) {
     };
   });
 }
-const fire = (page: Page, type: 'reading' | 'packet' | 'paused' | 'resumed', detail: object) =>
+const fire = (page: Page, type: 'reading' | 'packet' | 'paused' | 'resumed' | 'fan' | 'sent' | 'relaying' | 'noise', detail: unknown) =>
   page.evaluate(([type, detail]) => (window as unknown as W).testApp.dispatchEvent(new CustomEvent(type, { detail })), [type, detail] as const);
 const reading = (tier: string) => ({ t: 0, state: 'LIVE', snrDb: 20, label: 'LIVE', tier, deviationMHz: -60 });
 const state = (s: 'NO_HUM' | 'CALIBRATING') => ({ t: 0, state: s, snrDb: 0, label: 'LIVE' });
 const buzz = (page: Page) => page.evaluate(() => (window as unknown as W).buzz);
-const AMBER = [700], RED = [150, 100, 150, 100, 150, 250, 500, 150, 500, 150, 500], MESSAGE = [200, 150, 200], PUBLIC = [200, 150, 200, 150, 200];
+const AMBER = [700], RED = [150, 100, 150, 100, 150, 250, 500, 150, 500, 150, 500], MESSAGE = [200, 150, 200], FAN = [500, 150, 200, 150, 500];
+const fan = (state: string) => ({ t: 0, state, levelDb: -40, baselineDb: -40, floorDb: -60, runningDb: -40, steady: true, label: 'LIVE' });
+/** Vibrate on alerts, in Settings: set it and close the sheet. */
+async function vibrate(page: Page, on: boolean) {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('checkbox', { name: 'Vibrate on alerts' }).setChecked(on);
+  await page.keyboard.press('Escape');
+}
 const TIME = String.raw`\d{1,2}:\d{2}(?: [AP]M)?`;
 
 /** The banner is inside the screen, under any scroll. */
@@ -43,15 +51,15 @@ test.describe('alert surface', () => {
   });
 
   test('AMBER and RED buzz their own patterns once; the banner holds on every tab while scrolled; a tier is said once it has held', async ({ page }) => {
-    await expect(page.getByRole('checkbox', { name: 'Vibrate on alerts' })).toBeChecked();
     for (const t of ['GREEN', 'AMBER', 'AMBER', 'RED', 'RED']) await fire(page, 'reading', reading(t));
-    await expect(page.locator('#tier')).toHaveText('■ RED: DANGER, cut likely soon');
+    await expect(page.locator('#tier')).toHaveText('■ RED');
     expect(await buzz(page)).toEqual([AMBER, RED]);
     const banner = page.getByRole('region', { name: 'Alert' });
-    await expect(banner).toContainText('RED: DANGER, cut likely soon');
+    await expect(banner).toContainText('RED: Power is likely to go soon');
+    await expect(page.locator('#alertBannerDo')).toHaveText('Do now: Fill water, charge what you can and keep a torch at hand.');
     await expect(banner).toContainText('Buzzes again every 30 s until you tap Seen.');
     await expect(banner.locator('[aria-hidden=true]')).toHaveText('■'); // the symbol is not read out
-    await expect(page.locator('#alertNow')).toHaveText('RED: DANGER, cut likely soon', { timeout: 6000 }); // held 3 s, said without its symbol
+    await expect(page.locator('#alertNow')).toHaveText('RED: Power is likely to go soon', { timeout: 6000 }); // held 3 s, said without its symbol
     await expect(page.locator('#flash')).toHaveCSS('pointer-events', 'none');
     for (const tab of ['Report', 'Family', 'Odds', 'Care', 'Listen']) {
       await page.getByRole('tab', { name: tab }).click();
@@ -67,13 +75,51 @@ test.describe('alert surface', () => {
     await expect(banner).toBeHidden();
     await expect(page.getByRole('tab', { name: 'Listen' })).toBeFocused(); // not dropped to the page with the banner
 
-    // AMBER gets the banner too, on any tab, and is said there once it holds.
+    // AMBER gets the banner too, on any tab, and is said there once it holds: calmly, as better than the RED said last.
     await page.getByRole('tab', { name: 'Report' }).click();
     await fire(page, 'reading', reading('GREEN'));
     await fire(page, 'reading', reading('AMBER'));
-    await expect(banner).toContainText('AMBER: WARNING, grid under strain');
-    await expect(page.locator('#alertSoon')).toHaveText('AMBER: WARNING, grid under strain', { timeout: 6000 });
+    await expect(banner).toContainText('AMBER: Power may go soon');
+    await expect(page.locator('#alertBannerDo')).toHaveText('Do now: Fill water and charge phones and lights now.');
+    await expect(page.locator('#alertSoon')).toHaveText('Better: AMBER: Power may go soon.', { timeout: 6000 });
     expect(await buzz(page)).toEqual([AMBER, RED, AMBER]);
+  });
+
+  test('a way down is calm: RED to AMBER and a fan that runs again are said, never buzzed or flashed', async ({ page }) => {
+    await page.getByRole('tab', { name: 'Report' }).click();
+    await fire(page, 'reading', reading('RED'));
+    await expect(page.locator('#alertNow')).toHaveText('RED: Power is likely to go soon', { timeout: 6000 });
+    await fire(page, 'reading', reading('AMBER'));
+    await expect(page.locator('#alertSoon')).toHaveText('Better: AMBER: Power may go soon.', { timeout: 6000 });
+    await fire(page, 'reading', reading('GREEN'));
+    await expect(page.locator('#alertSoon')).toHaveText('Better: GREEN: Power looks steady.', { timeout: 6000 }); // said on any tab
+    await fire(page, 'fan', fan('RUNNING'));
+    await fire(page, 'fan', fan('STOPPED'));
+    await expect(page.locator('#alertBannerDo')).toHaveText('Do now: Check the fan and the vents. Move to moving air if you feel unwell.');
+    await fire(page, 'fan', fan('RUNNING'));
+    await expect(page.locator('#alertSoon')).toHaveText('Better: the fan is running again.');
+    expect(await buzz(page)).toEqual([RED, FAN]);
+  });
+
+  test("the send path's cues: one short buzz when a send ends, a status line while passing a message on, a noisy channel on the banner", async ({ page }) => {
+    await fire(page, 'sent', { bytes: [], at: Date.now() });
+    expect(await buzz(page)).toEqual([[300]]);
+    const status = page.locator('#statusLine');
+    await fire(page, 'relaying', true);
+    await expect(status).toHaveText('Passing on a message (playing sound)');
+    await expect(status).toHaveAttribute('role', 'status');
+    await expectSoundLayout(page);
+    await fire(page, 'relaying', false);
+    await expect(status).toBeHidden();
+    await fire(page, 'noise', { noisy: true, rejects: 12, at: Date.now() });
+    const banner = page.getByRole('region', { name: 'Alert' });
+    await expect(banner).toContainText('Channel noisy or under attack: messages may be missed.');
+    await expect(page.locator('#alertBannerDo')).toHaveText('Do now: Messages may not get through. Tell your family in person if you can.');
+    await expect(page.locator('#chipNoise')).toBeVisible(); // and a chip on the Listen card
+    await fire(page, 'noise', { noisy: false, rejects: 0, at: Date.now() });
+    await expect(page.locator('#chipNoise')).toBeHidden();
+    await expect(banner).toContainText(new RegExp(`Channel noisy ${TIME} to ${TIME}, not seen`));
+    expect(await buzz(page)).toEqual([[300]]); // nothing else buzzed
   });
 
   test('an alert that ended unseen stays as a history line until Seen; Settings lists every alert', async ({ page }) => {
@@ -102,7 +148,7 @@ test.describe('alert surface', () => {
     await expect(soon).toBeEmpty();
     await expect(page.locator('#alertNow')).toBeEmpty();
     await fire(page, 'reading', state('NO_HUM'));
-    await expect(soon).toHaveText('NO HUM: no grid hum heard', { timeout: 6000 });
+    await expect(soon).toHaveText("NO HUM: I can't hear the power line", { timeout: 6000 });
   });
 
   test('a family message is said person first with the time it arrived, counted on the Family tab, said once', async ({ page }) => {
@@ -127,6 +173,9 @@ test.describe('alert surface', () => {
     await expect(page.locator('#alertSoon')).toHaveText(new RegExp(`^Member 43: Needs help: Clean water \\(2 people\\)\\. Level 5, sector B\\. Arrived ${TIME}\\.$`));
     await expect(badge).toHaveText('2 new');
     expect(await buzz(page)).toEqual([MESSAGE]); // a need buzzes; an OK is only said
+    // A need also stays on the banner, on every tab, with what to do, until Seen.
+    await expect(page.locator('#alertBannerText')).toHaveText('Member 43: Needs help: Clean water (2 people). Level 5, sector B.');
+    await expect(page.locator('#alertBannerDo')).toHaveText('Do now: Open the Family tab to see who needs help.');
     await hear(need); // a relayed copy: the inbox row counts it, nothing is said or counted again
     await page.waitForTimeout(500);
     await expect(badge).toHaveText('2 new');
@@ -138,24 +187,30 @@ test.describe('alert surface', () => {
     await expect(page.locator('#inbox li').first()).toContainText('heard 2×');
   });
 
-  test('a public water alert buzzes its own pattern once and is said as one member\'s claim; the vibrate setting is kept', async ({ page }) => {
-    const alert = { type: 5, hops: 3, minute: Math.floor(Date.now() / 60000), keySet: 'public', public: true, duplicate: false, timesHeard: 1,
+  test('an unverified public water alert is never buzzed: shown on the banner and said as unverified; the vibrate setting is kept', async ({ page }) => {
+    const alert = { type: 5, hops: 1, minute: Math.floor(Date.now() / 60000), keySet: 'public', public: true, duplicate: false, timesHeard: 1,
       payload: { member: 9, code: 0x30, level: 5, sector: 0, flags: 0, value: 0 } };
     await fire(page, 'packet', { decoded: alert, bytes: [], at: Date.now() });
-    await expect(page.locator('#alertSoon')).toHaveText(new RegExp(`^Member 9, public alert: Water looks or smells wrong: hold, do not drink\\. Level 5, sector A\\. 1 sender, unconfirmed\\. Arrived ${TIME}\\.$`));
+    const line = 'Unverified public alert, anyone can send this: Water looks or smells wrong: hold, do not drink. Level 5, sector A.';
+    await expect(page.locator('#alertSoon')).toContainText(`${line} Heard from 1 phone (can be faked). Passed on 2 times (not verified). Arrived `);
+    const banner = page.getByRole('region', { name: 'Alert' });
+    await expect(banner).toContainText(line);
+    await expect(page.locator('#alertBannerDo')).toHaveText('Do now: Do not drink the water here until someone checks it.');
     await fire(page, 'packet', { decoded: { ...alert, duplicate: true, timesHeard: 2 }, bytes: [], at: Date.now() }); // a relayed copy
-    expect(await buzz(page)).toEqual([PUBLIC]);
-    // A second sender of the same alert at the same place is said, but does not buzz again.
+    // A second phone sending the same alert at the same place is said with the count, still without a buzz.
     await fire(page, 'packet', { decoded: { ...alert, payload: { ...alert.payload, member: 10 } }, bytes: [], at: Date.now() });
-    await expect(page.locator('#alertSoon')).toContainText('Member 10, public alert: Water looks or smells wrong: hold, do not drink. Level 5, sector A. 2 senders, unconfirmed.');
-    expect(await buzz(page)).toEqual([PUBLIC]);
+    await expect(page.locator('#alertSoon')).toContainText(`${line} Heard from 2 phones (can be faked).`);
+    expect(await buzz(page)).toEqual([]);
     await expect(page.getByRole('tab', { name: 'Family 2 new' })).toBeVisible();
+    await expectSoundLayout(page);
 
-    await page.getByRole('checkbox', { name: 'Vibrate on alerts' }).uncheck();
+    await vibrate(page, false);
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByRole('checkbox', { name: 'Vibrate on alerts' })).not.toBeChecked();
+    await page.keyboard.press('Escape');
     await fire(page, 'reading', reading('RED'));
-    await expect(page.locator('#alertNow')).toHaveText('RED: DANGER, cut likely soon', { timeout: 6000 }); // still said
+    await expect(page.locator('#alertNow')).toHaveText('RED: Power is likely to go soon', { timeout: 6000 }); // still said
     expect(await buzz(page)).toEqual([]);
   });
 });

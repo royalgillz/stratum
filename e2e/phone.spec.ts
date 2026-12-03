@@ -21,7 +21,14 @@ const hookApp = (page: Page) => page.addInitScript(() => {
     return add.call(this, type, ...rest);
   };
 });
-const fire = (page: Page, detail: object) => page.evaluate((d) => (window as unknown as { testApp: EventTarget }).testApp.dispatchEvent(new CustomEvent('reading', { detail: d })), detail);
+const fire = (page: Page, detail: object, type = 'reading') => page.evaluate(([type, d]) => (window as unknown as { testApp: EventTarget }).testApp.dispatchEvent(new CustomEvent(type, { detail: d })), [type, detail] as const);
+/** Marks the app as listening without opening the microphone (Chrome's fake one plays a beep that reads NO HUM). */
+const listening = (page: Page) => page.evaluate(() => {
+  const a = (window as unknown as { testApp: EventTarget & { listening: boolean } }).testApp;
+  a.listening = true;
+  a.dispatchEvent(new CustomEvent('listening', { detail: true }));
+});
+const reading = (tier: string | undefined, deviationMHz = -10, state = 'LIVE') => ({ t: 0, state, snrDb: 20, label: 'LIVE', tier, deviationMHz });
 
 /** WCAG contrast ratio of two computed rgb() colours. */
 function contrast(a: string, b: string) {
@@ -123,11 +130,15 @@ test.describe('phone page', () => {
     await expect(page.getByRole('button', { name: 'Create a family' })).toBeVisible();
   });
 
-  test('before listening: a small idle line, no claim of a live relay', async ({ page }) => {
+  test('before listening: the card is the onboarding, a small idle line, no claim of a live relay', async ({ page }) => {
     const tier = page.locator('#tier');
     await expect(tier).toHaveText('Not listening yet');
     expect(await tier.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeLessThan(24); // not alarm-sized
     await expect(page.locator('#relayCount')).toHaveText('Relaying starts when you tap Start listening.');
+    await expect(page.getByRole('list', { name: 'Status' })).toContainText('Not listening');
+    await expect(page.locator('#tierCard .threat')).toHaveText('Listening makes no sound; sending does.');
+    await expect(page.locator('#yourLevel')).toBeHidden(); // nothing to sum up yet
+    await expect(page.locator('#strip')).toBeHidden();
     await expectSoundLayout(page);
   });
 
@@ -194,11 +205,27 @@ test.describe('phone page', () => {
     });
   }
 
-  test('opens the microphone and reports a tracker state, never a fake reading', async ({ page }) => {
-    await page.getByRole('button', { name: 'Start listening' }).click();
+  test('opens the microphone and reports a tracker state, never a fake reading; the toggle keeps focus', async ({ page }) => {
+    const btn = page.locator('#listenBtn');
+    await btn.click();
     // Chrome's fake microphone plays a beep, not grid hum: the honest answer is NO HUM or calibrating.
     await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
     await expect(page.locator('#relayCount')).toHaveText('Passed on 0 messages this session · LIVE');
+    await expect(btn).toHaveAttribute('aria-pressed', 'true');
+    await expect(btn).toBeFocused(); // never natively disabled, so focus stays on it
+    await expect(page.getByRole('list', { name: 'Status' })).toContainText('Listening');
+    await expect(page.locator('#levelWord')).toHaveText('Unknown'); // never Safe without a heard hum
+    if ((await btn.textContent()) === 'Stop listening') {
+      await btn.click();
+      await expect(btn).toHaveText('Start listening');
+      await expect(btn).toHaveAttribute('aria-pressed', 'false');
+      await expect(btn).toBeFocused();
+      await expect(page.locator('#levelWord')).toHaveText('Unknown');
+    } else {
+      // Until the app can stop the microphone, the toggle says so and does nothing, readably.
+      await expect(btn).toHaveText('Listening');
+      await expect(btn).toHaveAttribute('aria-disabled', 'true');
+    }
     await expectSoundLayout(page);
   });
 });
@@ -210,9 +237,108 @@ test('NO HUM reads "○ NO HUM" in grey, as judge mode does, never in a tier col
   await fire(page, { t: 1, state: 'NO_HUM', snrDb: 0, label: 'LIVE' });
   const tier = page.locator('#tier');
   await expect(tier).toHaveText('○ NO HUM');
-  await expect(tier).toHaveClass('NO_HUM');
+  await expect(page.locator('#tierCard')).toHaveAttribute('data-tier', ''); // no tier tint
   const c = await tier.evaluate((e) => ({ fg: getComputedStyle(e).color, muted: getComputedStyle(document.documentElement).getPropertyValue('--muted') }));
   expect(c.fg).toBe(await page.evaluate((m) => { const d = document.createElement('i'); d.style.color = m; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; }, c.muted));
+});
+
+test.describe('Listen card', () => {
+  test.beforeEach(async ({ page }) => {
+    await hookApp(page);
+    await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
+  });
+
+  test('the tier card starts in the top 40% of the screen; listening, its word stays above the tab bar', async ({ page }) => {
+    const vh = page.viewportSize()!.height, box = async (sel: string) => (await page.locator(sel).boundingBox())!;
+    expect((await box('#tierCard')).y).toBeLessThan(0.4 * vh);
+    await listening(page);
+    await fire(page, reading('GREEN'));
+    await expect(page.locator('#tier')).toHaveText('● GREEN');
+    const word = await box('#tier'), bar = await box('.tabs');
+    expect(word.y + word.height).toBeLessThanOrEqual(bar.y);
+    if (vh >= 600) expect((await box('#tierCard')).y).toBeLessThan(0.4 * vh); // "Your level" is one line above it
+    await expectSoundLayout(page);
+  });
+
+  test('each state in plain words with the tier word kept, and what to do now', async ({ page }) => {
+    const [tier, state, act, dev] = ['#tier', '#state', '#doNow', '#dev'].map((s) => page.locator(s));
+    await fire(page, reading(undefined, 0, 'NO_HUM'));
+    await expect(tier).toHaveText('○ NO HUM');
+    await expect(state).toHaveText("I can't hear the power line");
+    await expect(act).toHaveText('Do now: Hold the phone near the hum: here, judge mode playing with Sound on.');
+    await expect(dev).toHaveText('No warning without a clean hum: it fails closed.');
+    for (const [t, glyph, says, does] of [
+      ['GREEN', '●', 'Power looks steady', 'Nothing to do now. Keep this phone near the hum.'],
+      ['AMBER', '▲', 'Power may go soon', 'Fill water and charge phones and lights now.'],
+      ['RED', '■', 'Power is likely to go soon', 'Fill water, charge what you can and keep a torch at hand.'],
+    ] as const) {
+      await fire(page, reading(t, t === 'GREEN' ? -10 : t === 'AMBER' ? -80 : -200));
+      await expect(tier).toHaveText(`${glyph} ${t}`);
+      await expect(page.locator('#tierCard')).toHaveAttribute('data-tier', t);
+      await expect(state).toHaveText(says);
+      await expect(act).toHaveText(`Do now: ${does}`);
+    }
+    await expect(dev).toHaveText('200.0 mHz below normal (hum pitch) · LIVE');
+    // Why, frozen when the tier began, from the values then.
+    await expect(page.locator('#why')).toHaveText(/^Why, at .+: 200\.0 mHz below normal \(hum pitch\) · LIVE; reports heard: 0 from your family, 0 public · LIVE/);
+    await fire(page, reading('RED', -260));
+    await expect(page.locator('#why')).toContainText('200.0 mHz below normal');
+    await fire(page, reading(undefined, 0, 'NO_HUM')); // after a tier: the hum stopped
+    await expect(tier).toHaveText('○ NO HUM');
+    await expect(state).toHaveText('Power is off or the hum stopped');
+    await expect(act).toHaveText('Do now: Check the lights. If the power is off, save your phone battery.');
+    await fire(page, reading(undefined, 0, 'CALIBRATING'));
+    await expect(tier).toHaveText('Calibrating…');
+    await expect(state).toHaveText("Learning this grid's normal sound, about 30 s. Keep the phone still.");
+    await expect(act).toBeHidden();
+    // Each word is explained in plain words, one tap away.
+    await page.getByText('What the words mean').click();
+    await expect(page.locator('#wordsMore')).toContainText('AMBER at 50 mHz below normal, RED at 150.');
+    await expectSoundLayout(page);
+  });
+
+  test('"Your level" sums up four rows and is never Safe while the hum is not heard as a tier', async ({ page }) => {
+    await listening(page);
+    const box = page.locator('#yourLevel'), word = page.locator('#levelWord');
+    const fan = (state: string) => fire(page, { t: 1, state, levelDb: -40, baselineDb: -40, floorDb: -60, runningDb: -40, steady: true, label: 'LIVE' }, 'fan');
+    await expect(box).toBeVisible();
+    await expect(word).toHaveText('Unknown'); // listening, no reading yet
+    await fire(page, reading(undefined, 0, 'CALIBRATING'));
+    await expect(word).toHaveText('Unknown');
+    await fire(page, reading('GREEN'));
+    await expect(word).toHaveText('Unknown'); // the fan not checked yet
+    await fan('RUNNING');
+    await expect(word).toHaveText('Safe');
+    await fire(page, reading(undefined, 0, 'NO_HUM'));
+    await expect(word).toHaveText('Unknown');
+    await fire(page, reading('AMBER', -80));
+    await expect(word).toHaveText('Be ready');
+    await fan('STOPPED');
+    await expect(word).toHaveText('Act now');
+    // The one line opens to the four rows; each keeps its label and opens what it sums up.
+    await box.locator('summary').click();
+    for (const [id, label] of [['hum', 'Hum: ▲ AMBER · LIVE'], ['odds', 'Cut odds: choose your level on the Report tab'], ['fan', 'Fan: STOPPED · LIVE'], ['family', 'Family: no need heard']]) {
+      await expect(page.locator(`#row-${id}`)).toHaveText(label);
+    }
+    await expectSoundLayout(page);
+    await page.locator('#row-odds').click();
+    await expect(page.getByRole('tab', { name: 'Odds' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'Listen' }).click();
+    await page.locator('#row-hum').click();
+    await expect(page.locator('#tierCard')).toBeFocused();
+  });
+
+  test('while listening the gauge and the strip chart show the deviation; both are hidden from screen readers', async ({ page }) => {
+    await listening(page);
+    for (const d of [-10, -30, -80]) await fire(page, reading(d < -50 ? 'AMBER' : 'GREEN', d));
+    const strip = page.locator('#strip');
+    await expect(strip).toBeVisible();
+    await expect(strip).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('#stripPath')).toHaveAttribute('d', /^M[\d.]+ [\d.]+L/);
+    await expect(page.locator('#gaugeBox .gauge')).toBeVisible();
+    await expect(page.locator('#tier')).toHaveAttribute('role', 'status'); // the tier stays the live region
+    await expectSoundLayout(page);
+  });
 });
 
 test.describe('first visit', () => {
@@ -271,6 +397,27 @@ test.describe('settings sheet', () => {
     await sheet.getByRole('button', { name: 'Close settings' }).click();
     await expect(sheet).toBeHidden();
     await expect(open).toBeFocused();
+  });
+
+  test('Listen and alerts: Vibrate as a whole 48 px row, what each buzz feels like, and the fan test log', async ({ page }) => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Settings' });
+    const section = sheet.getByRole('region', { name: 'Listen and alerts' });
+    await expect(section).toBeVisible();
+    const row = section.locator('label.check').filter({ hasText: 'Vibrate on alerts' }), r = (await row.boundingBox())!;
+    expect(r.height).toBeGreaterThanOrEqual(48);
+    await expect(section.getByLabel('Vibrate on alerts')).toBeChecked();
+    await row.click({ position: { x: r.width - 10, y: r.height / 2 } }); // the far end of the row toggles too
+    await expect(section.getByLabel('Vibrate on alerts')).not.toBeChecked();
+    await section.getByText('What will I feel?').click();
+    await expect(section.locator('.feel li')).toHaveCount(7);
+    await section.getByText('Fan test log (for testers)').click();
+    await expect(section.getByRole('button', { name: 'Save fan log' })).toBeVisible();
+    await expectSoundLayout(page);
+    await page.keyboard.press('Escape');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(sheet.getByLabel('Vibrate on alerts')).not.toBeChecked(); // kept on this phone
   });
 
   for (const scheme of ['light', 'dark'] as const) {

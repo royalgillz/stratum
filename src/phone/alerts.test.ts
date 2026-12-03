@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TYPES, type Decoded } from '../core/packet/codec.ts';
 import {
-  AMBER_BUZZ, arrivalCue, FAN_BUZZ, fanCue, historyLine, holder, MESSAGE_BUZZ, NOTICE_BUZZ, plain, PUBLIC_BUZZ, publicCue,
-  pause, RED_BUZZ, REPEAT_MS, repeatBuzz, shown, step, tierCue, type Episode,
+  AMBER_BUZZ, arrivalCue, COUNT_BUZZ, CUE_NAMES, CUES, FAN_BUZZ, fanCue, heldLine, historyLine, holder, hopsLine, MESSAGE_BUZZ,
+  NOTICE_BUZZ, once, plain, publicCue, pause, RED_BUZZ, REPEAT_MS, repeatBuzz, SENT_BUZZ, shown, step, tierCue, type Episode,
 } from './alerts.ts';
 import { clock } from './app.ts';
 
@@ -18,12 +18,13 @@ describe('tierCue', () => {
     expect(tierCue(undefined, 'AMBER')?.buzz).toBe(AMBER_BUZZ);
     expect(tierCue('AMBER', 'RED')).toMatchObject({ buzz: RED_BUZZ, urgent: true, flash: 'RED' });
     expect(tierCue('GREEN', 'RED')?.buzz).toBe(RED_BUZZ);
-    expect(tierCue('RED', 'AMBER')?.buzz).toBe(AMBER_BUZZ);
   });
 
-  it('stays quiet while the tier stays the same, and on GREEN or no hum; the tier is said by the hold, not the cue', () => {
+  it('stays quiet while the tier stays the same, on the way down and on no hum; the tier is said by the hold, not the cue', () => {
     for (const t of ['GREEN', 'AMBER', 'RED'] as const) expect(tierCue(t, t)).toBeNull();
     expect(tierCue('AMBER', 'GREEN')).toBeNull();
+    expect(tierCue('RED', 'AMBER')).toBeNull(); // a recovery: said calmly, never buzzed
+    expect(tierCue('RED', 'GREEN')).toBeNull();
     expect(tierCue('RED', undefined)).toBeNull();
     expect(tierCue('GREEN', 'RED')?.say).toBeUndefined();
   });
@@ -36,6 +37,38 @@ describe('fanCue', () => {
     expect(fanCue('LISTENING', 'RUNNING')).toBeNull();
     expect(fanCue('STOPPED', undefined)).toBeNull();
   });
+
+  it('says a fan running again after a stop calmly, with no buzz', () => {
+    expect(fanCue('STOPPED', 'RUNNING')).toEqual({ buzz: [], say: 'Better: the fan is running again.', urgent: false });
+    expect(fanCue('LISTENING', 'RUNNING')).toBeNull();
+  });
+});
+
+describe('heldLine: what is said once a state holds', () => {
+  it('says a fall in tier as "Better", on every tab and never buzzed; a rise or the same tier is said plainly', () => {
+    expect(heldLine('RED', 'AMBER', false)).toEqual({ line: 'Better: AMBER: Power may go soon.', better: true });
+    expect(heldLine('AMBER', 'GREEN', false)).toEqual({ line: 'Better: GREEN: Power looks steady.', better: true });
+    expect(heldLine('GREEN', 'RED', false)).toEqual({ line: 'RED: Power is likely to go soon', better: false });
+    expect(heldLine(undefined, 'GREEN', false).better).toBe(false);
+    expect(heldLine('RED', 'NO_HUM', false)).toEqual({ line: "NO HUM: I can't hear the power line", better: false });
+  });
+
+  it('says "Listening" with the first state after Start, once', () => {
+    expect(heldLine(undefined, 'NO_HUM', true).line).toBe("Listening. NO HUM: I can't hear the power line.");
+    expect(heldLine(undefined, 'CALIBRATING', true).line).toBe('Listening. Calibrating.');
+    expect(heldLine(undefined, 'PAUSED', false).line).toBe('Paused: not listening');
+  });
+});
+
+describe('cues for the send path', () => {
+  it('gives each send-path event its cue: one short buzz when a send ends, a status line while relaying, the banner for noise, nothing for self-hear', () => {
+    expect(Object.keys(CUES).sort()).toEqual([...CUE_NAMES].sort());
+    expect(CUES.sent).toEqual({ buzz: SENT_BUZZ, show: 'none' });
+    expect(SENT_BUZZ).toHaveLength(1);
+    expect(CUES.relaying).toEqual({ buzz: [], show: 'status' });
+    expect(CUES.noise).toEqual({ buzz: [], show: 'banner' });
+    expect(CUES.selfheard).toEqual({ buzz: [], show: 'none' });
+  });
 });
 
 describe('arrivals and public alerts', () => {
@@ -46,21 +79,29 @@ describe('arrivals and public alerts', () => {
     expect(arrivalCue(pkt(TYPES.NEED, 0x10), AT).say).toBe(`Member 7: RED: medicine request (danger sign). Level 5, sector A. Arrived ${HM}.`);
   });
 
-  it('says a public HOLD WATER or ROUTE alert as one member\'s claim with its sender count, in its own buzz', () => {
+  it('says a public HOLD WATER or ROUTE alert as unverified, with the phones that sent it, and never buzzes it', () => {
     const water = pkt(TYPES.HOLD_WATER, 0x30, { public: true, keySet: 'public' });
-    expect(publicCue(water, 1, '1 sender, unconfirmed', AT)).toEqual({
-      buzz: PUBLIC_BUZZ, urgent: false,
-      say: `Member 7, public alert: Water looks or smells wrong: hold, do not drink. Level 5, sector A. 1 sender, unconfirmed. Arrived ${HM}.`,
+    expect(publicCue(water, 1, 1, AT)).toEqual({
+      buzz: [], urgent: false,
+      say: `Unverified public alert, anyone can send this: Water looks or smells wrong: hold, do not drink. Level 5, sector A. Heard from 1 phone (can be faked). Arrived ${HM}.`,
     });
-    expect(publicCue(pkt(TYPES.ROUTE, 0x31, { public: true, keySet: 'public' }), 1, '3 senders', AT)?.buzz).toBe(PUBLIC_BUZZ);
+    expect(publicCue(pkt(TYPES.ROUTE, 0x31, { public: true, keySet: 'public', hops: 1 }), 1, 3, AT)?.say)
+      .toContain('Heard from 3 phones (can be faked). Passed on 2 times (not verified).');
+    expect(publicCue(pkt(TYPES.ROUTE, 0x31, { public: true, keySet: 'public' }), 1, 3, AT)?.buzz).toEqual([]);
+  });
+
+  it('marks a hop count as not verified, and says nothing for a message heard first hand', () => {
+    expect(hopsLine(pkt(TYPES.NEED, 0x21))).toBe('');
+    expect(hopsLine(pkt(TYPES.NEED, 0x21, { hops: 2 }))).toBe('Passed on once (not verified).');
+    expect(hopsLine(pkt(TYPES.NEED, 0x21, { hops: 0 }))).toBe('Passed on 3 times (not verified).');
   });
 
   it('stays quiet for a repeat, this phone\'s own echo and every other public message', () => {
     const water = pkt(TYPES.HOLD_WATER, 0x30, { public: true, keySet: 'public' });
-    expect(publicCue({ ...water, duplicate: true, timesHeard: 2 }, 1, '', AT)).toBeNull();
-    expect(publicCue(water, 7, '', AT)).toBeNull();
-    expect(publicCue(pkt(TYPES.REPORT, 0x10, { public: true }), 1, '', AT)).toBeNull();
-    expect(publicCue(pkt(TYPES.HOLD_WATER, 0x30), 1, '', AT)).toBeNull(); // a family copy is an arrival, not a public alert
+    expect(publicCue({ ...water, duplicate: true, timesHeard: 2 }, 1, 1, AT)).toBeNull();
+    expect(publicCue(water, 7, 1, AT)).toBeNull();
+    expect(publicCue(pkt(TYPES.REPORT, 0x10, { public: true }), 1, 1, AT)).toBeNull();
+    expect(publicCue(pkt(TYPES.HOLD_WATER, 0x30), 1, 1, AT)).toBeNull(); // a family copy is an arrival, not a public alert
   });
 
   it('leaves symbols and emoji out of spoken text', () => {
@@ -72,7 +113,7 @@ describe('arrivals and public alerts', () => {
 
 describe('patterns and repeats', () => {
   it('gives each alert its own pattern', () => {
-    const all = [AMBER_BUZZ, RED_BUZZ, MESSAGE_BUZZ, PUBLIC_BUZZ, FAN_BUZZ, NOTICE_BUZZ];
+    const all = [AMBER_BUZZ, RED_BUZZ, MESSAGE_BUZZ, FAN_BUZZ, NOTICE_BUZZ, SENT_BUZZ, COUNT_BUZZ];
     expect(new Set(all.map((p) => p.join())).size).toBe(all.length);
   });
 
@@ -125,6 +166,24 @@ describe('alert history', () => {
     expect(log[0]).toEqual({ kind: 'FAN', from: m(0), seen: false });
     step(log, 'FAN', true, m(30)); // still on: not opened again
     expect(log.filter((e) => e.kind === 'FAN')).toHaveLength(1);
+  });
+
+  it('keeps a family need or public alert on the banner until Seen, ranked: RED, fan, need, AMBER, public, noise', () => {
+    const log: Episode[] = [];
+    step(log, 'NOISE', true, m(0));
+    expect(shown(log)?.kind).toBe('NOISE');
+    once(log, 'PUBLIC', 'Unverified public alert', 'HOLD_WATER', m(1));
+    expect(shown(log)).toMatchObject({ kind: 'PUBLIC', act: 'HOLD_WATER', to: m(1) });
+    step(log, 'AMBER', true, m(2));
+    expect(shown(log)?.kind).toBe('AMBER');
+    once(log, 'NEED', 'Member 7: Needs help: Food.', 'NEED', m(3));
+    expect(shown(log)?.kind).toBe('NEED');
+    step(log, 'RED', true, m(4));
+    expect(shown(log)?.kind).toBe('RED');
+    expect(historyLine(log.find((e) => e.kind === 'NEED')!)).toBe(`Family need ${clock(29_000_003)}: Member 7: Needs help: Food, not seen`);
+    expect(historyLine(log.find((e) => e.kind === 'NOISE')!)).toBe(`Channel noisy since ${clock(29_000_000)}, not seen`);
+    for (const e of log) e.seen = true;
+    expect(shown(log)).toBeUndefined();
   });
 
   it('ends every alert still on when listening pauses, at the pause, and marks it', () => {

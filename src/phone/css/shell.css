@@ -67,8 +67,11 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 .banner p { flex: 1 1 12rem; margin: var(--space-1) 0; overflow-wrap: anywhere; }
 #alertBannerText { font-weight: 700; }
 .banner[data-tier=RED] #alertBannerText { color: var(--red); } .banner[data-tier=AMBER] #alertBannerText { color: var(--amber); }
+#alertBannerDo { flex-basis: 100%; margin-top: 0; font-weight: 600; } /* the "Do now" line */
 #alertBannerWhen { flex-basis: 100%; margin-top: 0; font-size: var(--step--1); }
-@media (max-height: 500px) { #alertBannerWhen { display: none; } } /* a short screen (200% zoom): the banner keeps to its alert and Seen */
+/* While this phone passes a message on (alerts.ts): one status line under the banner, held at the top like it. */
+.statusline { position: sticky; top: var(--banner-h); z-index: 2; margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font-weight: 600; }
+@media (max-height: 500px) { #alertBannerWhen, #alertBannerDo { display: none; } } /* a short screen (200% zoom): the banner keeps to its alert and Seen */
 #seenBtn { min-width: 88px; font-weight: 700; }
 .banner.again { animation: again var(--dur-slow) var(--ease-out); } /* each 30 s repeat; 0 ms under reduced motion */
 @keyframes again { from { box-shadow: 0 0 0 6px var(--red); } to { box-shadow: 0 0 0 0 transparent; } }
@@ -100,6 +103,10 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 .sheet section:last-child { border-bottom: 0; }
 .sheet .legend .chip { margin-right: var(--space-1); }
 .sheet .home-link { display: flex; align-items: center; min-height: 44px; } /* a 44 px block link back to the site */
+/* Whole rows tap: a checkbox row and a disclosure are 48 px across the sheet. */
+.sheet .check { display: flex; width: 100%; min-height: 48px; margin: 0; }
+.sheet summary { min-height: 48px; }
+.sheet .feel { margin: var(--space-1) 0; padding-left: 1.2rem; }
 
 /* First-run card on Listen (phone.ts): once, until dismissed. */
 .firstrun { margin: var(--space-3) 0; padding: var(--space-1) var(--space-4) var(--space-3); background: var(--accent-bg); border: 1px solid var(--line); border-radius: var(--radius-lg); }

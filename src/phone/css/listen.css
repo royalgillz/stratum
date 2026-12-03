@@ -1,14 +1,62 @@
-/* Listen (screens/listen.ts) */
+/* Listen (screens/listen.ts): "Your level", then the tier card on the shared .tiercard and gauge (tokens.css). */
 #screen-listen:has(.firstrun) .try-it { display: none; } /* the first-run card says it already */
-#tier { font-size: 2.2rem; font-weight: 700; margin: 8px 0 0; overflow-wrap: anywhere; }
-#tier.idle { font-size: 1.2rem; font-weight: 600; } /* only a real tier gets the large type */
-#tier.GREEN { color: var(--green); } #tier.AMBER { color: var(--amber); } #tier.RED { color: var(--red); }
-#tier.NO_HUM { color: var(--muted); } /* grey, as in judge mode: no hum never borrows a tier colour */
-#dev { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+
+/* Your level: one line, the worst of four rows, opening to the rows; each row opens what it sums up. It stays one
+   line so the tier card below starts in the top 40% of the screen. */
+.yourlevel { margin: var(--space-2) 0 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.yourlevel summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); min-height: 48px; padding: 0 var(--space-3); font-weight: 700; cursor: pointer; }
+.yourlevel[open] summary { border-bottom: 1px solid var(--line); }
+.yourlevel > :not(summary) { margin: var(--space-2) var(--space-3); }
+.sevdots { display: inline-flex; gap: var(--space-1); }
+#levelWord { color: var(--muted); }
+.yourlevel[data-level=SAFE] #levelWord { color: var(--green); }
+.yourlevel[data-level=WATCH] #levelWord { color: var(--amber); }
+.yourlevel[data-level=ACT] #levelWord { color: var(--red); }
+.level-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-1) var(--space-2); }
+.level-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; margin: 0; padding: var(--space-1) var(--space-2); text-align: left; background: var(--bg); border-color: var(--line); overflow-wrap: anywhere; }
+/* The dot backs up the row's words, which say the state: a filled shape when known, a ring when unknown. */
+.dot { flex: none; width: 12px; height: 12px; border: 2px solid var(--muted); border-radius: 50%; }
+[data-sev="0"] > .dot, .dot[data-sev="0"] { background: var(--green); border-color: var(--green); }
+[data-sev="2"] > .dot, .dot[data-sev="2"] { background: var(--amber); border-color: var(--amber); border-radius: 2px; transform: rotate(45deg); }
+[data-sev="3"] > .dot, .dot[data-sev="3"] { background: var(--red); border-color: var(--red); border-radius: 0; }
+
+/* The tier card: chips, the word, the state, Do now, the gauge, the strip, why, and the toggle. */
+.listen-card { margin-top: var(--space-2); }
+.listen-card:focus-visible { outline-offset: 4px; }
+.schips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-2); padding: 0; list-style: none; }
+.schip { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); background: var(--bg); border: 1px solid var(--line); border-radius: 999px; font-size: max(var(--step--1), 14px); font-weight: 600; line-height: 1.8; }
+.schip .dot { width: 10px; height: 10px; }
+#chipListen[data-on=true] .dot { background: var(--green); border-color: var(--green); }
+.schip.noisy { border-color: var(--amber); }
+.tiercard #tier.idle { color: var(--fg); font-size: var(--step-1); font-weight: 600; letter-spacing: 0; overflow-wrap: anywhere; } /* only a tier or NO HUM gets the large word */
+#doNow { margin: var(--space-1) 0; font-weight: 600; }
+#doNow:empty, #state:empty, #dev:empty { display: none; }
+#intro { margin: var(--space-2) 0; }
+#gaugeBox { margin: var(--space-2) 0 0; }
+#gaugeBox .gauge-text:empty { display: none; } /* the text twin is #dev, beside it */
+.strip { display: block; width: 100%; max-width: 32rem; height: 48px; margin: var(--space-1) 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.strip path { fill: none; vector-effect: non-scaling-stroke; }
+.strip .s-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; } /* AMBER at 50 mHz below normal, RED at 150 */
+.strip .s-dev { stroke: var(--fg); stroke-width: 2; stroke-linejoin: round; }
+#dev { margin: var(--space-1) 0; font-family: var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#why { margin: var(--space-1) 0; }
+#listenBtn { margin-top: var(--space-2); }
+/* Stop and the busy "Listening" are secondary: the accent stays for starting and resuming. */
+#listenBtn[aria-pressed=true]:not([data-act=resume]), #listenBtn[aria-disabled=true] { color: var(--fg); background: var(--surface); border: 1px solid var(--muted); font-weight: 600; }
+#relayCount { margin: var(--space-1) 0; font-size: var(--step--1); }
+#relayCount:empty { display: none; }
+.threat { margin: var(--space-1) 0 0; }
+/* One pulse ring as a tier begins at AMBER or RED; none under reduced motion. */
+.listen-card.pulse { animation: ring var(--dur-slow) var(--ease-out); }
+@keyframes ring { from { box-shadow: 0 0 0 0 var(--t); } to { box-shadow: 0 0 0 16px transparent; } }
+@media (prefers-reduced-motion: reduce) { .listen-card.pulse { animation: none; } }
+
+#fan:empty, #micinfo:empty { display: none; }
 #fan { font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; }
+#fan:focus { outline: none; }
+#fan:focus-visible { outline: 3px solid var(--accent); }
 #fan.STOPPED { font-size: 1.3rem; font-weight: 700; color: var(--red); } /* an alert, like the RED tier */
 /* The gap line after a pause: a notice that hides itself once seen for a minute, or on a tap. */
 .notice { display: block; width: 100%; margin: 8px 0; padding: 8px 12px; text-align: left; color: var(--fg); background: none; border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 6px; overflow-wrap: anywhere; }
 .notice span { display: block; }
 #gapText { font-weight: 600; }
-#listenBtn:disabled { background: none; color: var(--muted); border-color: var(--line); } /* "Listening": done, not a target */
