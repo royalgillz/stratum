@@ -1,0 +1,68 @@
+# The native spike's Android build (native/README.md): the web app, the bridge's checks, then a debug APK.
+# Unsigned for release: the debug build is signed only with the throwaway debug key Gradle makes on the runner. No
+# release key is ever in CI (D-14).
+name: Android spike
+
+on:
+  push:
+    paths:
+      - 'native/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CAP_TELEMETRY_DISABLED: '1' # the Capacitor CLI sends nothing from CI
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            native/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4 # checks the Gradle wrapper jar against Gradle's own checksums, and caches
+      - run: npm ci
+      - name: Build the web app (dist/, the shell's web files)
+        run: npm run build
+      - name: Type check the bridge (the root's TypeScript)
+        run: npx tsc -p native/tsconfig.json
+      - name: Native package
+        working-directory: native
+        run: npm ci
+      - name: Native tests (node --test)
+        working-directory: native
+        run: npm test
+      - name: Copy dist into the Android project and add the bridge to the phone page
+        working-directory: native
+        run: npx cap sync android
+      - name: Debug APK
+        working-directory: native/android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Permissions in the APK (fails if INTERNET is there)
+        run: |
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)aapt2"
+          "$aapt2" dump permissions native/android/app/build/outputs/apk/debug/app-debug.apk | tee permissions.txt
+          ! grep -q 'android.permission.INTERNET' permissions.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stratum-spike-debug-apk
+          path: |
+            native/android/app/build/outputs/apk/debug/app-debug.apk
+            permissions.txt
+          retention-days: 14
