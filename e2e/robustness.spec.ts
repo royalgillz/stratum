@@ -16,6 +16,14 @@ async function familyAndPlace(page: Page) {
   await page.getByRole('button', { name: "Try Ana's count (fictional)" }).click();
 }
 
+test('a browser with no Web Audio (an iPhone before iOS 14.5) says the software is too old, not a script error', async ({ page }) => {
+  await page.addInitScript(() => { delete (window as { AudioContext?: unknown }).AudioContext; });
+  await familyAndPlace(page);
+  await page.getByRole('button', { name: 'Request medicine' }).click();
+  await expect(page.locator('#careSent')).toHaveText("Not sent: This phone's software is too old to send or hear messages (iPhone: iOS 16.4 or later; not yet tested on an iPhone).");
+  await expectSoundLayout(page);
+});
+
 test.describe(() => {
   needs('AudioContext'); // these play a packet
 
@@ -40,6 +48,19 @@ test.describe(() => {
       await expectSoundLayout(page);
     });
   }
+
+  test('where the page may not run WebAssembly (an iPhone below the floor), a send says the software is too old, not "try again"', async ({ page }) => {
+    await page.addInitScript(() => { // as a CSP without 'wasm-unsafe-eval' refuses it
+      const refuse = () => { throw new WebAssembly.CompileError('Refused to compile or instantiate WebAssembly module'); };
+      const W = WebAssembly as unknown as Record<string, unknown>;
+      W.Module = refuse;
+      W.compile = W.instantiate = W.compileStreaming = W.instantiateStreaming = async () => refuse();
+    });
+    await familyAndPlace(page);
+    await page.getByRole('button', { name: 'Request medicine' }).click();
+    await expect(page.locator('#careSent')).toHaveText("Not sent: This phone's software is too old to send or hear messages (iPhone: iOS 16.4 or later; not yet tested on an iPhone).", { timeout: 15_000 });
+    await expectSoundLayout(page);
+  });
 
   test('one phone plays one packet at a time: a Care request waits for a Report send', async ({ page }) => {
     test.setTimeout(60_000);

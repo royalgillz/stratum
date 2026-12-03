@@ -7,7 +7,7 @@ import { esc } from '../../shared/tiercard.ts';
 import { $, app, packetId, SELF_HEAR_CHECK, store, type RelayMode } from '../app.ts';
 import { CODEBOOK, message, refOf, type Entry, type KeyChoice } from '../codebook.ts';
 import { t } from '../i18n.ts';
-import { send as play, statusText, type SendStatus } from '../send.ts';
+import { send as play, sendMode, statusText, type SendStatus } from '../send.ts';
 
 /** Text for markup: a catalogue string, escaped. */
 const h = (key: string, vars?: Record<string, string | number>) => esc(t(key, vars));
@@ -190,6 +190,7 @@ function mountSendSettings(slot: HTMLElement | null) {
     <div id="selfHearRow"${SELF_HEAR_CHECK ? '' : ' hidden'}>
       <label class="check"><input type="checkbox" id="selfHearOn" /> ${h('report.selfHear')}</label>
       <p class="muted">${h('report.selfHearHelp')}</p>
+      <p class="muted" id="selfHearClosed"${sendMode() === 'open' ? ' hidden' : ''}>${h('report.selfHearClosed')}</p>
     </div>
     <label class="check"><input type="checkbox" id="logOn" /> ${h('report.logKeep')}</label>
     <p class="muted">${h('report.logHelp')}</p>
