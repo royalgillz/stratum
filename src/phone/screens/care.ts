@@ -5,7 +5,7 @@
 import { classify, DISCLAIMER, needRequest, type BreathResult } from '../../core/care/breath.ts';
 import { TYPES } from '../../core/packet/codec.ts';
 import { esc, tierCard, type CardTier } from '../../shared/tiercard.ts';
-import { buzz, COUNT_BUZZ } from '../alerts.ts';
+import { COUNT_BUZZ, rhythm, tonesOn } from '../alerts.ts';
 import { $, app } from '../app.ts';
 import { CODEBOOK, MEDICINE } from '../codebook.ts';
 import { t, time } from '../i18n.ts';
@@ -71,7 +71,7 @@ export function mountCare(root: HTMLElement) {
     <p class="muted">${t('care.missed')}</p>
     <p id="announce" class="sr-only" role="status" aria-live="polite"></p>
     <div id="result" class="result" tabindex="-1" hidden></div>
-    <p class="threat muted">${t('care.threat')}</p>
+    <p id="careThreat" class="threat muted"></p>
     <section id="ana" class="ana" aria-labelledby="anaTitle">
       <h3 id="anaTitle">${t('care.anaTitle')}</h3>
       <p class="muted">${t('care.anaIntro')}</p>
@@ -100,8 +100,13 @@ export function mountCare(root: HTMLElement) {
   const showNeeds = () => {
     $('#needFamily', root).textContent = t(app.family ? 'care.needFamilyOk' : 'care.needFamilyNo');
     $('#careWhere', root).textContent = lv() && sc() ? t('care.where', place()) : t('care.noPlace');
+    // Counting makes no sound, unless the user turned Alert sound on (a phone that cannot buzz): then its end does.
+    const threat = t(tonesOn() ? 'care.threatTone' : 'care.threat');
+    if ($('#careThreat', root).textContent !== threat) $('#careThreat', root).textContent = threat;
   };
+  showNeeds();
   new MutationObserver(showNeeds).observe(root, { attributeFilter: ['hidden'] }); // back from the Report or Family tab
+  document.getElementById('settings')?.addEventListener('close', showNeeds); // Alert sound may have changed
   app.on('family', showNeeds);
 
   const tryAna = $<HTMLButtonElement>('#tryAna', root);
@@ -109,6 +114,7 @@ export function mountCare(root: HTMLElement) {
   start.onclick = () => {
     const taps: number[] = [], t0 = performance.now();
     let said = 60;
+    if (tonesOn()) app.audio().catch(() => {}); // sound starts only inside a tap: the end-of-count tone needs it
     result.hidden = true;
     // A live count never sits beside Ana's scripted tier card and its medicine advice.
     $('#anaResult', root).hidden = $('#need', root).hidden = true;
@@ -145,7 +151,7 @@ export function mountCare(root: HTMLElement) {
       start.textContent = t('care.again');
       result.innerHTML = countCard(counted(taps, performance.now() - t0));
       result.hidden = false;
-      buzz(COUNT_BUZZ);
+      rhythm(COUNT_BUZZ); // the alert cue map: a buzz, or the tone where the phone cannot buzz and Alert sound is on
       result.focus(); // the focused tap target is hidden: the card is read out once, from focus
     };
     tap.onclick = () => {

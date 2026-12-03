@@ -1,15 +1,18 @@
 // The alert surface, on whichever tab is open: a banner kept until Seen (with a history line for an alert that ended
-// unseen) and its "Do now" line, a vibration and a flash per alert, a status line while passing a message on, a count
-// on the Family tab, and the app's one voice for screen readers. The screens' own live regions go quiet while this
-// module speaks, so each thing is said once, person and message first, symbols left out; a state is said only once it
-// has held. Unverified public alerts are shown and said, never buzzed. Outside src/core.
+// unseen) and its "Do now" line, a vibration and a flash per alert (on a phone that cannot buzz, the rhythm as tones
+// if the user turned Alert sound on), a status line while passing a message on, a count on the Family tab, and the
+// app's one voice for screen readers. The screens' own live regions go quiet while this module speaks, so each thing
+// is said once, person and message first, symbols left out; a state is said only once it has held. Unverified public
+// alerts are shown and said, never buzzed or sounded. Outside src/core.
 import { TYPES, type Decoded } from '../core/packet/codec.ts';
 import type { FanReading } from '../core/air/fan.ts';
 import type { Tier } from '../core/contracts.ts';
 import type { Reading } from '../core/tracker/tracker.ts';
 import { icon } from '../shared/icons.ts';
+import { canVibrate } from '../shared/platform.ts';
 import { GLYPH, esc } from '../shared/tiercard.ts';
 import { $, app, clock, store, type AppEvents, type Heard, type Noise, type Paused } from './app.ts';
+import { noticePosted } from './gaps.ts';
 import { t } from './i18n.ts';
 import { says } from './screens/family.ts';
 import { doNow, humLine, type DoState, type HumState } from './tiers.ts';
@@ -32,6 +35,9 @@ export const REPEAT_MS = 30_000;
 export const HOLD_MS = 3000; // a tier or listening state is said once it has held this long
 export const VIBRATE_KEY = 'stratum.vibrate';
 export const NOTIFY_KEY = 'stratum.notify';
+/** Alert sound (Settings, Listen; only where the phone cannot buzz): 'on', or unset for off, the default (rule 10). */
+export const ALERT_SOUND_KEY = 'stratum.alertsound';
+app.registerStore({ key: 'stratum.alertsound', holds: 'settings.holdsAlertSound', maxAgeMs: Infinity, on: { hollow: true, shelter: true } });
 /** The send path's app events of the same names: `sent` (an own send finished playing), `relaying` (passing a message
  *  on), `noise` (decode rejects spiked) and `selfheard` (the self-hear result). The send path emits them; CUES says
  *  what each does here. */
@@ -191,10 +197,35 @@ export function familySeen() {
   $('#familyBadge').hidden = true;
 }
 
-/** Vibrates if the phone can and the user has not turned it off (Settings, Listen). */
-export function buzz(p: readonly number[]) {
-  if (p.length && store.get(VIBRATE_KEY) !== 'off' && typeof navigator.vibrate === 'function') navigator.vibrate([...p]);
+/** The tone cue whose rhythm `p` is, if any. */
+const toneOf = (p: readonly number[]) => (Object.keys(TONE_CUES) as ToneCue[]).find((k) => TONE_CUES[k].join() === p.join());
+/** What a phone does with an alert's rhythm `p` (the cue map): buzzes it where it can buzz, unless Vibrate is off;
+ *  where it cannot, plays it as tones only if the user turned Alert sound on, the rhythm is one of TONE_CUES (never a
+ *  public alert's or an own send's) and Pass on is not Receive only, which never plays a sound on its own. */
+export function feel(p: readonly number[], o: { canVibrate: boolean; vibrateOn: boolean; soundOn: boolean; receiveOnly: boolean }):
+  { buzz: readonly number[] } | { tone: ToneCue } | null {
+  if (!p.length) return null;
+  if (o.canVibrate) return o.vibrateOn ? { buzz: p } : null;
+  const tone = toneOf(p);
+  return tone && o.soundOn && !o.receiveOnly ? { tone } : null;
 }
+/** Tones stand in for the buzz on this phone now (Listen's and Care's threat lines say so). */
+export const tonesOn = () => !canVibrate() && store.get(ALERT_SOUND_KEY) === 'on' && app.relayMode !== 'receive-only';
+
+/** Buzzes or sounds an alert's rhythm, as `feel` says for this phone and its settings (Settings, Listen). */
+export function rhythm(p: readonly number[]) {
+  const f = feel(p, { canVibrate: canVibrate(), vibrateOn: store.get(VIBRATE_KEY) !== 'off', soundOn: store.get(ALERT_SOUND_KEY) === 'on', receiveOnly: app.relayMode === 'receive-only' });
+  if (f && 'buzz' in f) navigator.vibrate?.([...f.buzz]);
+  else if (f) tone(f.tone);
+}
+
+// Tones play one after another (app.playCue: 0.55 to 2.7 s each); Seen and Stop listening drop any still waiting.
+let tones: Promise<unknown> = Promise.resolve(), epoch = 0;
+function tone(name: ToneCue) {
+  const mine = epoch;
+  tones = tones.then(() => (mine === epoch ? app.playCue(TONE_CUES[name]) : undefined)).catch(() => {});
+}
+const hush = () => void epoch++;
 
 let flashTimer = 0;
 /** A brief full-screen colour flash (a static border under reduced motion, shell.css); it never blocks a tap. */
@@ -214,10 +245,10 @@ function say(text: string, urgent: boolean) {
   requestAnimationFrame(() => (el.textContent = text));
 }
 
-/** Fires a cue: vibrates, flashes and says it. */
+/** Fires a cue: buzzes (or sounds) its rhythm, flashes and says it. */
 function fire(c: Cue | null) {
   if (!c) return;
-  buzz(c.buzz);
+  rhythm(c.buzz);
   if (c.flash) flash(c.flash);
   if (c.say) say(c.say, c.urgent);
 }
@@ -239,12 +270,14 @@ async function notListening(on: boolean) {
   const opts = { body: t('alerts.notice.body'), tag: 'not-listening', requireInteraction: true, renotify: true, vibrate: NOTICE_BUZZ } as NotificationOptions;
   if (reg) {
     await reg.showNotification(t('alerts.notice.title'), opts);
+    noticePosted(Date.now()); // the gap log keeps when (an iPhone ignores vibrate, requireInteraction and renotify)
     // Back already (or listening again) while it was being posted: take it down.
     if (!app.paused || !document.hidden) for (const n of await reg.getNotifications({ tag: 'not-listening' })) n.close();
     return;
   }
   notice = new Notification(t('alerts.notice.title'), opts); // desktop browsers without the worker (dev)
   notice.onclick = () => { window.focus(); notice?.close(); };
+  noticePosted(Date.now());
 }
 
 export function mountAlerts() {
@@ -271,8 +304,10 @@ export function mountAlerts() {
     const a = e.act ?? ACT[e.kind];
     act.textContent = (on || heard) && a ? doNow(a) : '';
     act.hidden = !act.textContent;
+    // RED and a fan stop come back every 30 s: a buzz, or where the phone cannot buzz the flash, with tones if chosen.
+    const again = canVibrate() ? 'alerts.when.repeat' : tonesOn() ? 'alerts.when.repeatSound' : 'alerts.when.repeatFlash';
     when.textContent = heard ? t('alerts.when.heard', { time: hm(e.from) }) : e.paused ? t(e.stopped ? 'alerts.when.stopped' : 'alerts.when.paused', { time: hm(e.to!) })
-      : !on ? t('alerts.when.ended') : t(e.kind === 'RED' || e.kind === 'FAN' ? 'alerts.when.repeat' : 'alerts.when.on', { time: hm(e.from) });
+      : !on ? t('alerts.when.ended') : t(e.kind === 'RED' || e.kind === 'FAN' ? again : 'alerts.when.on', { time: hm(e.from) });
   };
   /** After each reading or fan state: the episodes, the cue, the 30 s repeat (buzz, flash and a pulse on the banner). */
   const update = (c: Cue | null) => {
@@ -285,7 +320,7 @@ export function mountAlerts() {
     const urgent = log.some((e) => e.to === undefined && !e.seen && (e.kind === 'RED' || e.kind === 'FAN'));
     const again = repeatBuzz(tier, fan, !urgent, now - last);
     if (again) {
-      buzz(again);
+      rhythm(again);
       flash('RED');
       banner.classList.remove('again');
       void banner.offsetWidth; // restart the pulse
@@ -296,6 +331,7 @@ export function mountAlerts() {
   };
   $('#seenBtn').onclick = () => {
     for (const e of log) e.seen = true;
+    hush(); // nothing repeats once seen, and a tone still waiting is not played
     // The banner hides with the focused button in it: focus goes to the open tab, as after a hash change.
     if (banner.contains(document.activeElement)) document.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus();
     render();
@@ -320,6 +356,7 @@ export function mountAlerts() {
   });
   app.on('fan', (r: FanReading | null) => { const c = fanCue(fan, r?.state); fan = r?.state; update(c); });
   app.on('paused', (p: Paused) => {
+    if (p.why === 'sending') return; // a planned close while this phone plays: not a pause, nothing said or posted
     // Nothing is heard while paused: no alert is shown as still on, and none buzzes again.
     tier = fan = saidTier = undefined;
     pause(log, p.at);
@@ -333,6 +370,7 @@ export function mountAlerts() {
   app.on('listening', (on) => {
     if (on) return;
     tier = fan = saidTier = undefined;
+    hush();
     hold('IDLE');
     $('#tier')?.setAttribute('aria-live', 'polite');
     pause(log, Date.now(), true);
@@ -340,7 +378,7 @@ export function mountAlerts() {
   });
 
   // The send path's cues (CUES).
-  app.on('sent', () => buzz(CUES.sent.buzz));
+  app.on('sent', () => rhythm(CUES.sent.buzz));
   app.on('relaying', (on) => {
     status.innerHTML = on ? `${icon('relay', 16)}<span>${esc(t('alerts.relaying'))}</span>` : '';
     status.hidden = !on;

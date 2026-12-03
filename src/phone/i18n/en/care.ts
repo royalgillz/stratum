@@ -3,6 +3,7 @@ export default {
   title: 'Breath Count',
   disclaimer: '<strong>A breath counter, not a medical device.</strong> It counts your taps for one minute and gives no advice. If you are worried, take the child to a health worker.',
   threat: 'Counting makes no sound and sends nothing.',
+  threatTone: 'Counting sends nothing. Alert sound is on, so the end of the count plays two short tones.',
   countTitle: 'Count breaths for one minute',
   how: 'Watch the chest or belly while the child is calm. Tap the big button once each time the chest rises.',
   start: 'Start 60-second count',

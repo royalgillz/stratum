@@ -11,6 +11,9 @@ export default {
   'history.none': 'No alerts since this page opened.',
   'when.on': 'Since {time}.',
   'when.repeat': 'Since {time}. Buzzes again every 30 s until you tap Seen.',
+  // A phone that cannot buzz: the flash comes back, with the alert sound if the user turned it on (3iB.1).
+  'when.repeatFlash': 'Since {time}. Flashes again every 30 s until you tap Seen.',
+  'when.repeatSound': 'Since {time}. Flashes and sounds again every 30 s until you tap Seen.',
   'when.ended': 'This alert has ended. Tap Seen to clear it.',
   'when.paused': 'Listening paused at {time}. Tap Seen to clear it.',
   'when.stopped': 'Listening stopped at {time}. Tap Seen to clear it.',
