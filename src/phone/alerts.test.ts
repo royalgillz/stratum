@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { decimator, fanBins } from '../audio/mic.ts';
 import { TYPES, type Decoded } from '../core/packet/codec.ts';
 import {
-  AMBER_BUZZ, arrivalCue, COUNT_BUZZ, CUE_NAMES, CUES, FAN_BUZZ, fanCue, heldLine, historyLine, holder, hopsLine, MESSAGE_BUZZ,
-  NOTICE_BUZZ, once, plain, publicCue, pause, RED_BUZZ, REPEAT_MS, repeatBuzz, SENT_BUZZ, shown, step, tierCue, type Episode,
+  AMBER_BUZZ, arrivalCue, COUNT_BUZZ, CUE_NAMES, CUES, FAN_BUZZ, fanCue, feel, heldLine, historyLine, holder, hopsLine, MESSAGE_BUZZ,
+  NOTICE_BUZZ, once, plain, publicCue, pause, RED_BUZZ, REPEAT_MS, repeatBuzz, SENT_BUZZ, shown, step, tierCue, TONE_CUES, type Episode,
 } from './alerts.ts';
-import { clock } from './app.ts';
+import { app, clock, CUE_HZ } from './app.ts';
 
 const pkt = (type: number, code: number, extra: Partial<Decoded> = {}): Decoded => ({
   type, hops: 3, minute: 29_000_000, keySet: 'family', public: false, duplicate: false, timesHeard: 1,
@@ -125,6 +126,83 @@ describe('patterns and repeats', () => {
     expect(repeatBuzz('RED', 'STOPPED', true, REPEAT_MS * 5)).toBeNull(); // Seen
     expect(repeatBuzz('AMBER', 'RUNNING', false, REPEAT_MS * 5)).toBeNull(); // cleared
     expect(repeatBuzz(undefined, undefined, false, REPEAT_MS)).toBeNull();
+  });
+});
+
+describe('the cue map: a buzz, or on a phone that cannot buzz a tone only when chosen', () => {
+  const can = { canVibrate: true, vibrateOn: true, soundOn: false, receiveOnly: false }, cannot = { ...can, canVibrate: false };
+  const sound = { ...cannot, soundOn: true };
+
+  it('buzzes each alert where the phone can, unless Vibrate is off, and never plays a tone there', () => {
+    for (const p of Object.values(TONE_CUES)) {
+      expect(feel(p, can)).toEqual({ buzz: p });
+      expect(feel(p, { ...can, vibrateOn: false })).toBeNull();
+      expect(feel(p, { ...can, soundOn: true })).toEqual({ buzz: p });
+    }
+    expect(feel(SENT_BUZZ, can)).toEqual({ buzz: SENT_BUZZ });
+  });
+
+  it('where the phone cannot buzz, plays nothing unless Alert sound is on (off by default), then each rhythm as tones', () => {
+    for (const p of [...Object.values(TONE_CUES), SENT_BUZZ, NOTICE_BUZZ]) expect(feel(p, cannot)).toBeNull();
+    for (const [name, p] of Object.entries(TONE_CUES)) expect(feel(p, sound)).toEqual({ tone: name });
+  });
+
+  it('sends each cue that buzzes elsewhere to its tone: AMBER, RED and its repeat, a fan stop and its repeat, a family need, the end of a count', () => {
+    const tone = (p: readonly number[] | undefined | null) => feel(p ?? [], sound);
+    expect(tone(tierCue('GREEN', 'AMBER')?.buzz)).toEqual({ tone: 'AMBER' });
+    expect(tone(tierCue('AMBER', 'RED')?.buzz)).toEqual({ tone: 'RED' });
+    expect(tone(repeatBuzz('RED', 'RUNNING', false, REPEAT_MS))).toEqual({ tone: 'RED' });
+    expect(tone(fanCue('RUNNING', 'STOPPED')?.buzz)).toEqual({ tone: 'FAN' });
+    expect(tone(repeatBuzz('GREEN', 'STOPPED', false, REPEAT_MS))).toEqual({ tone: 'FAN' });
+    expect(tone(arrivalCue(pkt(TYPES.NEED, 0x21), AT).buzz)).toEqual({ tone: 'NEED' });
+    expect(tone(COUNT_BUZZ)).toEqual({ tone: 'COUNT' });
+    // Calm cues stay silent: a recovery, a fan running again, an OK.
+    expect(tone(fanCue('STOPPED', 'RUNNING')?.buzz)).toBeNull();
+    expect(tone(arrivalCue(pkt(TYPES.OK, 0), AT).buzz)).toBeNull();
+  });
+
+  it('never sounds an unverified public alert, an own send or the notice, nor anything while Pass on is Receive only', () => {
+    const water = publicCue(pkt(TYPES.HOLD_WATER, 0x30, { public: true, keySet: 'public' }), false, 1, AT)!;
+    expect(feel(water.buzz, sound)).toBeNull();
+    expect(feel(water.buzz, can)).toBeNull();
+    expect(feel(SENT_BUZZ, sound)).toBeNull();
+    expect(feel(NOTICE_BUZZ, sound)).toBeNull();
+    for (const p of Object.values(TONE_CUES)) expect(feel(p, { ...sound, receiveOnly: true })).toBeNull();
+  });
+
+  it('keeps each tone rhythm between 0.55 and 2.7 s, as the microphone closes for that long on an iPhone', () => {
+    const ms = Object.values(TONE_CUES).map((p) => p.reduce((a, b) => a + b, 0));
+    expect(Math.min(...ms)).toBe(550);
+    expect(Math.max(...ms)).toBe(2700);
+  });
+
+  it('registers the Alert sound setting with the retention registry, kept until changed', () => {
+    expect(app.stores.get('stratum.alertsound')).toMatchObject({ maxAgeMs: Infinity, holds: 'settings.holdsAlertSound' });
+  });
+});
+
+describe('the alert tone: never taken for the hum, a fan or a message by a phone nearby', () => {
+  // The hum tracker (tracker.ts defaults f0 = 400, h = 2, w = 2.5) reads 795 to 805 Hz, searched 793 to 807 Hz, after
+  // the block-average decimator (no filter, so higher tones fold down); the fan watch reads the analyser's bins from
+  // 150 to 1,700 Hz (fftSize 2048, a Blackman window: a tone spreads over about 3 bins each side); ggwave's audible
+  // protocols start at 1,875 Hz, one tone every 46.875 Hz.
+  const RATES = [48_000, 44_100, 24_000, 22_050, 16_000], FFT = 2048, PACKET_LO = 1875, PACKET_STEP = 46.875;
+  const fold = (f: number, rate: number) => Math.abs(((f + rate / 2) % rate) - rate / 2);
+
+  it('lies between the fan band and the lowest packet tone, at least 3 analyser bins above the fan band at every rate', () => {
+    expect(CUE_HZ).toBeGreaterThan(1700);
+    expect(CUE_HZ).toBeLessThan(PACKET_LO - PACKET_STEP);
+    for (const rate of RATES) {
+      const bin = rate / FFT, top = Math.max(...fanBins(rate, FFT)) * bin;
+      expect((CUE_HZ - top) / bin, `fan band at ${rate} Hz`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('and its harmonics, folded down by the decimator, stay at least 50 Hz from the hum band at every rate', () => {
+    for (const rate of RATES) {
+      const dec = decimator(rate).rate;
+      for (let n = 1; n * CUE_HZ < rate / 2; n++) expect(Math.abs(fold(n * CUE_HZ, dec) - 800), `harmonic ${n} at ${rate} Hz`).toBeGreaterThanOrEqual(50);
+    }
   });
 });
 

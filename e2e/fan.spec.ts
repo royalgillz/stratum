@@ -56,7 +56,9 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(s.color).not.toBe(s.bg);
     expect(s.below).toBe(true);
     const csv = await fanLog(page);
-    expect(csv[0]).toBe('time,t_s,level_db,baseline_db,floor_db,running_db,steady,state');
+    // The first line says how the file was made: the microphone open, its sample rate and echo cancellation.
+    expect(csv[0]).toMatch(/^# version=[^;]+; target=browser tab; sample_rate_hz=\d+; context_rate_hz=\d+; measured_rate_hz=\d*; echo_cancellation=\w*; microphone=[^;]*; wake_lock=(held|refused|missing); warnings=/);
+    expect(csv[1]).toBe('time,t_s,level_db,baseline_db,floor_db,running_db,steady,state');
     expect(csv.at(-1)).toMatch(/,STOPPED$/);
     await expectSoundLayout(page);
 
@@ -81,7 +83,7 @@ test('the in-world hum alone is not a fan, and a hum cut is not a fan stop', asy
   await page.evaluate(() => (window as unknown as Mic).mic.hum(false));
   await page.waitForTimeout(6_000); // past the 5 s mark for a stop
   await expect(fan).toHaveText('Fan: listening for a steady fan · LIVE');
-  const rows = (await fanLog(page)).slice(1);
+  const rows = (await fanLog(page)).slice(2); // after the # line and the header
   expect(rows.length).toBeGreaterThan(150);
   expect(new Set(rows.map((r) => r.split(',').at(-1)))).toEqual(new Set(['LISTENING']));
 });

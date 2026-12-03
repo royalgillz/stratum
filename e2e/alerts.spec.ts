@@ -1,33 +1,49 @@
 // The alert surface on the phone (src/phone/alerts.ts), driven through the app's real events: the banner on every tab,
-// buzz patterns, the "Do now" line, calm recovery cues, the send path's cues, the history of alerts, the count on the
-// Family tab, the app's one voice and the not-listening notice.
+// buzz patterns (or, on a phone that cannot buzz, the Alert sound tones), the "Do now" line, calm recovery cues, the
+// send path's cues, the history of alerts, the count on the Family tab, the app's one voice and the not-listening notice.
+import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
-import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
+import { expectSoundLayout, fakeMic, needs, stubPlatform, test } from './layout.ts';
 
 const WORDS = 'abandon ability able about above absent';
-type W = { testApp: EventTarget; buzz: unknown[] };
+type W = { testApp: EventTarget & { setRelayMode(m: string): void }; buzz: unknown[]; cues: number[][]; cueMs: number; endCue: () => void };
 
-/** Keeps the app on window and records every navigator.vibrate call. */
-async function hookApp(page: Page) {
-  await page.addInitScript(() => {
+/** Keeps the app on window and records every navigator.vibrate call (`vibrate` false: a phone that cannot buzz) and
+ *  every tone cue played (app.playCue, here silent and `cueMs` long; below 0, until `endCue()`). */
+async function hookApp(page: Page, vibrate = true) {
+  if (!vibrate) await stubPlatform(page, { vibrate: false });
+  await page.addInitScript((vibrate) => {
     const w = window as unknown as W;
     w.buzz = [];
-    Object.defineProperty(navigator, 'vibrate', { value: (p: unknown) => (w.buzz.push(p), true) });
+    w.cues = [];
+    w.cueMs = 0;
+    if (vibrate) Object.defineProperty(navigator, 'vibrate', { value: (p: unknown) => (w.buzz.push(p), true) });
     const add = EventTarget.prototype.addEventListener;
     EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: [never, never]) {
-      if (type === 'reading') w.testApp = this;
+      if (type === 'reading') {
+        w.testApp = this as W['testApp'];
+        Object.defineProperty(this, 'playCue', { configurable: true,
+          value: (p: number[]) => (w.cues.push([...p]), new Promise<void>((r) => (w.cueMs < 0 ? (w.endCue = r) : setTimeout(r, w.cueMs)))) });
+      }
       return add.call(this, type, ...rest);
     };
-  });
+  }, vibrate);
 }
-const fire = (page: Page, type: 'reading' | 'packet' | 'paused' | 'resumed' | 'fan' | 'sent' | 'relaying' | 'noise', detail: unknown) =>
+const fire = (page: Page, type: 'reading' | 'packet' | 'paused' | 'resumed' | 'fan' | 'sent' | 'relaying' | 'noise' | 'listening', detail: unknown) =>
   page.evaluate(([type, detail]) => (window as unknown as W).testApp.dispatchEvent(new CustomEvent(type, { detail })), [type, detail] as const);
 const reading = (tier: string) => ({ t: 0, state: 'LIVE', snrDb: 20, label: 'LIVE', tier, deviationMHz: -60 });
 const state = (s: 'NO_HUM' | 'CALIBRATING') => ({ t: 0, state: s, snrDb: 0, label: 'LIVE' });
 const buzz = (page: Page) => page.evaluate(() => (window as unknown as W).buzz);
+const cues = (page: Page) => page.evaluate(() => (window as unknown as W).cues);
 const AMBER = [700], RED = [150, 100, 150, 100, 150, 250, 500, 150, 500, 150, 500], MESSAGE = [200, 150, 200], FAN = [500, 150, 200, 150, 500];
+/** Alert sound, in Settings on a phone that cannot buzz: set it and close the sheet. */
+async function alertSound(page: Page, on: boolean) {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('checkbox', { name: 'Alert sound' }).setChecked(on);
+  await page.keyboard.press('Escape');
+}
 const fan = (state: string) => ({ t: 0, state, levelDb: -40, baselineDb: -40, floorDb: -60, runningDb: -40, steady: true, label: 'LIVE' });
 /** Vibrate on alerts, in Settings: set it and close the sheet. */
 async function vibrate(page: Page, on: boolean) {
@@ -217,6 +233,121 @@ test.describe('alert surface', () => {
   });
 });
 
+test.describe('a phone that cannot buzz (every iPhone browser)', () => {
+  test.beforeEach(async ({ page }) => {
+    await hookApp(page, false);
+    await page.goto('/src/phone/?test#listen', { waitUntil: 'domcontentloaded' });
+  });
+
+  test('Settings says it cannot buzz and offers Alert sound, off by default; with it off, alerts flash and are said with no sound', async ({ page }) => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const section = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Listen and alerts' });
+    await expect(section.getByLabel('Vibrate on alerts')).toHaveCount(0);
+    await expect(section).toContainText('This phone cannot buzz for STRATUM in the browser.');
+    const sound = section.getByRole('checkbox', { name: 'Alert sound' });
+    await expect(sound).not.toBeChecked();
+    expect((await section.locator('label.check').filter({ hasText: 'Alert sound' }).boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await expect(section).toContainText('Plays a short tone in place of each buzz. Off unless you turn it on, and never while Pass on is Receive only.');
+    await section.getByText('What will I feel?').click();
+    await expect(section.locator('#feelMore')).toContainText('the screen flashes, the banner shows and a screen reader reads the alert out');
+    await expect(section.locator('.feel li')).toHaveText([
+      'AMBER: one long tone.', 'RED: three short, then three long.', 'Fan stopped: long, short, long.', 'A family need: two quick tones.',
+      'A breath count has ended: two short tones.', 'No tone for a public alert (anyone can send one), a recovery, a message passed on or your own message.',
+    ]);
+    await expectSoundLayout(page);
+    await page.keyboard.press('Escape');
+
+    for (const t of ['GREEN', 'AMBER', 'RED']) await fire(page, 'reading', reading(t));
+    await expect(page.locator('#alertBannerWhen')).toHaveText(new RegExp(`^Since ${TIME}\\. Flashes again every 30 s until you tap Seen\\.$`));
+    await expect(page.locator('#alertNow')).toHaveText('RED: Power is likely to go soon', { timeout: 6000 });
+    await expect(page.locator('#listenThreat')).toHaveText('Listening makes no sound; sending does.');
+    expect(await cues(page)).toEqual([]);
+    expect(await buzz(page)).toEqual([]);
+  });
+
+  test('with Alert sound on, each cue plays its rhythm as tones; never a public alert, an own send or a calm cue, nor in Receive only', async ({ page }) => {
+    await alertSound(page, true);
+    await expect(page.locator('#listenThreat')).toHaveText('Listening makes no sound except the alert sound you turned on; sending does.');
+    for (const t of ['GREEN', 'AMBER', 'RED']) await fire(page, 'reading', reading(t));
+    await expect.poll(() => cues(page)).toEqual([AMBER, RED]);
+    await expect(page.locator('#alertBannerWhen')).toHaveText(new RegExp(`^Since ${TIME}\\. Flashes and sounds again every 30 s until you tap Seen\\.$`));
+    await fire(page, 'reading', reading('AMBER')); // the way down is calm
+    await fire(page, 'fan', fan('RUNNING'));
+    await fire(page, 'fan', fan('STOPPED'));
+    await fire(page, 'fan', fan('RUNNING'));
+    await fire(page, 'sent', { bytes: [], at: Date.now() });
+    const water = { type: 5, hops: 1, minute: Math.floor(Date.now() / 60000), keySet: 'public', public: true, duplicate: false, timesHeard: 1,
+      payload: { member: 9, code: 0x30, level: 5, sector: 0, flags: 0, value: 0 } };
+    await fire(page, 'packet', { decoded: water, bytes: [], at: Date.now() });
+    await expect(page.locator('#alertSoon')).toContainText('Unverified public alert', { timeout: 6000 });
+    await expect.poll(() => cues(page)).toEqual([AMBER, RED, FAN]);
+    expect(await buzz(page)).toEqual([]);
+    await expectSoundLayout(page);
+
+    await page.evaluate(() => (window as unknown as W).testApp.setRelayMode('receive-only'));
+    await fire(page, 'reading', reading('RED'));
+    await fire(page, 'fan', fan('STOPPED'));
+    await page.waitForTimeout(300);
+    expect(await cues(page)).toEqual([AMBER, RED, FAN]);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#listenThreat')).toHaveText('Listening makes no sound; sending does.');
+    await page.reload({ waitUntil: 'domcontentloaded' }); // kept on this phone
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByRole('checkbox', { name: 'Alert sound' })).toBeChecked();
+  });
+
+  test('tones play one after another; Seen and Stop listening drop any still waiting', async ({ page }) => {
+    await alertSound(page, true);
+    await page.evaluate(() => ((window as unknown as W).cueMs = -1)); // each tone plays until endCue()
+    const endCue = () => page.evaluate(() => (window as unknown as W).endCue());
+    for (const t of ['GREEN', 'AMBER', 'RED']) await fire(page, 'reading', reading(t));
+    await expect.poll(() => cues(page)).toEqual([AMBER]); // RED waits its turn
+    await page.getByRole('region', { name: 'Alert' }).getByRole('button', { name: 'Seen' }).click();
+    await endCue();
+    await page.waitForTimeout(500);
+    expect(await cues(page)).toEqual([AMBER]);
+    await fire(page, 'fan', fan('RUNNING'));
+    await fire(page, 'fan', fan('STOPPED'));
+    await fire(page, 'reading', reading('GREEN'));
+    await fire(page, 'reading', reading('AMBER')); // an AMBER tone waits behind the fan's
+    await expect.poll(() => cues(page)).toEqual([AMBER, FAN]);
+    await fire(page, 'listening', false);
+    await endCue();
+    await page.waitForTimeout(500);
+    expect(await cues(page)).toEqual([AMBER, FAN]);
+  });
+});
+
+test('on a phone that cannot buzz, RED and a fan stop sound again every 30 s with Alert sound on, until Seen', async ({ page }) => {
+  await hookApp(page, false);
+  await page.clock.install();
+  await page.addInitScript(() => localStorage.setItem('stratum.alertsound', 'on'));
+  await page.goto('/src/phone/#family', { waitUntil: 'domcontentloaded' });
+  await fire(page, 'reading', reading('RED'));
+  await expect.poll(() => cues(page)).toEqual([RED]);
+  await page.clock.fastForward(31_000);
+  await fire(page, 'reading', reading('RED'));
+  await expect.poll(() => cues(page)).toEqual([RED, RED]);
+  await expect(page.locator('#alertBanner')).toHaveClass(/again/);
+  await page.getByRole('button', { name: 'Seen' }).click();
+  await page.clock.fastForward(31_000);
+  await fire(page, 'reading', reading('RED'));
+  await fire(page, 'reading', reading('GREEN'));
+  await fire(page, 'fan', fan('RUNNING'));
+  await fire(page, 'fan', fan('STOPPED'));
+  await expect.poll(() => cues(page)).toEqual([RED, RED, FAN]);
+  await page.clock.fastForward(31_000);
+  await fire(page, 'fan', fan('STOPPED'));
+  await expect.poll(() => cues(page)).toEqual([RED, RED, FAN, FAN]);
+  await page.getByRole('button', { name: 'Seen' }).click();
+  await page.clock.fastForward(31_000);
+  await fire(page, 'fan', fan('STOPPED'));
+  await page.clock.runFor(500);
+  expect(await cues(page)).toEqual([RED, RED, FAN, FAN]);
+  expect(await buzz(page)).toEqual([]);
+});
+
 test('RED buzzes, flashes and pulses the banner again every 30 s until Seen', async ({ page }) => {
   await hookApp(page);
   await page.clock.install();
@@ -301,6 +432,17 @@ test.describe(() => {
     await setHidden(false);
     await expect.poll(() => page.evaluate(() => (window as unknown as { shut: number }).shut)).toBe(1);
     await expect(page.locator('#gap')).toBeVisible(); // the gap line records the pause as before
+    // The listening log keeps when the notice was posted, so a late or missing notice shows in a device run.
+    await page.getByText('Listening log', { exact: true }).click();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Save listening log' }).click();
+    const csv = readFileSync(await (await download).path(), 'utf8').split('\n');
+    expect(csv[1]).toBe('stopped,resumed,minutes_paused,reason,sound_heard,notice_posted');
+    expect(csv[2]).toMatch(/,screen off or app in background,(yes|no),$/); // the first hide, with the notice off
+    const [stopped, resumed, , , , posted] = csv[3].split(',');
+    expect(posted).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+    expect(Date.parse(posted)).toBeGreaterThanOrEqual(Date.parse(stopped));
+    expect(Date.parse(posted)).toBeLessThanOrEqual(Date.parse(resumed));
   });
 });
 
