@@ -14,8 +14,14 @@ const PUBLIC_PHRASE = 'stratum public channel';
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const INDEX = new Map(WORDS.map((w, i) => [w, i]));
 
-async function derive(material: string, id: string): Promise<KeySet> {
-  const base = await crypto.subtle.importKey('raw', utf8(material), 'HKDF', false, ['deriveKey']);
+/** The two non-extractable base keys a phone keeps instead of the words: HKDF for v3, PBKDF2 for v4. */
+export interface BaseKeys { hkdf: CryptoKey; pbkdf2: CryptoKey }
+
+const importBase = (material: string, alg: 'HKDF' | 'PBKDF2') =>
+  crypto.subtle.importKey('raw', utf8(material), alg, false, alg === 'HKDF' ? ['deriveKey'] : ['deriveKey', 'deriveBits']);
+
+/** The v3 key set from an HKDF base key, stored or freshly imported. */
+export async function familyKeys(base: CryptoKey, id: string): Promise<KeySet> {
   const key = (info: string) =>
     crypto.subtle.deriveKey(
       { name: 'HKDF', hash: 'SHA-256', salt: utf8('STRATUM-v3'), info: utf8(info) },
@@ -29,15 +35,22 @@ async function derive(material: string, id: string): Promise<KeySet> {
 }
 
 // @spec PKT-003
-export async function deriveKeys(typed: string, id: string): Promise<KeySet | KeyError> {
+export async function baseKeys(typed: string): Promise<BaseKeys | KeyError> {
   const words = typed.normalize('NFKD').toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (words.length !== 6) return { error: 'word-count' };
   const unknown = words.find((w) => !INDEX.has(w));
   if (unknown !== undefined) return { error: 'unknown-word', word: unknown };
-  return derive(words.join(' '), id);
+  const [hkdf, pbkdf2] = await Promise.all([importBase(words.join(' '), 'HKDF'), importBase(words.join(' '), 'PBKDF2')]);
+  return { hkdf, pbkdf2 };
 }
 
-export const publicKeys = (): Promise<KeySet> => derive(PUBLIC_PHRASE, 'public');
+// @spec PKT-003
+export async function deriveKeys(typed: string, id: string): Promise<KeySet | KeyError> {
+  const b = await baseKeys(typed);
+  return 'error' in b ? b : familyKeys(b.hkdf, id);
+}
+
+export const publicKeys = async (): Promise<KeySet> => familyKeys(await importBase(PUBLIC_PHRASE, 'HKDF'), 'public');
 
 // @spec PKT-004
 export function generateWords(random: Uint8Array): string[] {

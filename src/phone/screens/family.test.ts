@@ -1,40 +1,46 @@
 import { describe, expect, it } from 'vitest';
+import { app, clock } from '../app.ts';
+import { time } from '../i18n.ts';
 import { digestPayload, TYPES, type Decoded } from '../../core/packet/codec.ts';
-import { boardRows, ledgerLine, power, says, senders } from './family.ts';
+import { boardRows, heardFrom, inboxLine, keepsFor, ledgerLine, power, replyLine, replyRef, says, senders } from './family.ts';
+
+import { STORES } from '../vault.ts';
 
 const T = 29_000_000; // a Unix minute
 const pkt = (member: number, minute: number, extra: Partial<Decoded> = {}): Decoded => ({
   type: 0, hops: 3, minute, keySet: 'family', public: false, duplicate: false, timesHeard: 1,
   payload: { member, code: 0, level: 5, sector: 0, flags: 1, value: 0 }, ...extra,
 });
+/** As heard: the packet, its bytes and when it arrived. */
+const h = (d: Decoded, at = d.minute * 60000 + 30_000, bytes = new Uint8Array(25)) => ({ decoded: d, bytes, at });
 
 describe('boardRows', () => {
   it('keeps the latest packet per member by its own minute, newest first', () => {
-    const rows = boardRows([pkt(1, T - 5), pkt(2, T - 1), pkt(1, T - 2), pkt(3, T - 9), pkt(1, T - 4)], T * 60000);
-    expect(rows.map((r) => [r.d.payload.member, r.d.minute])).toEqual([[2, T - 1], [1, T - 2], [3, T - 9]]);
+    const rows = boardRows([pkt(1, T - 5), pkt(2, T - 1), pkt(1, T - 2), pkt(3, T - 9), pkt(1, T - 4)].map((d) => h(d)), T * 60000);
+    expect(rows.map((r) => [r.h.decoded.payload.member, r.h.decoded.minute])).toEqual([[2, T - 1], [1, T - 2], [3, T - 9]]);
     expect(rows.map((r) => r.ago)).toEqual([1, 2, 9]);
   });
 
   it('is not stale at exactly 30 min, and is stale past it', () => {
-    const at = (s: number) => boardRows([pkt(1, T)], (T + 30) * 60000 + s * 1000)[0];
+    const at = (s: number) => boardRows([h(pkt(1, T))], (T + 30) * 60000 + s * 1000)[0];
     expect(at(0)).toMatchObject({ ago: 30, stale: false });
     expect(at(59)).toMatchObject({ ago: 30, stale: false });
     expect(at(60)).toMatchObject({ ago: 31, stale: true });
   });
 
   it('ignores repeats of a packet, so a repeat of an older one never hides a newer one', () => {
-    const rows = boardRows([pkt(1, T, { type: 0 }), pkt(1, T, { type: 1 }), pkt(1, T, { type: 0, duplicate: true, timesHeard: 2 })], T * 60000);
+    const rows = boardRows([pkt(1, T, { type: 0 }), pkt(1, T, { type: 1 }), pkt(1, T, { type: 0, duplicate: true, timesHeard: 2 })].map((d) => h(d)), T * 60000);
     expect(rows).toHaveLength(1);
-    expect(rows[0].d.type).toBe(1);
+    expect(rows[0].h.decoded.type).toBe(1);
   });
 
   it('puts members not heard for over 30 min first, so the one to worry about is on top', () => {
-    const rows = boardRows([pkt(1, T - 1), pkt(2, T - 45), pkt(3, T - 2)], T * 60000);
-    expect(rows.map((r) => [r.d.payload.member, r.stale])).toEqual([[2, true], [1, false], [3, false]]);
+    const rows = boardRows([pkt(1, T - 1), pkt(2, T - 45), pkt(3, T - 2)].map((d) => h(d)), T * 60000);
+    expect(rows.map((r) => [r.h.decoded.payload.member, r.stale])).toEqual([[2, true], [1, false], [3, false]]);
   });
 
   it('shows a sender clock running ahead as 0 min ago', () => {
-    expect(boardRows([pkt(1, T + 2)], T * 60000)[0]).toMatchObject({ ago: 0, stale: false });
+    expect(boardRows([h(pkt(1, T + 2))], T * 60000)[0]).toMatchObject({ ago: 0, stale: false });
   });
 });
 
@@ -74,5 +80,58 @@ describe('senders', () => {
     expect(senders(seen, hold(4))).toBe(' · 2 senders, unconfirmed');
     expect(senders(seen, hold(5))).toBe(' · 3 senders');
     expect(senders(seen, pkt(1, T, { type: TYPES.REPORT }))).toBe(''); // only the public alerts are counted
+  });
+});
+
+describe('inbox lines', () => {
+  const at = (minute: number) => clock(minute);
+  it('puts the person and the message first, then when it was sent and when it arrived, the place and the power', () => {
+    const line = inboxLine(h(pkt(201, T)), 'Member 201');
+    expect(line).toBe(`Member 201: I am OK · sent ${at(T)}, arrived ${time(T * 60000 + 30_000)} · level 5, sector A · power on`);
+  });
+
+  it('counts repeats, and marks a relayed copy as passed on, not verified (the hops byte is outside the MAC)', () => {
+    expect(inboxLine(h(pkt(201, T, { hops: 2, duplicate: true, timesHeard: 3 })), 'Member 201'))
+      .toMatch(/ · power on · heard 3× · passed on 1 time \(not verified\)$/);
+    expect(inboxLine(h(pkt(201, T, { hops: 1 })), 'Member 201')).toMatch(/ · passed on 2 times \(not verified\)$/);
+    expect(inboxLine(h(pkt(201, T, { hops: 4 })), 'Member 201')).not.toContain('passed on');
+  });
+
+  it('says a public alert is unverified, with how many phones it was heard from, never "3 senders"', () => {
+    const seen = new Map<string, Set<number>>();
+    const hold = (member: number) => pkt(member, T, { type: TYPES.HOLD_WATER, keySet: 'public', public: true, payload: { member, code: 0x30, level: 5, sector: 0, flags: 0, value: 0 } });
+    expect(inboxLine(h(hold(9)), 'Member 9', heardFrom(seen, hold(9))))
+      .toMatch(/^Member 9: ⚠ Water looks or smells wrong: hold, do not drink · unverified: anyone can send this · heard from 1 phone \(can be faked\) · sent /);
+    heardFrom(seen, hold(4));
+    expect(heardFrom(seen, hold(5))).toBe(' · heard from 3 phones (can be faked)');
+    expect(inboxLine(h(pkt(9, T, { type: TYPES.REPORT, public: true, keySet: 'public' })), 'Member 9')).toContain('Report · unverified: anyone can send this · sent');
+    expect(heardFrom(seen, pkt(1, T))).toBe('');
+  });
+});
+
+describe('replies', () => {
+  it('refers to a message by the member byte of its sender and the last nonce byte', () => {
+    const b = new Uint8Array(25);
+    b[5] = 0xcd;
+    expect(replyRef(h(pkt(202, T), 0, b))).toBe(0xcacd);
+  });
+
+  it('counts distinct replying members; a NEED with someone coming says how many are on the way', () => {
+    const ON_MY_WAY = 0x02;
+    expect(replyLine(false, undefined, ON_MY_WAY)).toBe('');
+    expect(replyLine(false, new Map([[5, 0x01], [6, 0x02]]), ON_MY_WAY)).toBe('Heard by 2');
+    expect(replyLine(true, new Map([[5, 0x01], [6, 0x02], [7, 0x02]]), ON_MY_WAY)).toBe('heard, 2 on the way');
+    expect(replyLine(true, new Map([[5, 0x01]]), ON_MY_WAY)).toBe('Heard by 1');
+  });
+});
+
+describe('what this phone keeps', () => {
+  it('says for how long each store keeps what it holds, and which are off unless turned on', () => {
+    const line = (key: string) => keepsFor(STORES.find((s) => s.key === key)!);
+    expect(line('stratum.words')).toBe('Family words, if you choose to keep them: until you leave the family, off unless you turn it on');
+    expect(line('stratum.gaps')).toBe('Listening log: when listening stopped and started (latest 20): up to 7 days');
+    expect(line('stratum.level')).toBe('Your level (Report): until you change it');
+    expect(keepsFor({ key: 'idb:x/y', holds: 'Plain words from another screen', maxAgeMs: 86_400_000 / 2, on: { hollow: true, shelter: false } })).toBe('Plain words from another screen: up to 12 hours');
+    expect(app.stores.get('stratum.member')).toBeDefined();
   });
 });
