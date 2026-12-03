@@ -31,6 +31,7 @@ test('after a run through every screen and setting, every stored key and Indexed
     const panel = page.locator('[role=tabpanel]:not([hidden])');
     for (const s of await panel.locator('select:visible').all()) await s.selectOption({ index: 1 });
     for (const c of await panel.locator('input[type=checkbox]:visible').all()) await c.check();
+    if (name === 'Report') for (const r of ['2', 'C']) await panel.getByRole('radio', { name: r, exact: true }).check(); // level and sector
   }
   await page.getByRole('tab', { name: 'Family' }).click();
   await page.getByRole('button', { name: 'Create a family' }).click();
@@ -41,6 +42,7 @@ test('after a run through every screen and setting, every stored key and Indexed
   await page.getByRole('button', { name: 'Nickname for member 42' }).click();
   await page.getByRole('button', { name: 'Settings' }).click();
   for (const c of await page.locator('#settings input[type=checkbox]:visible').all()) await c.check();
+  await page.getByRole('radio', { name: /^Receive only/ }).check(); // Pass on
   for (const name of ['Turn on the notice']) await page.getByRole('button', { name }).click();
   await page.getByLabel('New PIN (at least 4 characters)').fill('2468');
   await page.getByRole('button', { name: 'Set PIN' }).click();
@@ -64,12 +66,12 @@ test('after a run through every screen and setting, every stored key and Indexed
   expect(stored.length, 'the run stored something').toBeGreaterThan(12);
   const covered = (k: string) => registry.some((s) => (s.endsWith('*') ? k.startsWith(s.slice(0, -1)) : s === k));
   expect(stored.filter((k) => !covered(k)), 'stored but not in the registry (src/phone/vault.ts)').toEqual([]);
-  expect(stored).toEqual(expect.arrayContaining(['idb:stratum-keys/keys', 'stratum.words', 'stratum.nick.42', 'stratum.gaps', 'stratum.pin', 'stratum.pintries']));
+  expect(stored).toEqual(expect.arrayContaining(['idb:stratum-keys/keys', 'stratum.words', 'stratum.nick.42', 'stratum.gaps', 'stratum.pin', 'stratum.pintries', 'stratum.level', 'stratum.passon']));
 });
 
 test('About holds the privacy notice: what is kept and for how long, what leaves by sound, the maker and the harm contact', async ({ page }) => {
   await page.goto('/src/phone/#family', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.threat')).toHaveText('Anyone nearby can hear that a phone sent a message, and roughly where from. Only phones with your six words can read family messages.');
+  await expect(page.locator('#screen-family .threat')).toHaveText('Anyone nearby can hear that a phone sent a message, and roughly where from. Only phones with your six words can read family messages.');
   await page.getByRole('button', { name: 'Settings' }).click();
   const about = page.locator('#set-about');
   await expect(about.getByRole('heading', { name: 'What this phone keeps, and for how long' })).toBeVisible();

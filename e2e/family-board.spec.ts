@@ -58,7 +58,7 @@ test.describe('family start and words', () => {
     await expect(page.locator('#board')).toBeHidden();
     await expectSoundLayout(page);
     await page.getByRole('tab', { name: 'Report' }).click();
-    await page.locator('#screen-report button').first().focus();
+    await page.getByRole('button', { name: 'I am OK' }).focus();
     await page.evaluate(() => (location.hash = '#family')); // what a "Go to Family tab" button on Report does
     await expect(page.getByRole('button', { name: 'Create a family' })).toBeFocused();
     await page.goBack(); // the back button keeps focus on the tab (phone.spec.ts)

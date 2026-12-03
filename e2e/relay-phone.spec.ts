@@ -82,9 +82,10 @@ test('with Pass on on, a heard message is played on, and a status line in view s
   expect(await onAir(page)).toBe(1);
 });
 
-test('the Listen tab counts each message this phone passes on', async ({ page }) => {
+test('with Pass on on, the Listen tab counts each message this phone passes on while listening', async ({ page }) => {
   // The app object is not reachable from a built page: remember whichever target gets a 'relayed' listener.
   await page.addInitScript(() => {
+    localStorage.setItem('stratum.passon', 'on');
     const add = EventTarget.prototype.addEventListener;
     EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: [EventListenerOrEventListenerObject | null, (boolean | AddEventListenerOptions)?]) {
       if (type === 'relayed') (window as unknown as { relayApp: EventTarget }).relayApp = this;
@@ -92,6 +93,8 @@ test('the Listen tab counts each message this phone passes on', async ({ page })
     };
   });
   await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Start listening' }).click();
+  await expect(page.getByText('Passed on 0 messages this session · LIVE')).toBeVisible({ timeout: 15_000 });
   const relay = () => page.evaluate(() => (window as unknown as { relayApp: EventTarget }).relayApp.dispatchEvent(new CustomEvent('relayed', { detail: new Uint8Array(1) })));
   await relay();
   await expect(page.getByRole('status').filter({ hasText: 'Passed on 1 message this session · LIVE' })).toBeVisible();
