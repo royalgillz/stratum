@@ -103,11 +103,15 @@ scrub.addEventListener('keydown', (e) => {
   const m = e.key === 'PageUp' ? ms.find((x) => x.at > from) : ms.filter((x) => x.at < from).at(-1);
   if (m) seek(m.at);
 });
-// A jump brings both maps back into view, so the moment it lands on is seen under both rules.
+// A jump brings both maps back into view, so the moment it lands on is seen under both rules: at once, not smoothly (a
+// smooth scroll was cut short while the seek redrew the page in WebKit), and again once the seek's first frame is drawn.
+let landing = false;
+const showMaps = () => $('maps').scrollIntoView({ block: 'start' });
 const jump = (to: MarkerId) => {
   sought = null;
+  landing = true;
   send({ type: 'seek', to, play: true });
-  $('maps').scrollIntoView({ block: 'start', behavior: reduce.matches ? 'auto' : 'smooth' });
+  showMaps();
 };
 // Two copies of the cut jump: in the sticky bar on a wide screen (above the fold at 1366 x 768), under the timeline on a phone.
 for (const id of ['jump-cut', 'jump-bar']) $(id).onclick = () => jump('cut');
@@ -161,7 +165,7 @@ $('chips').addEventListener('click', (e) => {
   if (!b) return;
   select($<HTMLButtonElement>('tab-results'));
   const th = $(`row-${b.dataset.id}`).querySelector('th')!;
-  th.scrollIntoView({ block: 'center', behavior: reduce.matches ? 'auto' : 'smooth' });
+  th.scrollIntoView({ block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' }); // iOS has no 'center'
   th.focus({ preventScroll: true });
 });
 
@@ -297,7 +301,11 @@ function render(s: Snapshot) {
   hum?.set(v.f, soundOn && v.cells[DEMO]!.served > 0); // a dark level hears no hum
 }
 
-worker.onmessage = (e: MessageEvent<Snapshot>) => render((snap = e.data));
+worker.onmessage = (e: MessageEvent<Snapshot>) => {
+  render((snap = e.data));
+  if (landing) requestAnimationFrame(showMaps);
+  landing = false;
+};
 
 // Emitter: hum at f and 2f, as judge mode does. In a REAL TIME act f is on the worker's audio clock.
 let ctx: AudioContext | null = null, soundOn = false;
@@ -470,6 +478,10 @@ $('listen').onclick = async () => {
     put(status, `Not listening. ${(e as Error).name === 'ReloadError' ? (e as Error).message : (e as Error).name === 'NotAllowedError' ? 'Microphone permission was refused: allow it for this page, then try again.' : 'The microphone could not be opened (it needs https and a free microphone).'}`);
   }
 };
+
+// Safari does not focus a clicked button: focus it, as other browsers do, so the focus moves above (Restart when the
+// week ends) follow a tap as they follow a key, and the Glossary takes focus back when it closes.
+addEventListener('click', (e) => (e.target as Element).closest?.('button')?.focus({ preventScroll: true }), { capture: true });
 
 // Test-only seam: CI has no microphone, so ?test feeds 25 decoded bytes into the same path the modem does.
 if (query.has('test')) Object.assign(window, { districtTest: { hear: (b: number[]) => heard(new Uint8Array(b)), sent } });

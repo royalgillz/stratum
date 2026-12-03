@@ -54,8 +54,8 @@ test.describe('judge mode', () => {
       new MutationObserver(() => seen.push([cap.textContent ?? '', document.querySelector('#card .tiercard')?.getAttribute('data-tier') ?? '', document.getElementById('step')!.textContent ?? '']))
         .observe(cap, { childList: true, characterData: true, subtree: true });
     });
-    await page.getByRole('button', { name: 'Play the 90-second story' }).press('Enter'); // by keyboard: Safari does not focus a clicked button (3iD.4 adds the click)
-    await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused(); // focus stays on the control
+    await page.getByRole('button', { name: 'Play the 90-second story' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused(); // focus stays on the control after a tap (Safari does not focus a clicked button: the page does)
     await expect(card(page)).toHaveAttribute('data-tier', 'GREEN');
     await inView(page, '#bar');
     await inView(page, '#card');
@@ -127,7 +127,7 @@ test.describe('judge mode', () => {
       await sound.click();
       await expect(sound).toHaveAttribute('aria-pressed', 'true');
 
-      await page.getByRole('button', { name: 'Pause' }).press('Enter'); // by keyboard, as above
+      await page.getByRole('button', { name: 'Pause' }).click();
       const resume = page.getByRole('button', { name: 'Resume' });
       await expect(resume).toBeFocused();
       await expect(meter).toHaveAttribute('data-level', '0'); // nothing plays while paused

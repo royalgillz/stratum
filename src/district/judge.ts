@@ -288,6 +288,10 @@ mute.onclick = () => {
   if (master) master.gain.value = muted ? 0 : 1;
 };
 
+// Safari does not focus a clicked button: focus it, as other browsers do, so focus stays on Pause after a tap on Play
+// and the focus moves above (Play again, the end card) follow a tap as they follow a key.
+addEventListener('click', (e) => (e.target as Element).closest?.('button')?.focus({ preventScroll: true }), { capture: true });
+
 // The stage at load: the phone Ready, the premise as the caption.
 setPlay();
 showCard('READY');
