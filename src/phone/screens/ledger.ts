@@ -14,15 +14,14 @@ import { t } from '../i18n.ts';
 const LEVELS = [1, 2, 3, 4, 5, 6];
 const HEAD = (s: StressTier) => `${GLYPH[s]} ${s}`;
 
-/** One odds row (HTML): the level, a bar, the percentage and its evidence; "no data yet" (never 50%, no bar) with no
- *  observed event. `mine`: the level chosen on the Report tab, tinted. */
+/** One odds row (HTML): the level, a bar, the percentage beside it and its evidence under the bar; "no data yet" (never
+ *  50%, an empty bar) with no observed event. `mine`: the level chosen on the Report tab, tinted and tagged. */
 export function oddsRow(level: number, { p, cuts, events }: CutOdds, mine: boolean) {
-  const name = `${t('odds.level', { level })}${mine ? ` ${t('odds.mine')}` : ''}`;
-  if (events === 0) return `<li class="odds-row${mine ? ' mine' : ''}"><span class="lvl">${name}</span><span class="muted">${t('odds.noData')}</span></li>`;
   const pct = Math.round(p * 100);
-  return `<li class="odds-row${mine ? ' mine' : ''}"><span class="lvl">${name}</span>` +
-    `<svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="bar-bg" width="100" height="10"/><rect class="bar-fg" width="${pct}" height="10"/></svg>` +
-    `<span class="pct"><strong>${pct}%</strong> ${t(events === 1 ? 'odds.evidenceOne' : 'odds.evidence', { cuts, events })}</span></li>`;
+  return `<li class="odds-row${mine ? ' mine' : ''}"><span class="lvl">${t('odds.level', { level })}${mine ? ` <span class="you">${t('odds.mine')}</span>` : ''}</span>` +
+    `<svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="bar-bg" width="100" height="10"/>${events ? `<rect class="bar-fg" width="${pct}" height="10"/>` : ''}</svg>` +
+    (events ? `<strong class="pct">${pct}%</strong> ` : '') +
+    `<span class="cap">${events === 0 ? t('odds.noData') : t(events === 1 ? 'odds.evidenceOne' : 'odds.evidence', { cuts, events })}</span></li>`;
 }
 
 export type Badge = 'WORSE' | 'BETTER' | 'CLEARED';
@@ -124,8 +123,8 @@ export function mountLedger(root: HTMLElement) {
     const cur = app.lastReading?.tier, s = pick ?? (cur === 'RED' ? 'RED' : 'AMBER'), now = Date.now();
     const rows = shared.rows();
     const html = app.listening
-      ? `<div class="seg" role="group" aria-label="${t('odds.tiers')}">${(['AMBER', 'RED'] as const).map((x) =>
-          `<button data-tier="${x}" aria-pressed="${x === s}">${HEAD(x)}</button>`).join('')}</div>` +
+      ? `<div class="tierseg" role="group" aria-label="${t('odds.tiers')}">${(['AMBER', 'RED'] as const).map((x) =>
+          `<button data-tier="${x}" aria-pressed="${x === s}"><span aria-hidden="true">${GLYPH[x]}</span> ${x}</button>`).join('')}</div>` +
         shared.html(s, Number(app.place.level), cur) +
         `<h3>${t('odds.reports.title')}</h3>` +
         (rows.length ? `<ul class="list report-rows">${rows.map((r) => `<li>${r.badge ? `<span class="badge-${r.badge.toLowerCase()} rbadge">${t(`odds.badge.${r.badge}`)}</span> ` : ''}${esc(reportLine(r, now))}</li>`).join('')}</ul>`
@@ -137,11 +136,11 @@ export function mountLedger(root: HTMLElement) {
   out.onclick = (e) => {
     const el = e.target as HTMLElement;
     if (el.closest('#goListen')) location.hash = 'listen';
-    const b = el.closest<HTMLButtonElement>('.seg button');
+    const b = el.closest<HTMLButtonElement>('.tierseg button');
     if (b) {
       pick = b.dataset.tier as StressTier;
       render();
-      out.querySelector<HTMLElement>(`.seg [data-tier=${pick}]`)?.focus(); // redrawn: focus stays on the choice
+      out.querySelector<HTMLElement>(`.tierseg [data-tier=${pick}]`)?.focus(); // redrawn: focus stays on the choice
     }
   };
 

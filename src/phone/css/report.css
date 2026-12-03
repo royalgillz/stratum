@@ -39,9 +39,8 @@
 .pubnote { padding-left: var(--space-3); border-left: 4px solid var(--red); }
 
 /* The send status stays on screen, above the tab bar, while it has text: the cards can push it below the fold.
-   A few seconds after each change it shrinks to one line (phone.ts adds .small), so at 200% zoom it stops covering
-   the screen; a "Not sent" line keeps its full size. */
+   A few seconds after each change it leaves the sticky spot for its place in the page under the cards (phone.ts adds
+   .small), so at 200% zoom it stops covering the screen and every word of it can still be read; a "Not sent" line
+   stays in view. */
 #sent:not(:empty) { position: sticky; bottom: var(--tabbar-h); background: var(--bg); border-top: 1px solid var(--line); padding: 8px 0; margin: 0; font-weight: 600; }
-#sent.small:not(.err) { padding: 4px 0; font-size: var(--step--1); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* The app bar's chip while this phone plays a message it passes on. */
+#sent.small:not(.err) { position: static; font-size: var(--step--1); font-weight: 400; }

@@ -2,7 +2,7 @@
    target with its count ring, the counter-only result card, and the scripted fictional count with its request. */
 .countbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin: var(--space-2) 0; padding: var(--space-1) 0; background: var(--bg); border-bottom: 1px solid var(--line); }
 /* Held at the top only while counting, so Stop and the time stay in sight beside the tap target. */
-.countbar:has(#stop:not([hidden])) { position: sticky; top: var(--banner-h); z-index: 1; }
+.countbar:has(#stop:not([hidden])) { position: sticky; top: calc(var(--banner-h) + var(--status-h)); z-index: 1; } /* below the banner and the status line */
 .count { flex: 1 1 auto; margin: var(--space-1) 0; font-size: var(--step-2); font-weight: 700; font-variant-numeric: tabular-nums; }
 #start { color: var(--bg); background: var(--accent); border: 2px solid transparent; font-weight: 700; } /* the screen's main action */
 .tap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); width: 100%; min-height: 160px; margin: var(--space-2) 0; padding: var(--space-2); font-size: var(--step-2); font-weight: 700; touch-action: manipulation; }

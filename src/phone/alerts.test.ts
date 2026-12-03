@@ -193,6 +193,9 @@ describe('alert history', () => {
     step(log, 'AMBER', false, m(0.5));
     pause(log, m(1));
     expect(log).toEqual([{ kind: 'RED', from: m(0), to: m(1), seen: false, paused: true }, { kind: 'AMBER', from: m(0), to: m(0.5), seen: false }]);
+    step(log, 'AMBER', true, m(2));
+    pause(log, m(3), true); // the user tapped Stop
+    expect(log[2]).toEqual({ kind: 'AMBER', from: m(2), to: m(3), seen: false, paused: true, stopped: true });
     step(log, 'RED', false, m(31)); // a tierless reading after Resume moves nothing
     expect(log[0].to).toBe(m(1));
   });
@@ -217,5 +220,15 @@ describe('holder', () => {
     hold('AMBER');
     vi.advanceTimersByTime(3000);
     expect(said).toEqual(['CALIBRATING', 'AMBER']);
+  });
+
+  it('never says a state still waiting when listening stops (mountAlerts holds IDLE, which says nothing)', () => {
+    vi.useFakeTimers();
+    const said: string[] = [], hold = holder((s) => { if (s !== 'IDLE') said.push(s); }, 3000);
+    hold('NO_HUM');
+    vi.advanceTimersByTime(2000);
+    hold('IDLE'); // Stop listening, 2 s into NO HUM
+    vi.advanceTimersByTime(10_000);
+    expect(said).toEqual([]);
   });
 });

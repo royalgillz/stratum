@@ -42,14 +42,15 @@ random source, a cloned phone, or a backup restored onto a second phone.
 
 - **AES-GCM with an 8-byte tag**, its IV built from the minute and the 24-bit nonce. GCM's tag is a polynomial hash of
   the ciphertext under the key H = AES(K, 0), masked by AES of the IV. Two packets with the same IV share the mask, so
-  the XOR of their tags is a known polynomial in H; its roots give H (with an 8-byte tag, a short list of candidates
-  that one more repeat or one trial narrows). With H an attacker can change any captured packet under that key into
-  any other payload with a valid tag: a family's OK becomes a NEED at another place. A truncated GCM tag is also
-  weaker than its length.
+  the XOR of their tags is a known polynomial in H. For two one-block packets it is the ciphertext difference times
+  H squared (plus a term in H cubed when the header differs); cut to 8 bytes it gives 64 linear equations over GF(2)
+  in the 128 bits of H, which leaves about 2^64 candidates. A second repeat, or Ferguson's attack on short GCM tags,
+  recovers H. With H an attacker can change any captured packet under that key into any other payload with a valid
+  tag: a family's OK becomes a NEED at another place. A truncated GCM tag is also weaker than its length.
 - **AES-CTR with HMAC-SHA-256 truncated to 8 bytes, encrypt-then-MAC.** A repeated key, minute and nonce repeats the
   keystream, so the XOR of the two sealed blocks leaks. The MAC key is separate and covers the whole header and the
-  ciphertext, so no forgery follows. This is v3's failure mode exactly, since v3's keystream also depends only on the
-  minute and the nonce.
+  ciphertext, so no forgery follows. This is v3's failure mode exactly, since v3's keystream also depends only on
+  byte 0 (version and type), the minute and the nonce.
 
 v4 uses AES-CTR with HMAC. Callers keep drawing the nonce from a secure random source; two honest draws in the same
 minute collide with odds of about 1 in 16.8 million per pair.
@@ -67,10 +68,15 @@ minute collide with odds of about 1 in 16.8 million per pair.
   yesterday's key is needed until today ends and no longer. At the start of each day the phone derives today's C
   and deletes the day before yesterday's. A packet in the 2-minute future window across midnight uses tomorrow's
   day keys, derived and not stored. Once the chain is stored the phone deletes the PBKDF2 base key.
+- **v3 keys after v4 setup.** A base key holds the words themselves, and a copy of the browser's files can give them
+  back (packet design); the words derive C_E and so every v4 day key. At v4 setup the phone therefore replaces the
+  stored HKDF base with the three derived v3 keys (non-extractable; they decode v3 but do not give the words) and
+  deletes both base keys.
 - **Forward secrecy, stated plainly.** A packet sent on day e is sealed against a later seizure of the phone once
-  C_e is deleted, at the start of day e + 2: between 24 and 48 hours after it was sent. It never holds against someone
-  who has the words, which derive every day's key, so the words are not kept on the phone by default. While v3 keys
-  are kept for dual decode, v3 traffic has no forward secrecy.
+  C_e is deleted, at the start of day e + 2: between 24 and 48 hours after it was sent, and only once no base key is
+  left on the phone, since a file copy that still holds one gives the words. It never holds against someone who has
+  the words, which derive every day's key, so the words are not kept on the phone by default. While v3 keys are kept
+  for dual decode, v3 traffic has no forward secrecy.
 - **Iteration count N.** The largest count that keeps the one-time setup within its time budget on the cheapest phone
   measured, from the device bench page (`spikes/cpu-bench.html`) and the device runs recorded in
   `docs/device-results.md`; written in `docs/params.md`. Without those numbers a provisional count is used and the
@@ -108,6 +114,7 @@ is no `codec4-specs.md`.
 | Slow derivation | PBKDF2-HMAC-SHA-256 with N iterations | HKDF only, as v3; Argon2 or scrypt | HKDF costs a guesser one hash per guess; Argon2 and scrypt are not in Web Crypto and would need a dependency |
 | Guessing margin | Eight words for new families | A salt per family | The receiving phone has only the words, so there is nothing else to salt with |
 | Forward secrecy | A daily HMAC chain, two days kept | A ratchet per packet; public-key agreement | Phones share no state and packets are lost on air, so a per-packet ratchet falls out of step; public keys do not fit 25 bytes |
+| Keys kept after v4 setup | The three derived v3 keys and the day chain; no base key | Keep the HKDF base for dual decode | A base key gives back the words from a file copy, and the words derive every v4 day key, so keeping it would void forward secrecy |
 | Key overlap | Yesterday's key kept until today ends | No overlap; a longer one | Decode, hold and catch-up accept packets up to 24 hours old; longer weakens forward secrecy for nothing |
 | AES key length | 256 bits | 128 bits | Same cost for one block; the words, not the key length, are the weak point |
 | Rollout | Decode both first, send v4 only after a device run and a yes | Switch every phone at once | Phones update at different times with no network; a phone that cannot read its family is worse than an older format |

@@ -28,9 +28,12 @@ describe('the retention registry', () => {
     expect(used.filter((k) => !specs.some((s) => covers(s, k))), 'stored keys missing from the registry (vault.ts)').toEqual([]);
   });
 
-  it('lists every registered store, with its age, in docs/privacy.md', () => {
+  it('lists every registered store, with its age, in docs/privacy.md, and a retired one as retired', () => {
     const doc = readFileSync('docs/privacy.md', 'utf8');
-    for (const s of STORES) expect(doc, s.key).toContain(`\`${s.key}\``);
+    for (const s of app.stores.values()) {
+      if (s.maxAgeMs > 0) expect(doc, s.key).toContain(`\`${s.key}\``);
+      else expect(doc.split('\n').filter((l) => l.includes(`\`${s.key}\``)).every((l) => /retired/i.test(l)), `${s.key} is retired`).toBe(true);
+    }
   });
 
   it('covers a key by its exact name or by a prefix ending in *', () => {
@@ -55,6 +58,15 @@ describe('the sweep', () => {
     await sweep(NOW + 7 * DAY);
     expect(ls.getItem('stratum.gaps')).toBeNull();
     expect(ls.getItem('stratum.level')).toBe('3');
+  });
+
+  it('ages the heard-packet log, whose rows are arrays with their time first', async () => {
+    const row = (at: number) => [at, 1, 'family', 3, ''];
+    ls.setItem('stratum.heardlog', JSON.stringify([row(NOW - 30 * DAY), row(NOW - DAY)]));
+    await sweep(NOW);
+    expect(JSON.parse(ls.getItem('stratum.heardlog')!)).toEqual([row(NOW - DAY)]);
+    await sweep(NOW + 8 * DAY);
+    expect(ls.getItem('stratum.heardlog')).toBeNull();
   });
 });
 
@@ -81,7 +93,9 @@ describe('keys at rest and the wipe', () => {
     for (const s of STORES.filter((s) => !s.key.startsWith('idb:'))) ls.setItem(s.key.replace('*', '202'), '1');
     ls.setItem('stratum.unlisted', '1');
     ls.setItem('other.app', '1');
+    app.listening = true; // nothing heard after the wipe may write a log back: it stops listening first
     await app.burn();
+    expect(app.listening).toBe(false);
     expect(Object.keys(ls)).toEqual(['other.app']);
   });
 });

@@ -7,7 +7,7 @@ export default {
   tiers: 'Odds at',
   caption: 'Odds of being cut at {tier}, by level ({label})',
   level: 'Level {level}',
-  mine: '(your level)',
+  mine: 'You',
   noData: 'no data yet',
   evidence: '{cuts} of {events} observed events cut',
   evidenceOne: '{cuts} of 1 observed event cut',

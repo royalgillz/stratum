@@ -7,6 +7,7 @@ import { TYPES, type Decoded } from '../core/packet/codec.ts';
 import type { FanReading } from '../core/air/fan.ts';
 import type { Tier } from '../core/contracts.ts';
 import type { Reading } from '../core/tracker/tracker.ts';
+import { icon } from '../shared/icons.ts';
 import { GLYPH, esc } from '../shared/tiercard.ts';
 import { $, app, clock, store, type AppEvents, type Heard, type Noise, type Paused } from './app.ts';
 import { t } from './i18n.ts';
@@ -122,9 +123,9 @@ export function holder(say: (state: string) => void, ms = HOLD_MS) {
  *  heard once and stay on the banner until Seen. */
 export type Kind = 'RED' | 'AMBER' | 'FAN' | 'NEED' | 'PUBLIC' | 'NOISE';
 /** One alert from start to end (Unix ms); `to` is unset while it is still on. `paused`: it ended because listening
- *  paused, so `to` is when the phone stopped hearing, not when the alert stopped. `text` and `act`: a message heard
- *  once, and its "Do now" state. */
-export interface Episode { kind: Kind; from: number; to?: number; seen: boolean; paused?: boolean; text?: string; act?: DoState }
+ *  paused (`stopped`: because the user tapped Stop), so `to` is when the phone stopped hearing, not when the alert
+ *  stopped. `text` and `act`: a message heard once, and its "Do now" state. */
+export interface Episode { kind: Kind; from: number; to?: number; seen: boolean; paused?: boolean; stopped?: boolean; text?: string; act?: DoState }
 const RANK: Record<Kind, number> = { RED: 0, FAN: 1, NEED: 2, AMBER: 3, PUBLIC: 4, NOISE: 5 };
 const KEEP = 20;
 
@@ -151,9 +152,9 @@ export function once(log: Episode[], kind: 'NEED' | 'PUBLIC', text: string, act:
   trim(log);
 }
 
-/** Listening paused at `at`: every alert still on ends there, since nothing after it was heard. */
-export function pause(log: Episode[], at: number) {
-  for (const e of log) if (e.to === undefined) Object.assign(e, { to: at, paused: true });
+/** Listening paused (or, `stopped`, was stopped) at `at`: every alert still on ends there, since nothing after it was heard. */
+export function pause(log: Episode[], at: number, stopped = false) {
+  for (const e of log) if (e.to === undefined) Object.assign(e, { to: at, paused: true }, stopped && { stopped });
 }
 
 /** The banner's episode: the worst one still on (or heard once) and not seen, else the latest one that ended unseen. */
@@ -251,7 +252,7 @@ export function mountAlerts() {
   const act = $('#alertBannerDo'), status = $('#statusLine');
   // One voice: the inbox and the fan line stop speaking for themselves; the tier line too, once listening (before
   // that it still says why the microphone did not open).
-  for (const id of ['#inbox', '#fan']) $(id)?.setAttribute('aria-live', 'off');
+  for (const id of ['#inbox', '#fan', '#relayCount']) $(id)?.setAttribute('aria-live', 'off'); // relaying: the status line only (CUES)
   app.on('listening', (on) => { if (on) $('#tier')?.setAttribute('aria-live', 'off'); });
 
   const render = () => {
@@ -262,10 +263,11 @@ export function mountAlerts() {
     const html = heard ? esc(e.text!) : on ? esc(onLine(e)).replace(/^([●▲■○]) /, '<span aria-hidden="true">$1</span> ') : `${glyph(e.kind)}${esc(historyLine(e))}`;
     if (text.innerHTML !== html) text.innerHTML = html;
     banner.dataset.tier = !(on || heard) ? '' : e.kind === 'AMBER' ? 'AMBER' : e.kind === 'NOISE' || e.kind === 'PUBLIC' ? '' : 'RED';
+    banner.dataset.kind = on && !heard ? e.kind : ''; // a hum tier still on: the Listen card below says the same (shell.css)
     const a = e.act ?? ACT[e.kind];
     act.textContent = (on || heard) && a ? doNow(a) : '';
     act.hidden = !act.textContent;
-    when.textContent = heard ? t('alerts.when.heard', { time: hm(e.from) }) : e.paused ? t('alerts.when.paused', { time: hm(e.to!) })
+    when.textContent = heard ? t('alerts.when.heard', { time: hm(e.from) }) : e.paused ? t(e.stopped ? 'alerts.when.stopped' : 'alerts.when.paused', { time: hm(e.to!) })
       : !on ? t('alerts.when.ended') : t(e.kind === 'RED' || e.kind === 'FAN' ? 'alerts.when.repeat' : 'alerts.when.on', { time: hm(e.from) });
   };
   /** After each reading or fan state: the episodes, the cue, the 30 s repeat (buzz, flash and a pulse on the banner). */
@@ -300,6 +302,7 @@ export function mountAlerts() {
   let saidTier: Tier | undefined, first = false;
   app.on('listening', (on) => (first = on));
   const hold = holder((s) => {
+    if (s === 'IDLE') return; // stopped: a state still waiting to be said is dropped, never said after the Stop
     const { line, better } = heldLine(saidTier, s, first);
     if (isTier(s)) saidTier = s;
     first = false;
@@ -321,18 +324,21 @@ export function mountAlerts() {
     if (document.hidden) void noticeNow(true);
   });
   app.on('resumed', () => void noticeNow(false));
-  // Stop listening: as at a pause, nothing is heard after it, so no alert is shown as still on.
+  // Stop listening: as at a pause, nothing is heard after it, so no alert is shown as still on, and a state still
+  // waiting to be said is not said. The tier line speaks for itself again (a later Start that fails says why there).
   app.on('listening', (on) => {
     if (on) return;
     tier = fan = saidTier = undefined;
-    pause(log, Date.now());
+    hold('IDLE');
+    $('#tier')?.setAttribute('aria-live', 'polite');
+    pause(log, Date.now(), true);
     render();
   });
 
   // The send path's cues (CUES).
   app.on('sent', () => buzz(CUES.sent.buzz));
   app.on('relaying', (on) => {
-    status.textContent = on ? t('alerts.relaying') : '';
+    status.innerHTML = on ? `${icon('relay', 16)}<span>${esc(t('alerts.relaying'))}</span>` : '';
     status.hidden = !on;
   });
   app.on('noise', (n: Noise) => {
@@ -350,10 +356,11 @@ export function mountAlerts() {
     if (d.type === TYPES.NEED) { once(log, 'NEED', arrivalLine(d), 'NEED', at); render(); }
     count();
   });
-  // Public alerts: forgeable, so shown on the banner and said, never buzzed; each distinct sending phone is counted.
+  // Public alerts: forgeable, so shown on the banner and said, never buzzed; each distinct sending phone is counted, per
+  // UTC day (a phone's public member changes daily, so one phone is never counted twice across midnight).
   const phones = new Map<string, Set<number>>();
   app.on('packet', ({ decoded: d, at, own }: Heard) => {
-    const key = `${d.type}:${d.payload.code}:${d.payload.level}:${d.payload.sector}`, set = phones.get(key) ?? new Set<number>();
+    const key = `${Math.floor(d.minute / 1440)}:${d.type}:${d.payload.code}:${d.payload.level}:${d.payload.sector}`, set = phones.get(key) ?? new Set<number>();
     const c = publicCue(d, Boolean(own), set.size + Number(!set.has(d.payload.member)), at);
     if (!c) return;
     phones.set(key, set.add(d.payload.member));

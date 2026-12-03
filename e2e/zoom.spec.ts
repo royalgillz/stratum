@@ -1,5 +1,5 @@
 // The phone shell at every size, 200% zoom included (the zoom200 project): the bottom tab bar never overlaps its
-// labels and keeps 48 px targets, the send status shrinks so it stops covering the screen, label chips stay readable.
+// labels and keeps 48 px targets, the send status steps out of the way without losing a word, label chips stay readable.
 import { expect, test } from '@playwright/test';
 import { expectSoundLayout, expectTabBar } from './layout.ts';
 
@@ -32,25 +32,28 @@ test('the tab bar: icon over label, 48 px, no overlap or cut label on any tab; a
   await expect(page.getByRole('tab', { name: 'Odds' })).toHaveAttribute('aria-selected', 'true');
 });
 
-test('the send status shrinks to one line a few seconds after it changes; a failure keeps its size', async ({ page }) => {
+test('the send status leaves its spot over the screen a few seconds after it changes, every word kept; a failure stays in view', async ({ page }) => {
   await page.clock.install();
   await page.goto('/src/phone/#report', { waitUntil: 'domcontentloaded' });
   const sent = page.locator('#sent');
   const say = (text: string, cls = '') => sent.evaluate((e, [t, c]) => { e.setAttribute('class', c); e.textContent = t; }, [text, cls] as const);
-  await say('⏳ Sending "People coughing or sick" to everyone nearby… keep the phone still.');
-  const tall = (await sent.boundingBox())!.height;
+  const how = () => sent.evaluate((e) => ({ position: getComputedStyle(e).position, cut: e.scrollWidth > e.clientWidth }));
+  const aboveBar = async () => {
+    const box = (await sent.boundingBox())!, bar = (await page.locator('.tabs').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1); // above the tab bar, not under it
+  };
+  await say('Played "People coughing or sick" out loud at 10:42. Phones within a few metres that are listening will get it. Heard relayed, 1 hop (not verified), 10:42 · LIVE.');
+  expect(await how()).toEqual({ position: 'sticky', cut: false });
+  await aboveBar();
   await page.clock.fastForward(5000);
   await expect(sent).toHaveClass(/small/);
-  const small = (await sent.boundingBox())!.height;
-  expect(small).toBeLessThan(tall);
-  expect(small).toBeLessThanOrEqual(0.1 * page.viewportSize()!.height + 8); // about one line, also at 200% zoom
-  const box = (await sent.boundingBox())!, bar = (await page.locator('.tabs').boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1); // above the tab bar, not under it
-  await say('✔ Sent "People coughing or sick" to everyone nearby at 10:42.');
-  await expect(sent).not.toHaveClass(/small/); // a change shows in full again
-  await say('✖ Not sent: sound is blocked. Tap Send again.', 'err');
+  expect(await how(), 'in the page under the cards, nothing cut off').toEqual({ position: 'static', cut: false });
+  await say('Played "People coughing or sick" out loud at 10:43.');
+  await expect(sent).not.toHaveClass(/small/); // a change shows in view again
+  await say('Not sent: sound is blocked. Tap Send again.', 'err');
   await page.clock.fastForward(5000);
-  expect((await sent.boundingBox())!.height).toBeGreaterThan(small); // the reason stays readable
+  expect(await how()).toEqual({ position: 'sticky', cut: false }); // the reason stays in view
+  await aboveBar();
   await expectSoundLayout(page);
 });
 

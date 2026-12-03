@@ -54,7 +54,7 @@ test('Remove everything leaves no STRATUM data but the offline copy, and the app
   expect(caches.length).toBeGreaterThan(0);
 
   const wipe = page.getByRole('button', { name: 'Remove everything STRATUM keeps on this phone' });
-  await expect(page.locator('#set-protect')).toContainText('It is not a forensic wipe of the phone.');
+  await expect(page.locator('#set-wipe')).toContainText('It is not a forensic wipe of the phone.');
   await expectSoundLayout(page);
   page.once('dialog', (d) => void d.dismiss());
   await wipe.click();

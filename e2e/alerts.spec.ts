@@ -65,6 +65,8 @@ test.describe('alert surface', () => {
       await page.getByRole('tab', { name: tab }).click();
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await expect(banner).toBeVisible();
+      // On Listen the tier card under the banner says the same Do now line; a short screen keeps the banner to one line.
+      await expect(page.locator('#alertBannerDo')).toBeVisible({ visible: tab !== 'Listen' && page.viewportSize()!.height > 500 });
       await bannerInView(page);
       await expectSoundLayout(page);
     }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { expectSoundLayout, expectTabBar, FIRST_VISIT } from './layout.ts';
+import { expectFocusNotObscured, expectSoundLayout, expectTabBar, FIRST_VISIT } from './layout.ts';
 
 const VISIBLE_TABS = [
   ['Listen', 'Listen to the grid'],
@@ -212,15 +212,16 @@ test.describe('phone page', () => {
     // Chrome's fake microphone plays a beep, not grid hum: the honest answer is NO HUM or calibrating.
     await expect(page.locator('#tier')).toHaveText(/NO HUM|Calibrating/, { timeout: 15_000 });
     await expect(page.locator('#relayCount')).toHaveText('Passed on 0 messages this session · LIVE');
-    await expect(btn).toHaveAttribute('aria-pressed', 'true');
+    await expect(btn).not.toHaveAttribute('aria-pressed'); // the label says the state: "Stop listening, pressed" would read as stop being on
     await expect(btn).toBeFocused(); // never natively disabled, so focus stays on it
     await expect(page.getByRole('list', { name: 'Status' })).toContainText('Listening');
     await expect(page.locator('#levelWord')).toHaveText('Unknown'); // never Safe without a heard hum
     await expect(btn).toHaveText('Stop listening');
     await btn.click();
     await expect(btn).toHaveText('Start listening');
-    await expect(btn).toHaveAttribute('aria-pressed', 'false');
+    await expect(btn).not.toHaveAttribute('aria-pressed');
     await expect(btn).toBeFocused();
+    await expect(page.locator('#tier')).toHaveText('Not listening'); // stopped by the user: not "yet"
     await expect(page.locator('#levelWord')).toHaveText('Unknown');
     await expect(page.getByRole('list', { name: 'Status' })).toContainText('Not listening');
     await expectSoundLayout(page);
@@ -254,6 +255,17 @@ test.describe('Listen card', () => {
     const word = await box('#tier'), bar = await box('.tabs');
     expect(word.y + word.height).toBeLessThanOrEqual(bar.y);
     if (vh >= 600) expect((await box('#tierCard')).y).toBeLessThan(0.4 * vh); // "Your level" is one line above it
+    await expectSoundLayout(page);
+  });
+
+  test('at RED the banner on Listen keeps to its alert and Seen, so the tier card still starts in the top 40%', async ({ page }) => {
+    const vh = page.viewportSize()!.height;
+    await listening(page);
+    for (const t of ['GREEN', 'RED', 'RED']) await fire(page, reading(t, t === 'RED' ? -200 : -10));
+    await expect(page.locator('#alertBanner')).toBeVisible();
+    await expect(page.locator('#alertBannerDo')).toBeHidden(); // the card below says the same Do now line
+    await expect(page.locator('#doNow')).toHaveText('Do now: Fill water, charge what you can and keep a torch at hand.');
+    if (vh >= 600) expect((await page.locator('#tierCard').boundingBox())!.y).toBeLessThan(0.4 * vh); // "Your level" is one line above it
     await expectSoundLayout(page);
   });
 
@@ -350,6 +362,9 @@ test.describe('first visit', () => {
     await expect(card.getByRole('link', { name: 'judge mode' })).toHaveAttribute('href', '/src/district/judge.html');
     // The laptop hint shows only on a wide screen, where a judge has opened the phone page by mistake.
     await expect(card.getByText('On a laptop?')).toBeVisible({ visible: page.viewportSize()!.width >= 900 });
+    // The tier card (the onboarding itself) keeps the top 40% of the screen; the first-run card comes after it.
+    expect((await page.locator('#tierCard').boundingBox())!.y).toBeLessThan(0.4 * page.viewportSize()!.height);
+    expect((await card.boundingBox())!.y).toBeGreaterThan((await page.locator('#tierCard').boundingBox())!.y);
     await expectSoundLayout(page);
     // Only on Listen.
     await page.getByRole('tab', { name: 'Report' }).click();
@@ -394,6 +409,13 @@ test.describe('settings sheet', () => {
     await sheet.getByRole('button', { name: 'Close settings' }).click();
     await expect(sheet).toBeHidden();
     await expect(open).toBeFocused();
+  });
+
+  test('inside the sheet, no focused control hides under its sticky header', async ({ page }) => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close settings' }).focus();
+    await expectFocusNotObscured(page, 40); // focus cycles inside the sheet: 40 stops go round it at least once
   });
 
   test('Listen and alerts: Vibrate as a whole 48 px row, what each buzz feels like, and the fan test log', async ({ page }) => {

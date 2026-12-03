@@ -57,8 +57,8 @@ test.describe('cut odds on the Listen tab', () => {
     await expect(row).toHaveText('Cut odds: level 5, no data yet'); // the past event never reached RED
     await expectSoundLayout(page);
     await page.getByRole('tab', { name: 'Odds' }).click();
-    await page.getByRole('button', { name: '▲ AMBER' }).click();
-    await expect(page.locator('.odds-row.mine')).toContainText('Level 5 (your level)67% 1 of 1 observed event cut');
+    await page.getByRole('button', { name: 'AMBER', exact: true }).click();
+    await expect(page.locator('.odds-row.mine')).toContainText(/Level 5 You\s*67%\s*1 of 1 observed event cut/);
   });
 });
 
@@ -88,7 +88,7 @@ test.describe('Odds screen', () => {
     await expect(rows).toHaveCount(6);
     await expect(page.locator('.odds-cap')).toHaveText('Odds of being cut at ▲ AMBER, by level (LIVE)');
     await expect(rows.filter({ hasText: 'no data yet' })).toHaveCount(6); // never 50% with no event seen
-    await expect(page.locator('.odds-row.mine')).toContainText('Level 5 (your level)');
+    await expect(page.locator('.odds-row.mine')).toContainText('Level 5 You');
     expect((await rows.first().boundingBox())!.y, 'the rows start on the first screen').toBeLessThan(page.viewportSize()!.height);
 
     await fire(page, 'reading', reading('GREEN'));
@@ -97,14 +97,14 @@ test.describe('Odds screen', () => {
     await fire(page, 'reading', reading('GREEN'));
     await page.clock.fastForward('11:00');
     await fire(page, 'reading', reading('GREEN'));
-    const amber = page.getByRole('button', { name: '▲ AMBER' }), red = page.getByRole('button', { name: '■ RED' });
+    const amber = page.getByRole('button', { name: 'AMBER', exact: true }), red = page.getByRole('button', { name: 'RED', exact: true }); // the shapes are not part of the names
     await expect(amber).toHaveAttribute('aria-pressed', 'true');
     await red.click();
     await expect(red).toHaveAttribute('aria-pressed', 'true');
     await expect(red).toBeFocused(); // redrawn, focus kept on the choice
     await expect(page.locator('.odds-cap')).toHaveText('Odds of being cut at ■ RED, by level (LIVE)');
     const mine = page.locator('.odds-row.mine');
-    await expect(mine).toContainText('67% 1 of 1 observed event cut');
+    await expect(mine).toContainText(/67%\s*1 of 1 observed event cut/);
     await expect(mine.locator('.bar-fg')).toHaveAttribute('width', '67');
     const tint = await mine.evaluate((e) => getComputedStyle(e).backgroundColor);
     expect(tint).not.toBe(await rows.first().evaluate((e) => getComputedStyle(e).backgroundColor));

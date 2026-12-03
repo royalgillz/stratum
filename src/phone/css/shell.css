@@ -16,9 +16,10 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; } /* author display rules (label) must not unhide */
-/* --tabbar-h and --banner-h: the bottom bar's height (it wraps at 200% zoom) and the alert banner's, kept by phone.ts;
-   scrolled-to content, a focused control included, lands between them. */
-html { --tabbar-h: 64px; --banner-h: 0px; scroll-padding: calc(var(--banner-h) + 8px) 0 calc(var(--tabbar-h) + 8px); }
+/* --tabbar-h, --banner-h and --status-h: the bottom bar's height (it wraps at 200% zoom), the alert banner's and the
+   status line's under it (0 while hidden), kept by phone.ts; scrolled-to content, a focused control included, lands
+   between them. */
+html { --tabbar-h: 64px; --banner-h: 0px; --status-h: 0px; scroll-padding: calc(var(--banner-h) + var(--status-h) + 8px) 0 calc(var(--tabbar-h) + 8px); }
 body {
   font-family: var(--font); margin: 0 auto; max-width: 34rem; color: var(--fg); background: var(--bg); line-height: 1.5;
   padding: 0 max(var(--space-4), env(safe-area-inset-right)) calc(var(--tabbar-h) + var(--space-6)) max(var(--space-4), env(safe-area-inset-left));
@@ -71,8 +72,11 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 #alertBannerWhen { flex-basis: 100%; margin-top: 0; font-size: var(--step--1); }
 /* While this phone passes a message on (alerts.ts): one status line under the banner, held at the top like it, so it is
    in view wherever the screen is scrolled when a sound the user did not tap for starts. */
-.statusline { position: sticky; top: var(--banner-h); z-index: 2; margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font-weight: 600; }
+.statusline { position: sticky; top: var(--banner-h); z-index: 2; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-3); background: var(--accent-bg); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow-1); font-weight: 600; } /* its own look: never read as the header of the card under it */
+.statusline .icon { flex: none; }
 @media (max-height: 500px) { #alertBannerWhen, #alertBannerDo { display: none; } } /* a short screen (200% zoom): the banner keeps to its alert and Seen */
+/* On Listen a hum tier's banner keeps to its alert and Seen: the tier card below says the same word and Do now line. */
+body:has(#screen-listen:not([hidden])) .banner:is([data-kind=RED], [data-kind=AMBER]) :is(#alertBannerDo, #alertBannerWhen) { display: none; }
 #seenBtn { min-width: 88px; font-weight: 700; }
 .banner.again { animation: again var(--dur-slow) var(--ease-out); } /* each 30 s repeat; 0 ms under reduced motion */
 @keyframes again { from { box-shadow: 0 0 0 6px var(--red); } to { box-shadow: 0 0 0 0 transparent; } }
@@ -98,6 +102,8 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 /* Settings: a bottom sheet over the page. */
 .sheet { width: min(100%, 34rem); max-width: 100%; max-height: 88vh; margin: auto auto 0; padding: 0 var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom)); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; overflow-y: auto; }
 .sheet::backdrop { background: rgb(0 0 0 / 0.6); }
+/* The sticky head is one 48 px row at every zoom: a control scrolled into view (Shift+Tab) lands below it. */
+.sheet { scroll-padding-top: 4rem; }
 .sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--space-4)); padding: var(--space-1) var(--space-2) 0 var(--space-4); background: var(--surface-2); border-bottom: 1px solid var(--line); }
 .sheet-head h2 { margin: 0; }
 .sheet section { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }

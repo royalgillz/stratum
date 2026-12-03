@@ -39,7 +39,7 @@ export const CODEBOOK: readonly Readonly<Entry>[] = Object.freeze(([
   { code: 0x31, type: 'ROUTE', label: 'Tunnel flooded or blocked here', icon: 'route-blocked', keys: ALERT },
 ] satisfies Entry[]).map((e) => Object.freeze(e)));
 
-export const HEARD_YOU = 0x01, ON_MY_WAY = 0x02;
+export const HEARD_YOU = 0x01, ON_MY_WAY = 0x02, MEDICINE = 0x20;
 
 export interface Choice { member: number; level: number; sector: number; power: boolean; count: string; to: KeyChoice }
 

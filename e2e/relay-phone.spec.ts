@@ -1,18 +1,27 @@
 import { expect, test, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { publicKeys } from '../src/core/packet/keys.ts';
-import { expectSoundLayout } from './layout.ts';
+import { expectFocusNotObscured, expectSoundLayout } from './layout.ts';
 
-/** Records each sound this phone plays: [start, end] on the audio clock. */
+const SPEAK_LEAD_MS = 1000; // src/phone/send.ts (not imported: it pulls in the browser-only app module)
+
+/** Records each sound this phone plays: [start, end] on the audio clock; `startedAt`, when each started, and `shownAt`,
+ *  when the status line last came into view (page time). */
 const recordOnAir = (page: Page) => page.addInitScript(() => {
-  const w = window as unknown as { onAir: [number, number][] };
+  const w = window as unknown as { onAir: [number, number][]; startedAt: number[]; shownAt: number };
   w.onAir = [];
+  w.startedAt = [];
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...a: Parameters<typeof start>) {
     const t = this.context.currentTime;
     w.onAir.push([t, t + this.buffer!.duration]);
+    w.startedAt.push(performance.now());
     return start.apply(this, a);
   };
+  new MutationObserver(() => {
+    const line = document.getElementById('statusLine');
+    if (line && !line.hidden && !w.shownAt) w.shownAt = performance.now();
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
 });
 const onAir = (page: Page) => page.evaluate(() => (window as unknown as { onAir: unknown[] }).onAir.length);
 
@@ -65,7 +74,7 @@ for (const mode of ['Off', 'Receive only'] as const) {
   });
 }
 
-test('with Pass on on, a heard message is played on, and a status line in view says so while it plays', async ({ page }) => {
+test('with Pass on on, a heard message is played on, and a status line in view says so a second before the sound and while it plays', async ({ page }) => {
   await recordOnAir(page);
   await page.clock.install();
   await page.goto('/src/phone/?test#report', { waitUntil: 'domcontentloaded' });
@@ -80,6 +89,28 @@ test('with Pass on on, a heard message is played on, and a status line in view s
   await page.clock.resume();
   await expect(chip).toBeHidden({ timeout: 10_000 });
   expect(await onAir(page)).toBe(1);
+  // Said before the tones, as an own send's "Sending" is: a screen reader never talks over them (U21).
+  const t = await page.evaluate(() => {
+    const w = window as unknown as { startedAt: number[]; shownAt: number };
+    return { startedAt: w.startedAt, shownAt: w.shownAt };
+  });
+  expect(t.startedAt[0] - t.shownAt).toBeGreaterThanOrEqual(SPEAK_LEAD_MS - 1);
+});
+
+test('while the status line shows, a focused control never hides under it or the banner (Shift+Tab through Report)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const add = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: [EventListenerOrEventListenerObject | null, (boolean | AddEventListenerOptions)?]) {
+      if (type === 'relaying') (window as unknown as { relayApp: EventTarget }).relayApp = this;
+      return add.call(this, type, ...rest);
+    };
+  });
+  await page.goto('/src/phone/#report', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => (window as unknown as { relayApp: EventTarget }).relayApp.dispatchEvent(new CustomEvent('relaying', { detail: true })));
+  await expect(page.locator('#statusLine')).toBeVisible();
+  await expect(page.locator('#statusLine svg[aria-hidden=true]')).toHaveCount(1); // its own icon, not a card's header
+  await expectFocusNotObscured(page);
+  await expectSoundLayout(page);
 });
 
 test('with Pass on on, the Listen tab counts each message this phone passes on while listening', async ({ page }) => {

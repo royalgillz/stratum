@@ -64,8 +64,8 @@ describe('send status line', () => {
     expect(statusText({ ...base, self: 'heard' })).toContain('Your phone heard its own send.');
     expect(statusText({ ...base, self: 'not-heard' })).toContain('Your phone did not hear its own send: check the volume, silent mode or Bluetooth.');
     expect(statusText({ ...base, self: 'not-checked' })).toContain('Not checked whether your phone heard its own send');
-    expect(statusText({ ...base, echo: { hops: 1, at } })).toMatch(/Heard relayed, 1 hop, .+ · LIVE\.$/);
-    expect(statusText({ ...base, echo: { hops: 2, at } })).toMatch(/Heard relayed, 2 hops, /);
+    expect(statusText({ ...base, echo: { hops: 1, at } })).toMatch(/Heard relayed, 1 hop \(not verified\), .+ · LIVE\.$/); // anyone can set the hop byte
+    expect(statusText({ ...base, echo: { hops: 2, at } })).toMatch(/Heard relayed, 2 hops \(not verified\), /);
     const replies = [{ member: 4, code: HEARD_YOU }, { member: 5, code: ON_MY_WAY }, { member: 4, code: ON_MY_WAY }];
     expect(statusText({ ...base, replies: replies.slice(0, 1) })).toMatch(/Heard by 1 family phone · LIVE\.$/);
     expect(statusText({ ...base, replies })).toMatch(/Heard by 2 family phones · LIVE\.$/);

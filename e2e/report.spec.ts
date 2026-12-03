@@ -37,6 +37,10 @@ test('level and sector are segmented controls, 44 px each, moved by arrow keys a
   const level = page.getByRole('group', { name: 'Level' }), sector = page.getByRole('group', { name: 'Sector' });
   await expect(level.getByRole('radio')).toHaveCount(6);
   await expect(sector.getByRole('radio')).toHaveCount(4);
+  // No other screen's styles reach these fieldsets: no frame around the segments, and nothing clips a focus ring.
+  for (const f of await page.locator('fieldset.seg').all()) {
+    expect(await f.evaluate((e) => [getComputedStyle(e).overflow, getComputedStyle(e).borderTopWidth])).toEqual(['visible', '0px']);
+  }
   for (const l of await page.locator('.seg label').all()) {
     const b = (await l.boundingBox())!;
     expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
@@ -255,7 +259,7 @@ test.describe('report screen', () => {
     await page.waitForTimeout(300);
     await expect(sent).not.toContainText('relayed');
     await hear(bytes.map((v, i) => (i === 16 ? v - 1 : v))); // one neighbour passed it on
-    await expect(sent).toContainText(/Heard relayed, 1 hop, .+ · LIVE\./);
+    await expect(sent).toContainText(/Heard relayed, 1 hop \(not verified\), .+ · LIVE\./);
 
     const keys = (await deriveKeys(words, 'family')) as KeySet;
     const member = Number(await page.evaluate(() => localStorage.getItem('stratum.member')));

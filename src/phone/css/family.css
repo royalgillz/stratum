@@ -34,9 +34,11 @@
 #inbox .list { margin: 0; }
 #leave, #wipe { color: var(--red); border: 2px solid var(--red); background: none; font-weight: 700; }
 #leave { margin: var(--space-5) 0 var(--space-2); }
-.threat { margin: var(--space-4) 0; font-size: var(--step--1); }
-/* The lock and the PIN forms. */
+#screen-family .threat { margin: var(--space-4) 0; font-size: var(--step--1); }
+/* The lock and the PIN forms. A locked Settings section is hidden, not left looking live while it does nothing: Protect
+   (with its PIN field), About and the wipe stay. */
 #famLock { border: 2px solid var(--fg); }
+#settings > section[inert] { display: none; }
 .pinform { display: flex; flex-wrap: wrap; align-items: end; gap: 0 var(--space-2); }
 .pinform label { flex-wrap: wrap; flex: 1 1 10rem; margin-right: 0; }
 .pinform input { width: 100%; min-width: 0; padding: 0 8px; color: var(--fg); background: var(--surface-2); border: 1px solid var(--muted); border-radius: var(--radius); }

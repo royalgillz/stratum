@@ -80,6 +80,15 @@ describe('phones heard sending a public alert', () => {
     expect(heardFrom(seen, hold(4))).toBe(' · heard from 2 phones (can be faked)');
     expect(heardFrom(seen, pkt(1, T, { type: TYPES.REPORT }))).toBe(''); // only the public alerts are counted
   });
+
+  it('counts each UTC day on its own (a public member changes daily), and never this phone\'s own send', () => {
+    const seen = new Map<string, Set<number>>();
+    const hold = (member: number, minute: number) => pkt(member, minute, { type: TYPES.HOLD_WATER, keySet: 'public', public: true, payload: { member, code: 0x30, level: 5, sector: 0, flags: 0, value: 0 } });
+    const midnight = Math.ceil(T / 1440) * 1440;
+    expect(heardFrom(seen, hold(9, midnight - 1))).toBe(' · heard from 1 phone (can be faked)');
+    expect(heardFrom(seen, hold(17, midnight))).toBe(' · heard from 1 phone (can be faked)'); // the same phone the next day
+    expect(heardFrom(seen, hold(30, midnight + 1), true)).toBe(' · heard from 1 phone (can be faked)'); // own: not counted
+  });
 });
 
 describe('inbox lines', () => {
@@ -118,9 +127,10 @@ describe('replies', () => {
   it('counts distinct replying members; a NEED with someone coming says how many are on the way', () => {
     const ON_MY_WAY = 0x02;
     expect(replyLine(false, undefined, ON_MY_WAY)).toBe('');
-    expect(replyLine(false, new Map([[5, 0x01], [6, 0x02]]), ON_MY_WAY)).toBe('Heard by 2');
-    expect(replyLine(true, new Map([[5, 0x01], [6, 0x02], [7, 0x02]]), ON_MY_WAY)).toBe('heard, 2 on the way');
-    expect(replyLine(true, new Map([[5, 0x01]]), ON_MY_WAY)).toBe('Heard by 1');
+    expect(replyLine(false, new Map([[5, 0x01], [6, 0x02]]), ON_MY_WAY)).toBe('Heard by 2 family phones');
+    expect(replyLine(true, new Map([[5, 0x01], [6, 0x02], [7, 0x02]]), ON_MY_WAY)).toBe('Heard by 3 family phones, 2 on the way');
+    expect(replyLine(true, new Map([[5, 0x02]]), ON_MY_WAY)).toBe('Heard by 1 family phone, 1 on the way');
+    expect(replyLine(true, new Map([[5, 0x01]]), ON_MY_WAY)).toBe('Heard by 1 family phone');
   });
 });
 
@@ -130,6 +140,7 @@ describe('what this phone keeps', () => {
     expect(line('stratum.words')).toBe('Family words, if you choose to keep them: until you leave the family, off unless you turn it on');
     expect(line('stratum.gaps')).toBe('Listening log: when listening stopped and started (latest 20): up to 7 days');
     expect(line('stratum.level')).toBe('Your level (Report): until you change it');
+    expect(keepsFor(app.stores.get('stratum.secret')!)).toMatch(/: until you remove everything$/); // nothing else changes it
     expect(keepsFor({ key: 'idb:x/y', holds: 'Plain words from another screen', maxAgeMs: 86_400_000 / 2, on: { hollow: true, shelter: false } })).toBe('Plain words from another screen: up to 12 hours');
     expect(app.stores.get('stratum.member')).toBeDefined();
   });

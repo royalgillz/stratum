@@ -1,11 +1,13 @@
 // Breath Count (problem 10): a breath counter, not a medical device. Every live count gives the counter-only output
 // (the number, no colour, no advice). The WHO-chart classifier (src/core/care/breath.ts) runs only on the Hollow's
-// scripted fictional count, "Try Ana's count", labelled SIMULATED (D-16). Outside src/core.
+// scripted fictional count, "Try Ana's count", labelled SIMULATED (D-16), never beside a live count, and nothing it
+// works out leaves the phone: Ana's request is the plain codebook "Medicine" need. Outside src/core.
 import { classify, DISCLAIMER, needRequest, type BreathResult } from '../../core/care/breath.ts';
 import { TYPES } from '../../core/packet/codec.ts';
 import { esc, tierCard, type CardTier } from '../../shared/tiercard.ts';
 import { buzz, COUNT_BUZZ } from '../alerts.ts';
 import { $, app } from '../app.ts';
+import { CODEBOOK, MEDICINE } from '../codebook.ts';
 import { t, time } from '../i18n.ts';
 import { send } from '../send.ts';
 
@@ -102,10 +104,16 @@ export function mountCare(root: HTMLElement) {
   new MutationObserver(showNeeds).observe(root, { attributeFilter: ['hidden'] }); // back from the Report or Family tab
   app.on('family', showNeeds);
 
+  const tryAna = $<HTMLButtonElement>('#tryAna', root);
+  let ana: BreathResult | null = null; // Ana's scripted result, while it is shown
   start.onclick = () => {
     const taps: number[] = [], t0 = performance.now();
     let said = 60;
     result.hidden = true;
+    // A live count never sits beside Ana's scripted tier card and its medicine advice.
+    $('#anaResult', root).hidden = $('#need', root).hidden = true;
+    ana = null;
+    tryAna.setAttribute('aria-disabled', 'true'); // not disabled: focus rules hold
     start.hidden = true;
     stop.hidden = false;
     tap.hidden = false;
@@ -127,6 +135,7 @@ export function mountCare(root: HTMLElement) {
     };
     stopCount = () => {
       clearInterval(timer);
+      tryAna.removeAttribute('aria-disabled');
       tap.hidden = stop.hidden = true;
       start.hidden = false;
       announce.textContent = ''; // no stale "10 seconds left" left in the page
@@ -150,8 +159,8 @@ export function mountCare(root: HTMLElement) {
   };
 
   // The scripted fictional count: the only place the chart classifies, and every number on it is SIMULATED.
-  let ana: BreathResult | null = null;
-  $<HTMLButtonElement>('#tryAna', root).onclick = () => {
+  tryAna.onclick = () => {
+    if (tryAna.getAttribute('aria-disabled') === 'true') return; // not during a live count
     ana = anaResult();
     const box = $('#anaResult', root), c = ana.classification;
     const tier: CardTier = c === 'RED' || c === 'AMBER' || c === 'GREEN' ? c : 'NO_HUM';
@@ -168,8 +177,8 @@ export function mountCare(root: HTMLElement) {
 
   $<HTMLButtonElement>('#careFamily', root).onclick = () => (location.hash = 'family'); // phone.ts switches tabs on hashchange
   $<HTMLButtonElement>('#request', root).onclick = async (e) => {
-    const btn = e.currentTarget as HTMLButtonElement, sent = $('#careSent', root), need = ana && needRequest(ana);
-    if (!need || btn.getAttribute('aria-disabled') === 'true') return;
+    const btn = e.currentTarget as HTMLButtonElement, sent = $('#careSent', root);
+    if (!ana || !needRequest(ana) || btn.getAttribute('aria-disabled') === 'true') return;
     if (!app.family) {
       sent.className = 'err';
       $('#careFamily', root).hidden = false;
@@ -185,16 +194,21 @@ export function mountCare(root: HTMLElement) {
     unlock.catch(() => {});
     btn.setAttribute('aria-disabled', 'true'); // not disabled: focus stays on the button while it sends
     sent.className = '';
+    const what = CODEBOOK.find((x) => x.code === MEDICINE)!.label;
     try {
+      // The plain "Medicine" need: no tier and no rate from the scripted count goes on air (D-16).
       await send({
         keys: 'family', type: TYPES.NEED,
-        payload: { member: app.member, code: need.code, value: need.value, flags: 0, level: Number(lv()), sector: Number(sc()) },
-      }, { unlock, playing: () => (sent.textContent = t('care.sending', place())) });
+        payload: { member: app.member, code: MEDICINE, value: 0, flags: 0, level: Number(lv()), sector: Number(sc()) },
+      }, {
+        unlock,
+        waiting: (n) => (sent.textContent = t(n === 1 ? 'report.waiting1' : 'report.waitingN', { what, n })),
+        playing: () => (sent.textContent = t('care.sending', place())),
+      });
       sent.textContent = t('care.sentAt', { time: time(Date.now()) });
     } catch (err) {
-      console.error(err);
       sent.className = 'err';
-      sent.textContent = t('care.notSent');
+      sent.textContent = t('report.notSent', { why: (err as Error).message }); // what happened: dropped, no family key, no sound
     } finally {
       btn.removeAttribute('aria-disabled');
     }

@@ -4,7 +4,7 @@ import type { MeshMessage } from '../core/contracts.ts';
 import { NEED_CODES } from '../core/care/breath.ts';
 import { payloadDigest, TYPES, type Decoded, type Payload, type Reject } from '../core/packet/codec.ts';
 import { CONFIRM, type TallyRow } from '../core/tally/tally.ts';
-import { CODEBOOK } from '../phone/codebook.ts';
+import { CODEBOOK, HEARD_YOU, ON_MY_WAY } from '../phone/codebook.ts';
 
 const NAME = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k.replace('_', ' ')]));
 const letter = (sector: number) => String.fromCharCode(65 + sector);
@@ -51,12 +51,20 @@ export function reportText(t: TallyRow, sent: string): { what: string; detail: s
   return { what, detail, cases: `Cases heard by sound: ${t.people ? plural(t.people, 'person', 'people') : 'no count given'} from ${plural(t.senders, 'sender')}. An outbreak estimate (Chapman) needs a clinic list for this sector and who is on both lists; none is live here, so this is the count only.` };
 }
 
+/** A place off District 7's map (levels 1 to 6, sectors A to D): a damaged or made-up packet, never shown as a place. */
+export const offMap = (p: Payload) => p.level < 1 || p.level > 6 || p.sector > 3;
+
 /** The message to inject (family packets heard for the first time only) and a log line that never shows the bytes. */
 export function toMessage(r: Decoded | Reject, bytes: Uint8Array): { message?: MeshMessage; note: string } {
   if ('reject' in r) return { note: `Rejected: ${WHY[r.reject]}` };
   if (r.type === TYPES.LEDGER_HEAD) return { note: `Public ledger digest ${payloadDigest(r.payload)} ${UNVERIFIED}: not a family message` }; // no sender: all six bytes are digest
   const what = `${NAME[r.type]} from member ${r.payload.member}`;
   if (r.public) return { note: `Public ${what} ${UNVERIFIED}: not a family message, not added to the board` };
+  // A tapped reply is not an "I am OK": it carries no place (level 0 when none is chosen) and must not move the member.
+  if (r.type === TYPES.OK && (r.payload.code === HEARD_YOU || r.payload.code === ON_MY_WAY)) {
+    return { note: `Reply "${CODEBOOK.find((e) => e.code === r.payload.code)!.label}" from member ${r.payload.member}: not added to the board` };
+  }
+  if (offMap(r.payload)) return { note: `Rejected: ${what} is off the District 7 map (levels 1 to 6, sectors A to D)` };
   if (r.duplicate) return { note: `Repeat of ${what}, heard ${r.timesHeard} times: already on the board` };
   return {
     message: { at: 0, bytes, heard: { type: r.type, keySet: r.keySet, minute: r.minute, payload: r.payload, label: 'LIVE' } },

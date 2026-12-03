@@ -10,7 +10,7 @@ import { openMic } from '../audio/mic.ts';
 import { createModem } from '../audio/modem.ts';
 import { icon } from '../shared/icons.ts';
 import { GLYPH } from '../shared/tiercard.ts';
-import { changeLine, heardAt, needText, rankNeeds, REJECTED, reportText, toMessage, type Need } from './gateway.ts';
+import { changeLine, heardAt, needText, offMap, rankNeeds, REJECTED, reportText, toMessage, type Need } from './gateway.ts';
 import { DEMO, levelRows, mapSvg, RULE, VIEWBOX, type Rule } from './map.ts';
 import { LEVEL_NAMES, SECTOR_NOTES } from './names.ts';
 import { badges, NOISE, PROBLEMS, show, ZERO_BY_RULE } from './problems.ts';
@@ -399,7 +399,7 @@ async function heard(bytes: Uint8Array) {
   if ('reject' in d) why.set(REJECTED[d.reject], (why.get(REJECTED[d.reject]) ?? 0) + 1);
   counts['reject' in d ? 'rejected' : d.duplicate ? 'repeats' : d.public ? 'unverified' : 'heard']++;
   renderLive();
-  if (!('reject' in d) && !d.duplicate) {
+  if (!('reject' in d) && !d.duplicate && (d.type === TYPES.LEDGER_HEAD || !offMap(d.payload))) { // no row for a place off the map
     reports.push(d);
     if (reports.length > 2000) reports.shift(); // shortcut: a long session forgets its oldest packets, raise if a drill hears more
     renderReports();

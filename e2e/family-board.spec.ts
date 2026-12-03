@@ -206,9 +206,11 @@ test.describe('family board', () => {
     await expect(row.locator('.replies')).toHaveCount(0);
     await replyFrom(page, 203, 202, 0x01);
     await replyFrom(page, 203, 202, 0x01); // the same member again counts once
-    await expect(row.locator('.replies')).toHaveText('Heard by 1');
+    await expect(row.locator('.replies')).toHaveText(/^Heard by 1 family phone\s*LIVE$/);
     await replyFrom(page, 204, 99, 0x01); // a reply to another message
-    await expect(row.locator('.replies')).toHaveText('Heard by 1');
+    await expect(row.locator('.replies')).toHaveText(/^Heard by 1 family phone\s*LIVE$/);
+    await replyFrom(page, 205, 202, 0x02);
+    await expect(row.locator('.replies')).toHaveText(/^Heard by 2 family phones, 1 on the way\s*LIVE$/);
   });
 
   test('a reply goes only from a tap on the row, through the send path, and says only that it was played', async ({ page }) => {
@@ -283,8 +285,12 @@ test.describe('PIN lock', () => {
     await hear(page, 201, 0);
     await page.getByRole('button', { name: 'Lock now' }).click();
     await expect(page.locator('#set-protect').getByLabel('PIN')).toBeVisible();
-    await expect(page.locator('#set-display-title')).toBeVisible();
+    // Locked settings are hidden, not left looking live: no switch shows, and the alert history goes with them.
     expect(await page.locator('#nightOn').evaluate((e) => e.closest('[inert]') !== null), 'Display settings are inert').toBe(true);
+    await expect(page.locator('#set-display-title')).toBeHidden();
+    await expect(page.locator('#settings input[type=checkbox]:visible')).toHaveCount(0);
+    await expect(page.locator('#alertLog')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Remove everything STRATUM keeps on this phone' })).toBeVisible(); // never behind the PIN
     await expectSoundLayout(page);
     await page.getByRole('button', { name: 'Close settings' }).click();
     await expect(page.getByRole('heading', { name: 'Locked' })).toBeVisible();

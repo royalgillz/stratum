@@ -83,7 +83,7 @@ test('a silenced microphone shows PAUSED and Resume listening, never NO HUM; the
   await page.getByRole('button', { name: 'Start listening' }).click();
   await expect(tier).toHaveText('Calibrating…', { timeout: 15_000 });
   await expect(btn).toHaveText(ON);
-  await expect(btn).toHaveAttribute('aria-pressed', 'true'); // a toggle, never natively disabled
+  await expect(btn).not.toHaveAttribute('aria-pressed'); // its label says the state; never natively disabled
   await expect(fan).toHaveText(/ · LIVE$/);
 
   await silence(page, true); // what Android gives a page in the background, or a microphone taken by a call
@@ -107,7 +107,7 @@ test('a silenced microphone shows PAUSED and Resume listening, never NO HUM; the
   const [, from, to] = NOT_HEARD.exec((await page.locator('#gapText').textContent())!)!;
   expect(from).not.toBe(to);
   await expect(btn).toHaveText(ON);
-  await expect(btn).toHaveAttribute('aria-pressed', 'true');
+  await expect(btn).toHaveAttribute('data-act', 'stop');
   await expect(tier).toHaveText('Calibrating…', { timeout: 10_000 }); // the hum is heard again
   await expect(fan).toHaveText('Fan: listening for a steady fan · LIVE');
   expect((await tiers(page)).join(' | ')).not.toContain('NO HUM'); // the tier reads "○ NO HUM", so match inside each text

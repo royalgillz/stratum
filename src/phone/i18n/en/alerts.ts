@@ -13,6 +13,7 @@ export default {
   'when.repeat': 'Since {time}. Buzzes again every 30 s until you tap Seen.',
   'when.ended': 'This alert has ended. Tap Seen to clear it.',
   'when.paused': 'Listening paused at {time}. Tap Seen to clear it.',
+  'when.stopped': 'Listening stopped at {time}. Tap Seen to clear it.',
   'when.heard': 'Heard {time}. Tap Seen to clear it.',
   fanSay: 'Fan stopped: the air may stop moving. Check the fan and the vents.',
   fanBack: 'Better: the fan is running again.',

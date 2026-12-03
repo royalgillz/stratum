@@ -122,7 +122,7 @@ test.describe('Care tab: Breath Count', () => {
       'Goes to: your family only, as about 3 s of sound. Anyone nearby hears the sound; only your family can read it.',
       'Family: none yet. Create or join one on the Family tab first.',
       'Choose your level and sector on the Report tab first.',
-      "This sends a real request for Ana's fictional child: your family's phones will show it.",
+      "This sends a real \"Medicine\" request for Ana's fictional child, with no count or colour: family phones within a few metres that are listening will show it.",
     ]);
     const list = (await page.locator('#need .needs').boundingBox())!, btn = (await page.getByRole('button', { name: 'Request medicine' }).boundingBox())!;
     expect(list.y + list.height).toBeLessThanOrEqual(btn.y);
@@ -133,6 +133,45 @@ test.describe('Care tab: Breath Count', () => {
     await page.getByRole('button', { name: 'Go to Family tab' }).click();
     await expect(page.getByRole('tab', { name: 'Family' })).toHaveAttribute('aria-selected', 'true');
   });
+
+  test("Ana's scripted card never sits beside a live count: Start hides it, and Try Ana waits while counting", async ({ page }) => {
+    const ana = page.getByRole('button', { name: "Try Ana's count (fictional)" }), box = page.locator('#anaResult');
+    await ana.click();
+    await expect(box).toBeVisible();
+    await page.getByRole('button', { name: 'Start 60-second count' }).click();
+    await expect(box).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Request medicine' })).toBeHidden();
+    await expect(ana).toHaveAttribute('aria-disabled', 'true');
+    await ana.click({ force: true }); // a tap still lands on an aria-disabled button
+    await expect(box).toBeHidden(); // nothing while a live count runs
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(ana).not.toHaveAttribute('aria-disabled', 'true');
+    await expectSoundLayout(page);
+  });
+});
+
+test('while this phone passes on a message during a count, the time and Stop stay clear of the status line', async ({ page }) => {
+  await page.addInitScript(() => {
+    const add = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: [EventListenerOrEventListenerObject | null, (boolean | AddEventListenerOptions)?]) {
+      if (type === 'relaying') (window as unknown as { relayApp: EventTarget }).relayApp = this;
+      return add.call(this, type, ...rest);
+    };
+  });
+  await page.goto('/src/phone/#care', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Start 60-second count' }).click();
+  await page.evaluate(() => (window as unknown as { relayApp: EventTarget }).relayApp.dispatchEvent(new CustomEvent('relaying', { detail: true })));
+  const line = page.locator('#statusLine');
+  await expect(line).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--status-h'))).not.toBe('0px');
+  const under = (await line.boundingBox())!;
+  for (const id of ['#stop', '#left']) {
+    const box = (await page.locator(id).boundingBox())!;
+    expect(box.y, `${id} below the status line`).toBeGreaterThanOrEqual(under.y + under.height - 1);
+    await expect(page.locator(id)).toBeInViewport();
+  }
+  await expectSoundLayout(page);
 });
 
 test("a request from Ana's count that cannot play says it was not sent", async ({ page }) => {
@@ -149,7 +188,7 @@ test("a request from Ana's count that cannot play says it was not sent", async (
   await expect(page.locator('#needFamily')).toHaveText('Family: joined.');
   await expect(page.locator('#careWhere')).toHaveText('Sends for level 2, sector C (change on the Report tab).');
   await page.getByRole('button', { name: 'Request medicine' }).click();
-  await expect(page.locator('#careSent')).toHaveText(/^Not sent: sound could not play/);
+  await expect(page.locator('#careSent')).toHaveText(/^Not sent: \S/); // what went wrong, as on Report
   await expect(page.getByRole('button', { name: 'Request medicine' })).not.toHaveAttribute('aria-disabled', 'true');
   await expectSoundLayout(page);
 });

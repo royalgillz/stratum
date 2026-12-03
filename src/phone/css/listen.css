@@ -17,7 +17,7 @@
 /* The dot backs up the row's words, which say the state: a filled shape when known, a ring when unknown. */
 .dot { flex: none; width: 12px; height: 12px; border: 2px solid var(--muted); border-radius: 50%; }
 [data-sev="0"] > .dot, .dot[data-sev="0"] { background: var(--green); border-color: var(--green); }
-[data-sev="2"] > .dot, .dot[data-sev="2"] { background: var(--amber); border-color: var(--amber); border-radius: 2px; transform: rotate(45deg); }
+[data-sev="2"] > .dot, .dot[data-sev="2"] { background: var(--amber); border-color: var(--amber); border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); } /* ▲, as AMBER is everywhere else */
 [data-sev="3"] > .dot, .dot[data-sev="3"] { background: var(--red); border-color: var(--red); border-radius: 0; }
 
 /* The tier card: chips, the word, the state, Do now, the gauge, the strip, why, and the toggle. */
@@ -39,13 +39,14 @@
 .strip .s-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; } /* AMBER at 50 mHz below normal, RED at 150 */
 .strip .s-dev { stroke: var(--fg); stroke-width: 2; stroke-linejoin: round; }
 #dev { margin: var(--space-1) 0; font-family: var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#dev.words { font-family: inherit; } /* a sentence (NO HUM, a pause), not a reading */
 #why { margin: var(--space-1) 0; }
 #listenBtn { margin-top: var(--space-2); }
 /* Stop and the busy "Listening" are secondary: the accent stays for starting and resuming. */
-#listenBtn[aria-pressed=true]:not([data-act=resume]), #listenBtn[aria-disabled=true] { color: var(--fg); background: var(--surface); border: 1px solid var(--muted); font-weight: 600; }
+#listenBtn[data-act=stop], #listenBtn[aria-disabled=true] { color: var(--fg); background: var(--surface); border: 1px solid var(--muted); font-weight: 600; }
 #relayCount { margin: var(--space-1) 0; font-size: var(--step--1); }
 #relayCount:empty { display: none; }
-.threat { margin: var(--space-1) 0 0; }
+.listen-card .threat { margin: var(--space-1) 0 0; }
 /* One pulse ring as a tier begins at AMBER or RED; none under reduced motion. */
 .listen-card.pulse { animation: ring var(--dur-slow) var(--ease-out); }
 @keyframes ring { from { box-shadow: 0 0 0 0 var(--t); } to { box-shadow: 0 0 0 16px transparent; } }

@@ -5,19 +5,20 @@ import type { Reading } from '../../core/tracker/tracker.ts';
 import { ledgerView, oddsRow, reportLine, reportRows } from './ledger.ts';
 
 describe('oddsRow', () => {
-  it('prints "no data yet", never 50% and no bar, when no event was observed', () => {
+  it('prints "no data yet", never 50% and an empty bar, when no event was observed', () => {
     const html = oddsRow(3, { p: 0.5, cuts: 0, events: 0, label: 'LIVE' }, false);
-    expect(html).toContain('no data yet');
+    expect(html).toContain('<span class="cap">no data yet</span>');
     expect(html).not.toContain('50%');
-    expect(html).not.toContain('<svg');
+    expect(html).toContain('class="bar-bg"');
+    expect(html).not.toContain('bar-fg');
   });
   it('prints a bar as wide as the percentage, the percentage in bold and its evidence; the chosen level is marked', () => {
     const html = oddsRow(5, { p: 4 / 7, cuts: 3, events: 5, label: 'LIVE' }, true);
     expect(html).toContain('class="odds-row mine"');
-    expect(html).toContain('Level 5 (your level)');
+    expect(html).toContain('Level 5 <span class="you">You</span>');
     expect(html).toContain('<rect class="bar-fg" width="57" height="10"/>');
-    expect(html).toContain('<strong>57%</strong> 3 of 5 observed events cut');
-    expect(oddsRow(2, { p: 2 / 3, cuts: 1, events: 1, label: 'LIVE' }, false)).toContain('<strong>67%</strong> 1 of 1 observed event cut');
+    expect(html).toContain('<strong class="pct">57%</strong> <span class="cap">3 of 5 observed events cut</span>');
+    expect(oddsRow(2, { p: 2 / 3, cuts: 1, events: 1, label: 'LIVE' }, false)).toContain('<strong class="pct">67%</strong> <span class="cap">1 of 1 observed event cut</span>');
   });
 });
 
@@ -73,10 +74,10 @@ describe('ledgerView', () => {
     v.packet(report(9, 0x10, {}, { level: 5, flags: 1 }));
     now += 60_000; v.reading(reading()); // NO HUM keeps the tier
     now += 3 * 60_000; v.reading(reading('GREEN'));
-    expect(v.html('RED', 2)).toContain('Level 2 (your level)</span><span class="muted">no data yet'); // still inside the 10 minutes after
+    expect(v.html('RED', 2)).toMatch(/Level 2 <span class="you">You<\/span><\/span><svg[^]*?<\/svg><span class="cap">no data yet/); // still inside the 10 minutes after
     now += 10 * 60_000;
     // RED lifts AMBER too, so both tiers saw the one event.
-    for (const s of ['AMBER', 'RED'] as const) expect(v.html(s, 2)).toContain('<strong>67%</strong> 1 of 1 observed event cut');
+    for (const s of ['AMBER', 'RED'] as const) expect(v.html(s, 2)).toContain('<strong class="pct">67%</strong> <span class="cap">1 of 1 observed event cut</span>');
     const html = v.html('RED', 0, 'RED');
     expect(html).toContain('Odds of being cut at ■ RED, by level (LIVE) (now)');
     expect(html.match(/class="odds-row"/g)).toHaveLength(6);

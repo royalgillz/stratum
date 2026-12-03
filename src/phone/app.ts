@@ -10,7 +10,7 @@ import { createRelay } from '../core/relay/relay.ts';
 import { HEARD_YOU, ON_MY_WAY } from './codebook.ts';
 import type { Gap, PauseWhy } from './gaps.ts';
 import { t, time } from './i18n.ts';
-import { createSendQueue, type Queued } from './send.ts';
+import { createSendQueue, SPEAK_LEAD_MS, type Queued } from './send.ts';
 
 /** Per-device conveniences only; the page works without storage (private window). */
 export const store = {
@@ -51,6 +51,8 @@ export type AppEvents = {
   reading: Reading; packet: Heard; arrival: Heard; family: KeySet | null; listening: boolean; relayed: Uint8Array;
   fan: FanReading; paused: Paused; resumed: Gap;
   sent: Sent; echo: Echo; reply: Reply; noise: Noise; relaying: boolean; selfheard: SelfHeard; prefill: Prefill;
+  /** After a join: whether the family's keys are kept on this phone (false: in memory only, gone at a reload). */
+  keysKept: boolean;
 };
 
 /** The Pass on setting, which every automatic sound obeys: `on` passes on messages heard for others, `off` does not,
@@ -243,7 +245,7 @@ class App extends EventTarget {
   /** Joins a family by its six words; returns an error message, or null on success. */
   async join(words: string): Promise<string | null> {
     const k = await deriveKeys(words, 'family');
-    if ('error' in k) return k.error === 'word-count' ? 'Type exactly six words.' : `"${k.word}" is not one of the family words. Check the spelling.`;
+    if ('error' in k) return k.error === 'word-count' ? t('family.wordCount') : t('family.notAWord', { word: k.word });
     this.family = k;
     this.familyWords = words.normalize('NFKD').toLowerCase().trim().split(/\s+/).join(' ');
     this.emit('family', k); // the vault keeps the keys, and the words only if the user chose to
@@ -277,7 +279,8 @@ class App extends EventTarget {
     const analyser = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0 });
     let gate = silenceGate(ctx.sampleRate);
     let gap = false, fanGap = false; // set by a pause: the tracker and the fan watch start again after it
-    this.on('paused', () => (gap = fanGap = true)); // also when no blocks arrive during the pause (audio interrupted)
+    const done = new AbortController(); // ends with this listening: a Stop and Start never leaves the old one hearing pauses
+    this.addEventListener('paused', () => (gap = fanGap = true), { signal: done.signal }); // also when no blocks arrive (audio interrupted)
     const onBlock = (x: Float32Array) => {
       // Packets are decoded even while paused: a hidden page that still gets sound (a laptop, some phones) still
       // receives and passes on messages, which is useful. Only the hum and the fan wait for the page to be heard and seen.
@@ -330,6 +333,7 @@ class App extends EventTarget {
       if (r) this.emit('fan', r);
     }, 100);
     this.unlisten = () => {
+      done.abort();
       clearInterval(fanTimer);
       document.removeEventListener('visibilitychange', visible);
       ctx.onstatechange = null;
@@ -348,6 +352,8 @@ class App extends EventTarget {
     this.listening = false;
     this.unlisten?.();
     this.paused = this.lastReading = null;
+    this.rejects = []; // nothing is heard after Stop: the channel is not noisy any more
+    this.checkNoise(Date.now());
     this.emit('listening', false);
   }
 
@@ -397,7 +403,9 @@ class App extends EventTarget {
       this.pending.set(a.id, setTimeout(() => {
         this.pending.delete(a.id);
         // Sound blocked (audio interrupted): this copy is not passed on and the count stays put; other phones still carry it.
-        if (this.relaying) this.send(a.send, { id: a.id }).then(() => this.emit('relayed', a.send), () => {});
+        // "Passing on" is said before the tones, as an own send's "Sending" is (U21): a screen reader never talks over them.
+        const starting = () => { this.emit('relaying', true); return new Promise((ok) => setTimeout(ok, SPEAK_LEAD_MS)); };
+        if (this.relaying) this.send(a.send, { id: a.id, starting }).then(() => this.emit('relayed', a.send), () => {});
       }, a.atMs - Date.now()));
     }
     const mine = this.mine.get(packetId(bytes)), how = mine && ownHeard(mine, bytes[16], now);
@@ -411,8 +419,9 @@ class App extends EventTarget {
     const heard: Heard = { decoded: r, bytes, at: now, own: Boolean(mine) };
     if (mine && how === 'echo') this.emit('echo', { heard, hops: mine.hops - bytes[16] });
     const others = this.family && r.keySet === this.family.id && r.payload.member !== this.member;
-    // A reply answers a message: it comes only as `reply`, never as a message or news to alert on.
-    if (reply) return void (others && this.emit('reply', { heard, ref: r.payload.value }));
+    // A reply answers a message: it comes only as `reply`, never as a message or news to alert on; a relayed copy of a
+    // reply is not a second answer (it could undo a later one from the same member).
+    if (reply) return void (others && !r.duplicate && this.emit('reply', { heard, ref: r.payload.value }));
     this.emit('packet', heard);
     if (others && !r.duplicate) this.emit('arrival', heard);
   }
@@ -473,12 +482,14 @@ class App extends EventTarget {
         x.ok();
       } catch (e) {
         x.no(e);
+      } finally {
+        if (x.id) this.emit('relaying', false); // its `starting` said true
       }
     }
     this.onAir = null;
   }
 
-  /** Plays one packet. An own one is watched for its own decoder hearing it (`selfheard`); a relay says `relaying`. */
+  /** Plays one packet. An own one is watched for its own decoder hearing it (`selfheard`). */
   private async play(bytes: Uint8Array, own: boolean) {
     const { ctx, modem } = await this.audio();
     const x = modem.encode(bytes);
@@ -494,12 +505,7 @@ class App extends EventTarget {
       this.mine.set(packetId(bytes), m);
       if (this.mine.size > 32) this.mine.delete(this.mine.keys().next().value!);
     }
-    if (!own) this.emit('relaying', true);
-    try {
-      await new Promise((r) => { src.onended = r; src.start(); });
-    } finally {
-      if (!own) this.emit('relaying', false);
-    }
+    await new Promise((r) => { src.onended = r; src.start(); });
     if (!own || !SELF_HEAR_CHECK) return;
     m.to = Date.now();
     const sure = checked && hearing();

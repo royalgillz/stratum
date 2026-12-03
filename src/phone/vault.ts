@@ -4,8 +4,9 @@
 // screen only: it never blocks alerts, the banner or sending, and it does not encrypt storage. Outside src/core.
 //
 // A store with a maximum age keeps its time in each entry: a log is a JSON array (or an IndexedDB store) whose entries
-// carry their Unix ms time in `at`, or in `to` for a span; the sweep drops the entries older than the age. A value with
-// no time (a setting) is kept until the user changes it, leaves the family or wipes the phone.
+// carry their Unix ms time in `at`, or in `to` for a span, or are rows (arrays) with their time first; the sweep drops
+// the entries older than the age. A value with no time (a setting) is kept until the user changes it, leaves the family
+// or wipes the phone.
 import { baseKeys, familyKeys } from '../core/packet/keys.ts';
 import { app, random, store, type StoreSpec } from './app.ts';
 
@@ -44,8 +45,9 @@ export const UNTIL_LEAVE = new Set([`idb:${KEYS_DB}/${KEYS_STORE}`, 'stratum.wor
 export const covers = (spec: string, key: string) => spec.endsWith('*') ? key.startsWith(spec.slice(0, -1)) : spec === key;
 export const registered = (key: string) => [...app.stores.keys()].some((s) => covers(s, key));
 
-/** An entry's own time: `at`, or `to` for a span; undefined when it has none. */
+/** An entry's own time: a row's first item, `at`, or `to` for a span; undefined when it has none. */
 const when = (e: unknown) => {
+  if (Array.isArray(e)) return typeof e[0] === 'number' ? e[0] : undefined; // a row (the heard-packet log); `.at` is Array's method
   const o = e as { at?: unknown; to?: unknown } | null;
   return typeof o?.at === 'number' ? o.at : typeof o?.to === 'number' ? o.to : undefined;
 };
@@ -130,10 +132,19 @@ export function setKeepWords(on: boolean) {
 app.on('family', (k) => {
   if (k && app.familyWords) {
     const words = app.familyWords;
-    store.set('stratum.words', keepWords() ? words : null);
-    if (idb()) void queue(async () => {
-      const b = await baseKeys(words);
-      if (!('error' in b)) await withKeys('readwrite', (s) => s.put({ ...b, at: Date.now() }, 'family'));
+    if (keepWords()) store.set('stratum.words', words);
+    // Without the words the keys are the family: stored words go only once the keys are safely stored. With no
+    // IndexedDB, or a failed save, the words stay where they were (in memory for a new family) and Family says so.
+    void queue(async () => {
+      let kept = false;
+      try {
+        const b = idb() ? await baseKeys(words) : { error: 'no IndexedDB' };
+        if ('error' in b) throw new Error(String(b.error));
+        await withKeys('readwrite', (s) => s.put({ ...b, at: Date.now() }, 'family'));
+        kept = true;
+        if (!keepWords()) store.set('stratum.words', null);
+      } catch { /* kept stays false */ }
+      app.emit('keysKept', kept);
     });
   }
   if (!k) {
@@ -161,6 +172,7 @@ app.loadVaultKeys = async () => {
 /** Removes everything STRATUM keeps on this phone by walking the registry; anything left under `stratum.` goes too.
  *  The offline copy (the service worker's cache) stays, so the app still opens. */
 app.burn = async () => {
+  await app.stop(); // nothing heard after the wipe can write the old heard-packet log back
   await vaultOps;
   for (const s of app.stores.values()) await remove(s);
   for (const k of lsKeys()) if (k.startsWith('stratum.')) store.set(k, null);

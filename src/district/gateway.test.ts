@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createDecoder, digestPayload, encode, TYPES } from '../core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import type { TallyRow } from '../core/tally/tally.ts';
-import { changeLine, heardAt, needText, rankNeeds, REJECTED, reportText, toMessage } from './gateway.ts';
+import { changeLine, heardAt, needText, offMap, rankNeeds, REJECTED, reportText, toMessage } from './gateway.ts';
 
 const WORDS = 'abandon ability able about above absent';
 const now = Date.UTC(2026, 10, 16, 12, 0);
@@ -53,6 +53,25 @@ describe('gateway toMessage', () => {
     const head = await encode(pub, { type: TYPES.LEDGER_HEAD, minute: Math.floor(now / 60000), nonce: 12, hops: 3, payload: digestPayload('0a1b2c3d4e5f') });
     expect(toMessage(await decode(head, now), head)).toEqual({ note: 'Public ledger digest 0a1b2c3d4e5f (unverified: anyone can send this): not a family message' });
     expect(Object.values(REJECTED).sort()).toEqual(['damaged', 'damaged', 'damaged', 'dated ahead', 'failed check', 'not this family', 'too old']);
+  });
+
+  it('logs a tapped reply without adding it to the board: it carries no place and must not move the member', async () => {
+    const family = (await deriveKeys(WORDS, 'family')) as KeySet;
+    const decode = createDecoder([family], await publicKeys());
+    for (const [code, label] of [[0x01, 'Heard you'], [0x02, 'On my way']] as const) {
+      const bytes = await encode(family, { type: TYPES.OK, minute: Math.floor(now / 60000), nonce: 20 + code, hops: 3, payload: { ...payload, code, level: 0, sector: 0, flags: 0, value: 0x2a07 } });
+      expect(toMessage(await decode(bytes, now), bytes)).toEqual({ note: `Reply "${label}" from member 42: not added to the board` });
+    }
+  });
+
+  it('rejects an authenticated packet whose place is off the District 7 map, and never shows it as a place', async () => {
+    const family = (await deriveKeys(WORDS, 'family')) as KeySet;
+    const decode = createDecoder([family], await publicKeys());
+    for (const [nonce, level] of [[30, 0], [31, 7]] as const) {
+      const bytes = await encode(family, { type: TYPES.NEED, minute: Math.floor(now / 60000), nonce, hops: 3, payload: { ...payload, code: 0x20, level } });
+      expect(toMessage(await decode(bytes, now), bytes)).toEqual({ note: 'Rejected: NEED from member 42 is off the District 7 map (levels 1 to 6, sectors A to D)' });
+    }
+    expect(offMap({ ...payload, level: 6, sector: 3 })).toBe(false);
   });
 });
 

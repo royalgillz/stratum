@@ -117,7 +117,9 @@ export function mountReport(root: HTMLElement) {
   };
   const line = (text: string, err = false) => { sent.className = err ? 'err' : ''; sent.textContent = text; };
   let last: (SendStatus & { id: string; ref: number }) | null = null;
-  const show = () => last && line(statusText(last));
+  // One write per turn: the "Played" line and a same-moment self-hear result reach screen readers as one update.
+  let pend = 0;
+  const show = () => { if (!pend) pend = window.setTimeout(() => { pend = 0; if (last) line(statusText(last)); }); };
 
   async function send(e: Entry, to: KeyChoice) {
     const m = message(e, { member: app.member, level: Number(app.place.level), sector: Number(app.place.sector), power: power.checked, count: count.value, to });

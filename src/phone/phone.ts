@@ -36,14 +36,15 @@ applyDisplay();
 // Bottom tab bar: icon over label; the page keeps clear of it, whatever its height (it wraps at 200% zoom).
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')];
 for (const t of tabs) t.insertAdjacentHTML('afterbegin', icon(t.dataset.icon as IconName));
-const bar = $('.tabs'), banner = $('#alertBanner');
-// The bar and the alert banner stay on screen: what is scrolled to (a focused control too) lands between them.
+const bar = $('.tabs'), banner = $('#alertBanner'), statusLine = $('#statusLine'); // mountAlerts made the status line
+// The bar, the alert banner and the status line under it stay on screen: what is scrolled to (a focused control too)
+// lands between them. A hidden one measures 0.
 const sizes = new ResizeObserver(() => {
   document.documentElement.style.setProperty('--tabbar-h', `${bar.offsetHeight}px`);
   document.documentElement.style.setProperty('--banner-h', `${banner.offsetHeight}px`);
+  document.documentElement.style.setProperty('--status-h', `${statusLine.offsetHeight}px`);
 });
-sizes.observe(bar);
-sizes.observe(banner);
+for (const el of [bar, banner, statusLine]) sizes.observe(el);
 
 function show(name: string) {
   const tab = tabs.find((t) => t.dataset.screen === name && !t.hidden) ?? tabs[0];
@@ -81,7 +82,8 @@ window.addEventListener('hashchange', () => {
 });
 show(location.hash.slice(1) || 'listen');
 
-// First-run card on Listen, under its heading: what this is and two ways to try it, until dismissed.
+// First-run card on Listen, under the tier card (which keeps the top 40% of the screen and is the onboarding itself):
+// what this is and two ways to try it, until dismissed.
 const FIRST_RUN = 'stratum.firstrun';
 if (store.get(FIRST_RUN) !== 'done') {
   const card = document.createElement('section');
@@ -96,7 +98,7 @@ if (store.get(FIRST_RUN) !== 'done') {
     <p>Alone? Try the Care tab.</p>
     <p class="wide">On a laptop? This page is for a phone held near the hum. Watch <a href="/src/district/judge.html">the 90-second story</a> here instead.</p>
     <button id="firstRunOk">Got it</button>`;
-  $('#screen-listen h2').after(card);
+  $('#tierCard').after(card);
   $('#firstRunOk').onclick = () => {
     store.set(FIRST_RUN, 'done');
     card.remove();
@@ -173,7 +175,8 @@ void onUpdate((apply) => {
   $('#alertSoon').textContent = 'New version ready. Tap Update to switch.'; // the app's one polite voice
 });
 
-// The send status (Report) shrinks to one line a few seconds after each change (shell CSS), so at 200% zoom it stops covering the screen.
+// The send status (Report) leaves its sticky spot a few seconds after each change (report.css), so at 200% zoom it stops
+// covering the screen, and stays whole in the page below the cards.
 const sent = $('#sent');
 let shrink = 0;
 new MutationObserver(() => {

@@ -16,6 +16,10 @@ import { shared } from './ledger.ts';
 
 /** Writes only on change: #tier is a live region, and rewriting the same text makes screen readers say it again. */
 const put = (el: HTMLElement, s: string) => { if (el.textContent !== s) el.textContent = s; };
+/** As `put`, with a leading tier shape ("▲ AMBER") hidden from screen readers, which would name the shape. */
+const putShaped = (el: HTMLElement, s: string) => {
+  if (el.textContent !== s) el.innerHTML = esc(s).replace(/^(\p{So}) /u, '<span aria-hidden="true">$1</span> ');
+};
 
 const FAN_LOG_MAX = 36000; // one hour at 10 readings a second
 const GAP_SEEN_S = 60; // the gap line stays until it has been on screen this long, or is tapped
@@ -39,11 +43,13 @@ export function stripPath(points: Point[], now: number) {
 export type LevelWord = 'SAFE' | 'UNKNOWN' | 'WATCH' | 'ACT';
 /** "Your level": the worst of the hum, this level's cut odds (only under strain, and only past even odds), the fan and
  *  a family need. Each row is 0 fine, 1 unknown, 2 be ready, 3 act now. Never SAFE while the hum is not heard as a
- *  tier: not listening, paused, calibrating or NO HUM count as unknown. */
+ *  tier: not listening, paused, calibrating or NO HUM count as unknown. `dots`: each row's shape, unknown (1) for a row
+ *  with nothing known yet (no level chosen, no odds data, no steady fan heard) though the word counts it as fine. */
 export function yourLevel(hum: HumState | 'IDLE', odds: { p: number; events: number } | null, fan: FanState | null, need: boolean) {
   const h = hum === 'GREEN' ? 0 : hum === 'AMBER' ? 2 : hum === 'RED' ? 3 : 1;
   const rows = [h, h >= 2 && odds && odds.events > 0 && odds.p >= 0.5 ? h : 0, fan === 'STOPPED' ? 3 : fan ? 0 : 1, need ? 2 : 0];
-  return { word: (['SAFE', 'UNKNOWN', 'WATCH', 'ACT'] as const)[Math.max(...rows)] as LevelWord, rows };
+  const known = [true, Boolean(odds && odds.events > 0), fan === 'RUNNING' || fan === 'STOPPED', true];
+  return { word: (['SAFE', 'UNKNOWN', 'WATCH', 'ACT'] as const)[Math.max(...rows)] as LevelWord, rows, dots: rows.map((r, i) => (known[i] ? r : 1)) };
 }
 
 /** The browser's microphone error, in plain words with a next step; `button`: the label to tap again. */
@@ -88,7 +94,7 @@ export function mountListen(root: HTMLElement) {
       </svg>
       <p id="dev"></p>
       <p id="why" class="muted" hidden></p>
-      <button id="listenBtn" aria-pressed="false">${t('listen.start')}</button>
+      <button id="listenBtn">${t('listen.start')}</button>
       <p id="relayCount" role="status" aria-live="polite"></p>
       <p class="threat muted">${t('listen.threat')}</p>
     </section>
@@ -109,11 +115,11 @@ export function mountListen(root: HTMLElement) {
   let need: { who: string; at: number } | null = null, why = '', busy = false, relayed = 0, seen = 0, onScreen = false;
   const points: Point[] = [];
 
-  // The Start, Stop or Resume toggle: pressed while listening; it is never disabled, so focus stays on it.
+  // The Start, Stop or Resume button: its label says what a tap does (no pressed state as well: "Stop listening,
+  // pressed" reads as if stopping were on). It is never disabled, so focus stays on it.
   const showBtn = () => {
     const on = app.listening;
     btn.textContent = !on ? t('listen.start') : app.paused ? t('listen.resume') : t('listen.stop');
-    btn.setAttribute('aria-pressed', String(on));
     btn.dataset.act = !on ? 'start' : app.paused ? 'resume' : 'stop';
     if (busy) btn.setAttribute('aria-disabled', 'true');
     else btn.removeAttribute('aria-disabled');
@@ -140,7 +146,7 @@ export function mountListen(root: HTMLElement) {
     box.hidden = !app.listening && hum === 'IDLE' && !box.dataset.seen;
     if (box.hidden) return;
     box.dataset.seen = '1'; // once listening has started it stays: after a Stop it reads Unknown
-    const o = oddsNow(), { word, rows } = yourLevel(hum, o, fan, !!need && Date.now() - need.at < 30 * 60_000);
+    const o = oddsNow(), { word, dots } = yourLevel(hum, o, fan, !!need && Date.now() - need.at < 30 * 60_000);
     box.dataset.level = word;
     put($('#levelWord', root), t(`listen.level.${word}`));
     const humWhat = hum === 'IDLE' ? t('listen.row.humOff') : hum === 'PAUSED' ? t('listen.row.humPaused') : hum === 'CALIBRATING' ? t('listen.row.humCal') : `${tierWord(hum)} · ${reading?.label ?? 'LIVE'}`;
@@ -152,8 +158,8 @@ export function mountListen(root: HTMLElement) {
     ];
     ROWS.forEach((r, i) => {
       const b = $(`#row-${r}`, root);
-      b.dataset.sev = $(`#dot-${r}`, root).dataset.sev = String(rows[i]);
-      put(b.lastElementChild as HTMLElement, text[i]);
+      b.dataset.sev = $(`#dot-${r}`, root).dataset.sev = String(dots[i]);
+      putShaped(b.lastElementChild as HTMLElement, text[i]);
     });
   };
 
@@ -163,7 +169,7 @@ export function mountListen(root: HTMLElement) {
     card.dataset.tier = tierNow ? hum : '';
     const big = tierNow || hum === 'NO_HUM' || hum === 'STOPPED';
     tierEl.classList.toggle('idle', !big);
-    if (hum !== 'IDLE') put(tierEl, tierWord(hum));
+    if (hum !== 'IDLE') putShaped(tierEl, tierWord(hum));
     put($('#state', root), hum === 'IDLE' ? '' : plainState(hum));
     put($('#doNow', root), big ? doNow(hum as DoState) : '');
     $('#intro', root).hidden = app.listening;
@@ -204,6 +210,7 @@ export function mountListen(root: HTMLElement) {
     while (points.length && Date.now() - points[0].at > STRIP_S * 1000) points.shift();
     if (r.tier && r.tier !== prev) enter(r);
     put(dev, r.tier ? devText(r.deviationMHz!, r.label) : hum === 'CALIBRATING' ? '' : t('listen.failsClosed'));
+    dev.classList.toggle('words', !r.tier); // a sentence, not a reading: not in the reading's mono face
     draw();
   });
   app.on('paused', (p: Paused) => {
@@ -212,6 +219,7 @@ export function mountListen(root: HTMLElement) {
     fan = null;
     points.push({ at: Date.now(), mHz: null });
     put(dev, t('listen.stopped', { time: clock(Math.floor(p.at / 60000)), why: t(`listen.reason.${p.why}`) }));
+    dev.classList.add('words');
     fanEl.className = '';
     put(fanEl, t('listen.fan.paused'));
     gapEl.hidden = true;
@@ -221,13 +229,15 @@ export function mountListen(root: HTMLElement) {
     addGap(g);
     hum = 'CALIBRATING';
     put(dev, t('listen.again'));
+    dev.classList.add('words');
     put($('#gapText', root), gapLine(g));
     gapEl.hidden = false;
     seen = 0;
     draw();
   });
   app.on('listening', (on) => {
-    if (!on) { hum = 'IDLE'; fan = null; reading = null; heardTier = false; put(tierEl, t('listen.idle')); put(dev, ''); put(fanEl, ''); fanEl.className = ''; }
+    // After a Stop: "Not listening", not "Not listening yet".
+    if (!on) { hum = 'IDLE'; fan = null; reading = null; heardTier = false; put(tierEl, t('listen.chip.off')); put(dev, ''); put(fanEl, ''); fanEl.className = ''; }
     draw();
   });
   app.on('relayed', () => { relayed++; chips(); });

@@ -34,7 +34,7 @@ export default {
 
   // The medicine request: who gets it and what it needs, before the button.
   needTo: 'Goes to: your family only, as about 3 s of sound. Anyone nearby hears the sound; only your family can read it.',
-  needReal: "This sends a real request for Ana's fictional child: your family's phones will show it.",
+  needReal: "This sends a real \"Medicine\" request for Ana's fictional child, with no count or colour: family phones within a few metres that are listening will show it.",
   needFamilyOk: 'Family: joined.',
   needFamilyNo: 'Family: none yet. Create or join one on the Family tab first.',
   where: 'Sends for level {level}, sector {sector} (change on the Report tab).',
@@ -44,5 +44,4 @@ export default {
   sending: 'Sending to your family for level {level}, sector {sector}… keep the phone still.',
   sentAt: 'Played your medicine request out loud at {time}. Family phones within a few metres that are listening will get it.',
   noFamily: 'Join a family first (Family tab). Without a family key the request cannot be sent privately: anyone nearby could hear which level has a sick child.',
-  notSent: 'Not sent: sound could not play on this phone. Tap Request medicine again, or tell your family in person.',
 } satisfies Record<string, string>;

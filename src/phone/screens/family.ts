@@ -42,16 +42,18 @@ export const ledgerLine = (d: Decoded) =>
   t('family.ledgerLine', { digest: payloadDigest(d.payload), time: clock(d.minute) }) + (d.duplicate ? ` · ${t('family.heardTimes', { n: d.timesHeard })}` : '');
 
 /** Records a public HOLD WATER or ROUTE alert's sender in `seen` and returns how many different members sent it at
- *  that place; 0 for any other message. Member numbers are chosen by the sender, so one phone can fake many. */
-function tally(seen: Map<string, Set<number>>, d: Decoded) {
+ *  that place that day; 0 for any other message. Member numbers are chosen by the sender, so one phone can fake many;
+ *  a phone's public member changes each day, so each day is counted on its own. `own`: this phone's send heard back,
+ *  not counted (as the banner does not count it). */
+function tally(seen: Map<string, Set<number>>, d: Decoded, own: boolean) {
   if (d.type !== TYPES.HOLD_WATER && d.type !== TYPES.ROUTE) return 0;
-  const p = d.payload, key = `${d.type}:${p.code}:${p.level}:${p.sector}`, set = seen.get(key) ?? new Set<number>();
-  seen.set(key, set.add(p.member));
+  const p = d.payload, key = `${Math.floor(d.minute / 1440)}:${d.type}:${p.code}:${p.level}:${p.sector}`, set = seen.get(key) ?? new Set<number>();
+  seen.set(key, own ? set : set.add(p.member));
   return set.size;
 }
 /** " · heard from 2 phones (can be faked)" for a public HOLD WATER or ROUTE alert, "" for any other message (the inbox). */
-export function heardFrom(seen: Map<string, Set<number>>, d: Decoded): string {
-  const n = tally(seen, d);
+export function heardFrom(seen: Map<string, Set<number>>, d: Decoded, own = false): string {
+  const n = tally(seen, d, own);
   return n ? ` · ${t(n === 1 ? 'family.heardFrom1' : 'family.heardFromN', { n })}` : '';
 }
 
@@ -100,16 +102,19 @@ export function boardRows(heard: Heard[], now: number): Row[] {
 const REPLIES = CODEBOOK.filter((e) => e.reply);
 /** A message's 16-bit reply reference: its sender's member byte, then the last byte of its nonce. */
 export const replyRef = (h: Heard) => refOf(h.decoded.payload.member, h.bytes);
-/** "Heard by 2", or for a NEED with someone coming "heard, 1 on the way"; "" with no replies. `replies`: member -> reply code. */
+/** "Heard by 2 family phones", or for a NEED with someone coming "Heard by 2 family phones, 1 on the way" (the Report
+ *  tab's words for the same fact); "" with no replies. `replies`: member -> reply code. */
 export function replyLine(need: boolean, replies: Map<number, number> | undefined, onMyWay = ON_MY_WAY) {
   if (!replies?.size) return '';
-  const coming = [...replies.values()].filter((c) => c === onMyWay).length;
-  return need && coming ? t('family.onTheWay', { n: coming }) : t('family.heardBy', { n: replies.size });
+  const n = replies.size, m = [...replies.values()].filter((c) => c === onMyWay).length;
+  return t(`family.heardBy${n === 1 ? '1' : 'N'}${need && m ? 'Way' : ''}`, { n, m });
 }
 
+/** Kept until the user removes everything: nothing else changes or deletes it. */
+const UNTIL_WIPE = new Set(['stratum.secret']);
 /** How long a store keeps what it holds, for About and the privacy notice. */
 export function keepsFor(s: StoreSpec) {
-  const age = UNTIL_LEAVE.has(s.key) ? t('family.untilLeave') : !Number.isFinite(s.maxAgeMs) ? t('family.untilChanged')
+  const age = UNTIL_LEAVE.has(s.key) ? t('family.untilLeave') : UNTIL_WIPE.has(s.key) ? t('family.untilWipe') : !Number.isFinite(s.maxAgeMs) ? t('family.untilChanged')
     : s.maxAgeMs % DAY === 0 ? t('family.forDays', { n: s.maxAgeMs / DAY }) : t('family.forHours', { n: Math.round(s.maxAgeMs / 3_600_000) });
   return `${t(s.holds)}: ${age}${s.on.hollow ? '' : `, ${t('family.offByDefault')}`}`;
 }
@@ -118,6 +123,15 @@ const el = (tag: string, text = '', cls = '') => {
   const e = document.createElement(tag);
   e.textContent = text;
   if (cls) e.className = cls;
+  return e;
+};
+/** As `el`, with a leading symbol ("⚠ Not heard...") hidden from screen readers, which would name the shape. */
+const shaped = (tag: string, text: string, cls = '') => {
+  const e = el(tag, text, cls), m = text.match(/^(\p{So}️?) /u);
+  if (!m) return e;
+  const sign = el('span', m[1]);
+  sign.setAttribute('aria-hidden', 'true');
+  e.replaceChildren(sign, ` ${text.slice(m[0].length)}`);
   return e;
 };
 /** A line of text followed by a LIVE chip. */
@@ -149,6 +163,7 @@ export function mountFamily(root: HTMLElement) {
       <h3 id="famLockTitle">${t('family.lockedTitle')}</h3><p>${t('family.lockedWhy')}</p><div></div>
     </section>
     <div id="famOpen">
+      <p id="keysNote" class="err" hidden>${t('family.keysNotKept')}</p>
       <div id="familyBox"></div>
       <section id="boardSec" aria-labelledby="boardTitle" hidden>
         <h3 id="boardTitle" tabindex="-1">${t('family.boardTitle')}</h3>
@@ -234,16 +249,30 @@ export function mountFamily(root: HTMLElement) {
   }
   leave.onclick = () => { if (confirm(t('family.leaveConfirm'))) app.leave(); };
 
+  // While a reply is on its way the reply buttons keep focus but do nothing (aria-disabled): no repeated taps queue copies.
+  let replying = false;
+  const setReplying = (on: boolean) => {
+    replying = on;
+    for (const b of board.querySelectorAll('[data-reply]')) on ? b.setAttribute('aria-disabled', 'true') : b.removeAttribute('aria-disabled');
+  };
   async function reply(e: Entry, h: Heard) {
+    if (replying) return;
     const vars = { reply: e.label, member: h.decoded.payload.member };
     const unlock = app.audio(); // sound starts inside the tap (iOS Safari allows it only there)
     unlock.catch(() => {});
+    setReplying(true);
     try {
       // With no place chosen on Report the reply gives none (level 0), never a guessed one.
-      await sendReply(h, e.code, { unlock, playing: () => (status.textContent = t('family.replySending', vars)) });
+      await sendReply(h, e.code, {
+        unlock,
+        waiting: (n) => (status.textContent = t(n === 1 ? 'report.waiting1' : 'report.waitingN', { what: e.label, n })),
+        playing: () => (status.textContent = t('family.replySending', vars)),
+      });
       status.textContent = t('family.replyPlayed', { ...vars, time: time(Date.now()) });
     } catch (err) {
       status.textContent = t('family.replyFailed', { why: (err as Error).message });
+    } finally {
+      setReplying(false);
     }
   }
 
@@ -263,24 +292,23 @@ export function mountFamily(root: HTMLElement) {
       const d = h.decoded, p = d.payload, you = p.member === app.member, alert = careAlert(d);
       const li = el('li', '', stale ? 'stale' : '');
       const body = el('div', '', 'body');
-      body.append(el('strong', who(p.member)), el('div', alert?.text ?? says(d), alert ? `msg alert ${alert.tier}` : 'msg'));
+      body.append(el('strong', who(p.member)), shaped('div', alert?.text ?? says(d), alert ? `msg alert ${alert.tier}` : 'msg'));
       // an old danger request must not look current: stale shows beside it
-      if (stale || !alert) body.append(el('div', stale ? t('family.stale', { min: STALE_MIN }) : t('family.recent'), 'when'));
+      if (stale || !alert) body.append(shaped('div', stale ? t('family.stale', { min: STALE_MIN }) : t('family.recent'), 'when'));
       body.append(live('div', `${t('family.sentArrived', { sent: clock(d.minute), arrived: time(h.at) })} · ${ago === 0 ? t('family.justNow') : t('family.minAgo', { n: ago })} · ${placeOf(d)}${power(d)}`, 'muted'));
       const heardBy = replyLine(d.type === TYPES.NEED, replies.get(replyRef(h)));
-      if (heardBy) body.append(el('div', heardBy, 'replies'));
-      if (!you && REPLIES.length && (d.type === TYPES.NEED || p.code === 0)) {
+      if (heardBy) body.append(live('div', heardBy, 'replies'));
+      // The replies and the nickname share one row under the message, so the message keeps the row's full width.
+      if (!you) {
         const row = el('div', '', 'row');
-        for (const e of REPLIES) {
+        if (REPLIES.length && (d.type === TYPES.NEED || p.code === 0)) for (const e of REPLIES) {
           const b = el('button', e.label) as HTMLButtonElement;
           b.setAttribute('aria-label', t('family.replyTo', { reply: e.label, member: p.member }));
+          b.dataset.reply = '';
+          if (replying) b.setAttribute('aria-disabled', 'true');
           b.onclick = () => void reply(e, h);
           row.append(b);
         }
-        body.append(row);
-      }
-      li.append(el('span', '', 'dot'), body);
-      if (!you) {
         const btn = el('button', t('family.nickname')) as HTMLButtonElement;
         btn.setAttribute('aria-label', t('family.nicknameFor', { member: p.member }));
         btn.onclick = () => {
@@ -289,8 +317,10 @@ export function mountFamily(root: HTMLElement) {
           store.set(nickKey(p.member), name.trim() || null);
           renderBoard();
         };
-        li.append(btn);
+        row.append(btn);
+        body.append(row);
       }
+      li.append(el('span', '', 'dot'), body);
       ul.append(li);
     }
     board.append(ul);
@@ -306,7 +336,7 @@ export function mountFamily(root: HTMLElement) {
   });
   app.on('packet', (h: Heard) => {
     const d = h.decoded, p = d.payload;
-    const text = inboxLine(h, who(p.member), heardFrom(alerts, d));
+    const text = inboxLine(h, who(p.member), heardFrom(alerts, d, Boolean(h.own)));
     // A repeat (relayed copy) updates its row instead of adding a second one.
     const key = `${d.keySet}:${d.minute}:${d.type}:${p.member}:${p.code}`;
     const old = d.duplicate ? [...inbox.children].find((li) => (li as HTMLElement).dataset.key === key) : undefined;
@@ -323,6 +353,9 @@ export function mountFamily(root: HTMLElement) {
     replies.set(ref, m.set(h.decoded.payload.member, h.decoded.payload.code));
     renderBoard();
   });
+  // The keys could not be stored (no IndexedDB, or it failed): the family lasts only until the page reloads.
+  app.on('keysKept', (kept) => ($('#keysNote', root).hidden = kept));
+  app.on('family', (k) => { if (!k) $('#keysNote', root).hidden = true; });
   setInterval(renderBoard, 30_000); // ages and staleness move on without new packets
 
   // The words show once: leaving the tab hides them, and only Show family words brings them back.
@@ -336,12 +369,13 @@ export function mountFamily(root: HTMLElement) {
 
   // The PIN locks the words, the board, the inbox and every setting but this one and About; never alerts or sending.
   const lockCard = $('#famLock', root), open = $('#famOpen', root);
-  const protect = $('#set-protect'), about = $('#set-about');
+  const protect = $('#set-protect'), about = $('#set-about'), wipeSlot = $('#set-wipe');
   function applyLock(on: boolean) {
     lockCard.hidden = !on;
     open.hidden = on;
     if (on) { showWords = false; pinForm($('div', lockCard), () => (app.family ? $('#boardTitle', root) : $('#create', box)).focus()); }
-    for (const s of document.querySelectorAll<HTMLElement>('#settings > section')) if (s !== protect && s !== about) s.inert = on;
+    // Locked sections are inert, and hidden (family.css): the alert history goes with them, and nothing looks live but dead.
+    for (const s of document.querySelectorAll<HTMLElement>('#settings > section')) if (s !== protect && s !== about && s !== wipeSlot) s.inert = on;
     renderProtect();
     render();
   }
@@ -353,9 +387,7 @@ export function mountFamily(root: HTMLElement) {
     protect.hidden = false;
     protect.setAttribute('aria-labelledby', 'protectTitle');
     protect.innerHTML = `<h3 id="protectTitle">${t('family.protectTitle')}</h3><div class="pinbox"></div>
-      <p class="muted">${t('family.pinLimit')}</p>
-      <h4>${t('family.wipeTitle')}</h4><p class="instr">${t('family.wipeWhy')}</p>
-      <button id="wipe">${t('family.wipe')}</button>`;
+      <p class="muted">${t('family.pinLimit')}</p>`;
     const pin = $('.pinbox', protect);
     if (isLocked()) {
       pin.innerHTML = `<p class="instr">${t('family.lockedSettings')}</p><div></div>`;
@@ -374,13 +406,19 @@ export function mountFamily(root: HTMLElement) {
         $('#lockNow', protect).focus();
       };
     }
-    $<HTMLButtonElement>('#wipe', protect).onclick = async () => {
-      if (!confirm(t('family.wipeConfirm'))) return;
-      await app.burn();
-      location.reload(); // nothing of the old state stays in memory either
-    };
     if (had && !protect.contains(document.activeElement)) ($('.pin', protect) ?? $('#lockNow', protect) ?? $('#pinNew', protect))?.focus();
   }
+
+  // The wipe: last in the sheet, so scrolling to a setting never passes it first. Open while locked too.
+  wipeSlot.setAttribute('aria-labelledby', 'wipeTitle');
+  wipeSlot.innerHTML = `<h3 id="wipeTitle">${t('family.wipeTitle')}</h3><p class="instr">${t('family.wipeWhy')}</p>
+    <button id="wipe">${t('family.wipe')}</button>`;
+  wipeSlot.hidden = false;
+  $<HTMLButtonElement>('#wipe', wipeSlot).onclick = async () => {
+    if (!confirm(t('family.wipeConfirm'))) return;
+    await app.burn();
+    location.reload(); // nothing of the old state stays in memory either
+  };
 
   // About: the privacy notice, with what this phone keeps listed from the registry each time Settings opens.
   const notice = el('div', '', 'privacy');
