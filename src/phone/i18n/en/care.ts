@@ -42,7 +42,7 @@ export default {
   request: 'Request medicine',
   goFamily: 'Go to Family tab',
   sending: 'Sending to your family for level {level}, sector {sector}… keep the phone still.',
-  sentAt: 'Medicine request sent to your family at {time}.',
+  sentAt: 'Played your medicine request out loud at {time}. Family phones within a few metres that are listening will get it.',
   noFamily: 'Join a family first (Family tab). Without a family key the request cannot be sent privately: anyone nearby could hear which level has a sick child.',
   notSent: 'Not sent: sound could not play on this phone. Tap Request medicine again, or tell your family in person.',
 } satisfies Record<string, string>;

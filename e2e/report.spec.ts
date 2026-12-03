@@ -212,8 +212,7 @@ test.describe('report screen', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await createFamily(page);
     await page.getByRole('tab', { name: 'Care' }).click();
-    await page.getByLabel('Years').selectOption('2');
-    await page.getByLabel('Convulsions (fits)').check();
+    await page.getByRole('button', { name: "Try Ana's count (fictional)" }).click();
     await page.getByRole('button', { name: 'Request medicine' }).click();
     await expect(page.locator('#careSent')).toContainText('Sending');
     await page.getByRole('tab', { name: 'Report' }).click();

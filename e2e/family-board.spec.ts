@@ -210,6 +210,16 @@ test.describe('family board', () => {
     await replyFrom(page, 204, 99, 0x01); // a reply to another message
     await expect(row.locator('.replies')).toHaveText('Heard by 1');
   });
+
+  test('a reply goes only from a tap on the row, through the send path, and says only that it was played', async ({ page }) => {
+    await hear(page, 202, 1, 1, 0x21);
+    const sent = page.evaluate(() => new Promise<number>((ok) => (window as unknown as { testApp: EventTarget }).testApp
+      .addEventListener('sent', (e) => ok((e as CustomEvent<{ bytes: Uint8Array }>).detail.bytes.length), { once: true })));
+    await page.getByRole('button', { name: 'On my way to member 202' }).click();
+    await expect(page.locator('#replyStatus')).toContainText('Played "On my way" out loud', { timeout: 15_000 });
+    expect(await sent).toBe(25);
+    await expectSoundLayout(page);
+  });
 });
 
 test.describe('inbox', () => {

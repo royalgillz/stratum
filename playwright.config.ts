@@ -33,8 +33,8 @@ export default defineConfig({
     { name: 'phone', use: { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, ...touch } },
     { name: 'fold6-cover', use: { viewport: { width: 369, height: 905 }, deviceScaleFactor: 2.625, ...touch } },
     { name: 'fold6-open', use: { viewport: { width: 714, height: 831 }, deviceScaleFactor: 2.6, ...touch } },
-    // 200% zoom (or 2x text) on a 390 px phone: the phone app's specs. fan and listen-pause join when wave 3 redraws Listen.
-    { name: 'zoom200', testMatch: /(phone|alerts|zoom|care|report|family-board|ledger|relay-phone|robustness)\.spec\.ts$/, use: { viewport: { width: 195, height: 422 }, deviceScaleFactor: 5.25, ...touch } },
+    // 200% zoom (or 2x text) on a 390 px phone: the phone app's specs.
+    { name: 'zoom200', testMatch: /(phone|alerts|zoom|care|report|family-board|ledger|relay-phone|robustness|self-hear|wipe|retention|fan|listen-pause)\.spec\.ts$/, use: { viewport: { width: 195, height: 422 }, deviceScaleFactor: 5.25, ...touch } },
   ],
   webServer: {
     command: `npx vite build && npx vite preview --port ${PORT} --strictPort`,

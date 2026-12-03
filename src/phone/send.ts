@@ -3,6 +3,7 @@
 // Screens keep their own words; the status line's words are in the report catalogue. Outside src/core.
 import { encode, TYPES } from '../core/packet/codec.ts';
 import { publicKeys } from '../core/packet/keys.ts';
+import { classOf, createQueue, MAX_WAIT_MS, type QueueItem } from '../core/queue/queue.ts';
 import { app, type Heard, type SelfHeard } from './app.ts';
 import { refOf, replyMessage, replyTally, type KeyChoice, type message } from './codebook.ts';
 import { t, time } from './i18n.ts';
@@ -13,39 +14,41 @@ export type Outgoing = ReturnType<typeof message>;
 // Every value below is listed in docs/params.md (assumption: true).
 /** Hops an own packet may still travel. */
 export const HOPS = 3;
-/** Packets waiting to play; past it the least urgent, newest one is dropped. */
-export const QUEUE_CAP = 8;
 /** "Sending" is said this long before the tones start, so a screen reader does not talk over them (U21). */
 export const SPEAK_LEAD_MS = 1000;
 
-/** Queue class of a v3 packet from its type (byte 0, low four bits, sent in the clear), most urgent first: alerts and
- *  NEED, then OK, then reports, codebook and ledger digests. */
-export function rank(bytes: Uint8Array) {
-  const type = bytes[0] & 15;
-  return type === TYPES.NEED || (type >= TYPES.GRID_ALERT && type <= TYPES.ROUTE) ? 0 : type === TYPES.OK ? 1 : 2;
-}
-
 /** A packet waiting to play; `id`: the relay's id for a packet this phone passes on, none for its own. */
 export interface Queued { bytes: Uint8Array; id?: string }
+type Item<T> = QueueItem & { x: T };
 
-/** The phone's send queue: class order, first in first out within a class, at most `cap` waiting.
- *  shortcut: a stand-in for the core queue (3D.5, QUEUE-001 to 005) with no maximum wait per class and no Rng; point
- *  push, take and remove at src/core/queue once it is merged. */
-export function createSendQueue<T extends Queued>(cap = QUEUE_CAP) {
-  const items: T[] = [];
+/** The phone's send queue, the core queue (src/core/queue, QUEUE-001 to 005) that District 7 also sends through: alerts
+ *  and NEED, then OK, then reports, codebook and ledger digests, by the type in byte 0 (sent in the clear); first in,
+ *  first out within a class; a packet waiting past its class's maximum wait plays with the first; at most CAP wait.
+ *  Times are `performance.now()`, which never goes back. */
+export function createSendQueue<T extends Queued>() {
+  const q = createQueue<Item<T>>(), waiting = new Map<string, Item<T>>();
+  let n = 0;
+  const rankAt = (i: Item<T>, now: number) => (now - i.atMs > MAX_WAIT_MS[classOf(i.type)] ? 0 : classOf(i.type));
   return {
-    items: items as readonly T[],
-    /** Puts `x` behind every packet as urgent or more; returns the packet dropped past the cap (it may be `x`). */
-    push(x: T): T | undefined {
-      const r = rank(x.bytes), i = items.findIndex((y) => rank(y.bytes) > r);
-      items.splice(i < 0 ? items.length : i, 0, x);
-      return items.length > cap ? items.pop() : undefined;
+    /** The waiting packets in the order they would play at `now` (QUEUE-002's order). */
+    items: (now = performance.now()) => [...waiting.values()].sort((a, b) => rankAt(a, now) - rankAt(b, now) || a.atMs - b.atMs).map((i) => i.x),
+    /** Queues `x`; returns the packet dropped past CAP (it may be `x`). */
+    push(x: T, now = performance.now()): T | undefined {
+      const item = { id: x.id ?? `own ${n++}`, type: x.bytes[0] & 15, atMs: now, bytes: x.bytes, x };
+      waiting.set(item.id, item);
+      const out = q.push(item);
+      if (out) waiting.delete(out.id);
+      return out?.x;
     },
-    take: () => items.shift(),
+    /** The next packet to play for which `live` holds; each one passed over on the way is taken out of the queue. */
+    take(live: (x: T) => boolean = () => true, now = performance.now()) {
+      return q.next(now, (i) => (waiting.delete(i.id), live(i.x)))?.x;
+    },
     /** Takes out the relay `id` (heard again from another phone, so no longer worth passing on). */
     remove(id: string) {
-      const i = items.findIndex((y) => y.id === id);
-      return i < 0 ? undefined : items.splice(i, 1)[0];
+      const i = waiting.get(id);
+      if (i) { q.drop(id); waiting.delete(id); }
+      return i?.x;
     },
   };
 }

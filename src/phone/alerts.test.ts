@@ -81,13 +81,13 @@ describe('arrivals and public alerts', () => {
 
   it('says a public HOLD WATER or ROUTE alert as unverified, with the phones that sent it, and never buzzes it', () => {
     const water = pkt(TYPES.HOLD_WATER, 0x30, { public: true, keySet: 'public' });
-    expect(publicCue(water, 1, 1, AT)).toEqual({
+    expect(publicCue(water, false, 1, AT)).toEqual({
       buzz: [], urgent: false,
       say: `Unverified public alert, anyone can send this: Water looks or smells wrong: hold, do not drink. Level 5, sector A. Heard from 1 phone (can be faked). Arrived ${HM}.`,
     });
-    expect(publicCue(pkt(TYPES.ROUTE, 0x31, { public: true, keySet: 'public', hops: 1 }), 1, 3, AT)?.say)
+    expect(publicCue(pkt(TYPES.ROUTE, 0x31, { public: true, keySet: 'public', hops: 1 }), false, 3, AT)?.say)
       .toContain('Heard from 3 phones (can be faked). Passed on 2 times (not verified).');
-    expect(publicCue(pkt(TYPES.ROUTE, 0x31, { public: true, keySet: 'public' }), 1, 3, AT)?.buzz).toEqual([]);
+    expect(publicCue(pkt(TYPES.ROUTE, 0x31, { public: true, keySet: 'public' }), false, 3, AT)?.buzz).toEqual([]);
   });
 
   it('marks a hop count as not verified, and says nothing for a message heard first hand', () => {
@@ -98,10 +98,10 @@ describe('arrivals and public alerts', () => {
 
   it('stays quiet for a repeat, this phone\'s own echo and every other public message', () => {
     const water = pkt(TYPES.HOLD_WATER, 0x30, { public: true, keySet: 'public' });
-    expect(publicCue({ ...water, duplicate: true, timesHeard: 2 }, 1, 1, AT)).toBeNull();
-    expect(publicCue(water, 7, 1, AT)).toBeNull();
-    expect(publicCue(pkt(TYPES.REPORT, 0x10, { public: true }), 1, 1, AT)).toBeNull();
-    expect(publicCue(pkt(TYPES.HOLD_WATER, 0x30), 1, 1, AT)).toBeNull(); // a family copy is an arrival, not a public alert
+    expect(publicCue({ ...water, duplicate: true, timesHeard: 2 }, false, 1, AT)).toBeNull();
+    expect(publicCue(water, true, 1, AT)).toBeNull();
+    expect(publicCue(pkt(TYPES.REPORT, 0x10, { public: true }), false, 1, AT)).toBeNull();
+    expect(publicCue(pkt(TYPES.HOLD_WATER, 0x30), false, 1, AT)).toBeNull(); // a family copy is an arrival, not a public alert
   });
 
   it('leaves symbols and emoji out of spoken text', () => {

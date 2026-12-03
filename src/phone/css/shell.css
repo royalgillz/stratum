@@ -69,8 +69,6 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 .banner[data-tier=RED] #alertBannerText { color: var(--red); } .banner[data-tier=AMBER] #alertBannerText { color: var(--amber); }
 #alertBannerDo { flex-basis: 100%; margin-top: 0; font-weight: 600; } /* the "Do now" line */
 #alertBannerWhen { flex-basis: 100%; margin-top: 0; font-size: var(--step--1); }
-/* While this phone passes a message on (alerts.ts): one status line under the banner, held at the top like it. */
-.statusline { position: sticky; top: var(--banner-h); z-index: 2; margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font-weight: 600; }
 @media (max-height: 500px) { #alertBannerWhen, #alertBannerDo { display: none; } } /* a short screen (200% zoom): the banner keeps to its alert and Seen */
 #seenBtn { min-width: 88px; font-weight: 700; }
 .banner.again { animation: again var(--dur-slow) var(--ease-out); } /* each 30 s repeat; 0 ms under reduced motion */

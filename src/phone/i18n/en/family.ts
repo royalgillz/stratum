@@ -9,7 +9,6 @@ export default {
   people1: '{n} person', peopleN: '{n} people',
   ledgerLine: 'Public ledger digest heard: {digest}, compare with the District 7 screen · packet LIVE, sent {time} · public',
   heardTimes: 'heard {n}×',
-  sendersOne: '1 sender', sendersN: '{n} senders', unconfirmed: 'unconfirmed',
   powerOn: 'power on', powerOff: 'power off',
   member: 'Member {member}', nickMember: '{nick} (member {member})', you: 'you', youMark: '{who} (you)',
   place: 'level {level}, sector {sector}',
@@ -49,7 +48,6 @@ export default {
   nicknameAsk: 'Nickname for member {member} (kept on this phone only, never sent). Leave empty to clear.',
   heardBy: 'Heard by {n}', onTheWay: 'heard, {n} on the way',
   replyTo: '{reply} to member {member}',
-  replyNoPlace: 'Choose your level and sector on the Report tab first: a reply carries your place.',
   replySending: 'Sending "{reply}" to member {member}… keep the phone still.',
   replyPlayed: 'Played "{reply}" out loud at {time}. Family phones within a few metres that are listening will get it.',
   replyFailed: 'Not sent: {why}',
@@ -97,9 +95,8 @@ export default {
   // The registry: what each store holds.
   holdsKeys: 'Family keys (two keys no script can read back)', holdsWords: 'Family words, if you choose to keep them',
   holdsKeepWords: 'Your choice to keep the family words', holdsMember: 'This phone\'s member number', holdsNicks: 'Nicknames you gave family members',
-  holdsLevel: 'Your level (Report)', holdsSector: 'Your sector (Report)', holdsRelay: 'The Pass on setting',
+  holdsLevel: 'Your level (Report)', holdsSector: 'Your sector (Report)',
   holdsFirstRun: 'That you closed the first-run card', holdsGaps: 'Listening log: when listening stopped and started (latest 20)',
-  holdsHeardLog: 'Heard-packet log for device reports: time, type, key set, hops and why a packet was turned away; no message contents',
   holdsVibrate: 'The vibrate setting', holdsNotify: 'The not-listening notice setting', holdsNight: 'Night colours',
   holdsFont: 'Readable font', holdsPin: 'The PIN check value (not the PIN)', holdsTries: 'Wrong PIN tries and the wait',
 } satisfies Record<string, string>;

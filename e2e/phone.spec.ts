@@ -88,11 +88,12 @@ test.describe('phone page', () => {
     await page.goBack();
     await expect(page.getByRole('tab', { name: 'Family' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('tab', { name: 'Family' })).toBeFocused();
-    // From inside a screen: Report's "Go to Family tab" hides its own panel, and focus follows to the tab.
+    // From inside a screen: Report's "Go to Family tab" hides its own panel, and focus follows to Family's first step.
     await page.getByRole('tab', { name: 'Report' }).click();
     await page.getByRole('button', { name: 'I am OK' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Go to Family tab' }).click();
-    await expect(page.getByRole('tab', { name: 'Family' })).toBeFocused();
+    await expect(page.getByRole('tab', { name: 'Family' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('button', { name: 'Create a family' })).toBeFocused(); // no family yet: focus lands on Create
   });
 
   test('creates a family and shows six words', async ({ page }) => {
@@ -215,17 +216,13 @@ test.describe('phone page', () => {
     await expect(btn).toBeFocused(); // never natively disabled, so focus stays on it
     await expect(page.getByRole('list', { name: 'Status' })).toContainText('Listening');
     await expect(page.locator('#levelWord')).toHaveText('Unknown'); // never Safe without a heard hum
-    if ((await btn.textContent()) === 'Stop listening') {
-      await btn.click();
-      await expect(btn).toHaveText('Start listening');
-      await expect(btn).toHaveAttribute('aria-pressed', 'false');
-      await expect(btn).toBeFocused();
-      await expect(page.locator('#levelWord')).toHaveText('Unknown');
-    } else {
-      // Until the app can stop the microphone, the toggle says so and does nothing, readably.
-      await expect(btn).toHaveText('Listening');
-      await expect(btn).toHaveAttribute('aria-disabled', 'true');
-    }
+    await expect(btn).toHaveText('Stop listening');
+    await btn.click();
+    await expect(btn).toHaveText('Start listening');
+    await expect(btn).toHaveAttribute('aria-pressed', 'false');
+    await expect(btn).toBeFocused();
+    await expect(page.locator('#levelWord')).toHaveText('Unknown');
+    await expect(page.getByRole('list', { name: 'Status' })).toContainText('Not listening');
     await expectSoundLayout(page);
   });
 });

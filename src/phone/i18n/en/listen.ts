@@ -6,7 +6,6 @@ export default {
   start: 'Start listening',
   stop: 'Stop listening',
   resume: 'Resume listening',
-  on: 'Listening',
   idle: 'Not listening yet',
   notListening: 'Not listening. {why}',
   stillPaused: 'Still paused. {why}',

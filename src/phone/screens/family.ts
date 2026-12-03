@@ -3,13 +3,12 @@
 import { payloadDigest, TYPES, type Decoded } from '../../core/packet/codec.ts';
 import { NEED_CODES } from '../../core/care/breath.ts';
 import { generateWords } from '../../core/packet/keys.ts';
-import { CONFIRM } from '../../core/tally/tally.ts';
 import { icon } from '../../shared/icons.ts';
 import { chip, esc } from '../../shared/tiercard.ts';
 import { $, app, clock, random, store, type Heard, type StoreSpec } from '../app.ts';
-import { CODEBOOK, type Entry } from '../codebook.ts';
+import { CODEBOOK, ON_MY_WAY, refOf, type Entry } from '../codebook.ts';
 import { t, time } from '../i18n.ts';
-import { send } from '../send.ts';
+import { reply as sendReply } from '../send.ts';
 import { clearPin, hasPin, isLocked, KEEP_WORDS, lockNow, onLock, setKeepWords, setPin, UNTIL_LEAVE, unlock } from '../vault.ts';
 
 const STALE_MIN = 30, DAY = 86_400_000;
@@ -49,11 +48,6 @@ function tally(seen: Map<string, Set<number>>, d: Decoded) {
   const p = d.payload, key = `${d.type}:${p.code}:${p.level}:${p.sector}`, set = seen.get(key) ?? new Set<number>();
   seen.set(key, set.add(p.member));
   return set.size;
-}
-/** " · 1 sender, unconfirmed" for a public HOLD WATER or ROUTE alert, "" for any other message (the alert voice). */
-export function senders(seen: Map<string, Set<number>>, d: Decoded): string {
-  const n = tally(seen, d);
-  return n ? ` · ${t(n === 1 ? 'family.sendersOne' : 'family.sendersN', { n })}${n < CONFIRM ? `, ${t('family.unconfirmed')}` : ''}` : '';
 }
 /** " · heard from 2 phones (can be faked)" for a public HOLD WATER or ROUTE alert, "" for any other message (the inbox). */
 export function heardFrom(seen: Map<string, Set<number>>, d: Decoded): string {
@@ -102,11 +96,10 @@ export function boardRows(heard: Heard[], now: number): Row[] {
     .sort((a, b) => Number(b.stale) - Number(a.stale) || b.h.decoded.minute - a.h.decoded.minute || a.h.decoded.payload.member - b.h.decoded.payload.member);
 }
 
-/** The tapped replies (3A.3): every OK code but "I am OK". */
-const REPLIES = CODEBOOK.filter((e) => e.type === 'OK' && e.code !== 0x00);
-const ON_MY_WAY = REPLIES.find((e) => /on my way/i.test(e.label))?.code;
+/** The tapped replies (3A.3): "Heard you" and "On my way". */
+const REPLIES = CODEBOOK.filter((e) => e.reply);
 /** A message's 16-bit reply reference: its sender's member byte, then the last byte of its nonce. */
-export const replyRef = (h: Heard) => ((h.decoded.payload.member & 0xff) << 8) | (h.bytes[5] ?? 0);
+export const replyRef = (h: Heard) => refOf(h.decoded.payload.member, h.bytes);
 /** "Heard by 2", or for a NEED with someone coming "heard, 1 on the way"; "" with no replies. `replies`: member -> reply code. */
 export function replyLine(need: boolean, replies: Map<number, number> | undefined, onMyWay = ON_MY_WAY) {
   if (!replies?.size) return '';
@@ -242,13 +235,12 @@ export function mountFamily(root: HTMLElement) {
   leave.onclick = () => { if (confirm(t('family.leaveConfirm'))) app.leave(); };
 
   async function reply(e: Entry, h: Heard) {
-    const { level, sector } = app.place, to = h.decoded.payload.member, vars = { reply: e.label, member: to };
-    if (!level || !sector) return void (status.textContent = t('family.replyNoPlace')); // a guessed place would go on air as false
+    const vars = { reply: e.label, member: h.decoded.payload.member };
     const unlock = app.audio(); // sound starts inside the tap (iOS Safari allows it only there)
     unlock.catch(() => {});
     try {
-      await send({ keys: 'family', type: TYPES.OK, payload: { member: app.member, code: e.code, level: Number(level), sector: Number(sector), flags: 0, value: replyRef(h) } },
-        { unlock, playing: () => (status.textContent = t('family.replySending', vars)) });
+      // With no place chosen on Report the reply gives none (level 0), never a guessed one.
+      await sendReply(h, e.code, { unlock, playing: () => (status.textContent = t('family.replySending', vars)) });
       status.textContent = t('family.replyPlayed', { ...vars, time: time(Date.now()) });
     } catch (err) {
       status.textContent = t('family.replyFailed', { why: (err as Error).message });
@@ -399,7 +391,8 @@ export function mountFamily(root: HTMLElement) {
     <p><a class="blocklink" href="https://github.com/royalgillz/stratum/security/advisories/new">${t('family.reportHarm')}</a> ${t('family.reportHarmHow')}</p>
     <p><a class="blocklink" href="https://github.com/royalgillz/stratum/blob/main/docs/privacy.md">${t('family.notice')}</a></p>`;
   about.querySelector('.home-link')?.parentElement?.before(notice);
-  const keeps = () => $('.keeps', notice).replaceChildren(...[...app.stores.values()].map((s) => {
+  // A retired store (maximum age 0) keeps nothing, so it is not listed.
+  const keeps = () => $('.keeps', notice).replaceChildren(...[...app.stores.values()].filter((s) => s.maxAgeMs > 0).map((s) => {
     const li = el('li', keepsFor(s));
     li.dataset.store = s.key;
     return li;

@@ -97,10 +97,11 @@ export const arrivalLine = (d: Decoded) => plain(`${t('alerts.arrival', { who: w
 export const arrivalCue = (d: Decoded, at: number): Cue =>
   ({ buzz: d.type === TYPES.NEED ? MESSAGE_BUZZ : [], say: `${arrivalLine(d)} ${t('alerts.arrived', { time: hm(at) })}`, urgent: false });
 
-/** A public HOLD WATER or ROUTE alert heard for the first time, not this phone's own echo. Anyone can send one, so it
- *  is said as unverified, with the number of phones that sent it (which can be faked too), and never buzzed. */
-export function publicCue(d: Decoded, me: number, phones: number, at: number): Cue | null {
-  if (d.duplicate || d.payload.member === me || !d.public || (d.type !== TYPES.HOLD_WATER && d.type !== TYPES.ROUTE)) return null;
+/** A public HOLD WATER or ROUTE alert heard for the first time, not this phone's own send heard back (`own`: a public
+ *  packet carries the day's public member number, not this phone's). Anyone can send one, so it is said as unverified,
+ *  with the number of phones that sent it (which can be faked too), and never buzzed. */
+export function publicCue(d: Decoded, own: boolean, phones: number, at: number): Cue | null {
+  if (d.duplicate || own || !d.public || (d.type !== TYPES.HOLD_WATER && d.type !== TYPES.ROUTE)) return null;
   return { buzz: [], say: `${publicLine(d, phones)} ${t('alerts.arrived', { time: hm(at) })}`, urgent: false };
 }
 export const publicLine = (d: Decoded, phones: number) =>
@@ -244,9 +245,10 @@ async function notListening(on: boolean) {
 export function mountAlerts() {
   let tier: Tier | undefined, fan: FanReading['state'] | undefined, last = 0;
   const banner = $('#alertBanner'), text = $('#alertBannerText'), when = $('#alertBannerWhen'), badge = $('#familyBadge');
-  // The "Do now" line, under the alert; and the status line under the banner while this phone passes a message on.
+  // The "Do now" line, under the alert; and the status line said while this phone passes a message on (the app bar's
+  // chip shows it, report.ts).
   when.insertAdjacentHTML('beforebegin', '<p id="alertBannerDo"></p>');
-  banner.insertAdjacentHTML('afterend', `<p id="statusLine" class="statusline" role="status" hidden></p>`);
+  banner.insertAdjacentHTML('afterend', `<p id="statusLine" class="sr-only" role="status" hidden></p>`);
   const act = $('#alertBannerDo'), status = $('#statusLine');
   // One voice: the inbox and the fan line stop speaking for themselves; the tier line too, once listening (before
   // that it still says why the microphone did not open).
@@ -320,6 +322,13 @@ export function mountAlerts() {
     if (document.hidden) void noticeNow(true);
   });
   app.on('resumed', () => void noticeNow(false));
+  // Stop listening: as at a pause, nothing is heard after it, so no alert is shown as still on.
+  app.on('listening', (on) => {
+    if (on) return;
+    tier = fan = saidTier = undefined;
+    pause(log, Date.now());
+    render();
+  });
 
   // The send path's cues (CUES).
   app.on('sent', () => buzz(CUES.sent.buzz));
@@ -344,9 +353,9 @@ export function mountAlerts() {
   });
   // Public alerts: forgeable, so shown on the banner and said, never buzzed; each distinct sending phone is counted.
   const phones = new Map<string, Set<number>>();
-  app.on('packet', ({ decoded: d, at }: Heard) => {
+  app.on('packet', ({ decoded: d, at, own }: Heard) => {
     const key = `${d.type}:${d.payload.code}:${d.payload.level}:${d.payload.sector}`, set = phones.get(key) ?? new Set<number>();
-    const c = publicCue(d, app.member, set.size + Number(!set.has(d.payload.member)), at);
+    const c = publicCue(d, Boolean(own), set.size + Number(!set.has(d.payload.member)), at);
     if (!c) return;
     phones.set(key, set.add(d.payload.member));
     fire(c);

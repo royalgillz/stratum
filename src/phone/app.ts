@@ -82,16 +82,16 @@ export const NOISE_REJECTS = 5, NOISE_WINDOW_MS = 60_000;
 /** The heard-packet log keeps a week, and at most this many rows so it never fills the phone's storage. */
 export const LOG_MAX_AGE_MS = 7 * DAY_MS, LOG_MAX_ROWS = 5000;
 
-const PASS_ON = 'stratum.passon', SELF_HEAR = 'stratum.selfhear', LOG = 'stratum.heardlog', LOG_KEEP = 'stratum.heardlog.keep', SECRET = 'stratum.secret';
+const OLD_PASS_ON = 'stratum.relay', PASS_ON = 'stratum.passon', SELF_HEAR = 'stratum.selfhear', LOG = 'stratum.heardlog', LOG_KEEP = 'stratum.heardlog.keep', SECRET = 'stratum.secret';
 const LOG_ON = { hollow: true, shelter: false }; // the heard-packet log: kept by default in the Hollow, never in shelter mode
-/** The stores the send path keeps, for the retention registry. */
+/** The stores the send path keeps, for the retention registry; `holds` is a catalogue key (report namespace). */
 export const SEND_STORES: StoreSpec[] = [
-  { key: PASS_ON, holds: 'The Pass on setting (off, on or receive only)', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
-  { key: 'stratum.relay', holds: 'The old Pass on setting, no longer read', maxAgeMs: 0, on: { hollow: false, shelter: false } },
-  { key: SELF_HEAR, holds: 'Whether this phone checks that it heard its own send', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
-  { key: LOG, holds: 'Heard-packet log: time, type, key set, hops and reject reason of each packet heard; no contents', maxAgeMs: LOG_MAX_AGE_MS, on: LOG_ON },
-  { key: LOG_KEEP, holds: 'Whether the heard-packet log is kept', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
-  { key: SECRET, holds: 'A random device secret that makes the daily member number for public messages', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+  { key: PASS_ON, holds: 'report.holdsPassOn', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+  { key: OLD_PASS_ON, holds: 'report.holdsOldPassOn', maxAgeMs: 0, on: { hollow: false, shelter: false } },
+  { key: SELF_HEAR, holds: 'report.holdsSelfHear', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+  { key: LOG, holds: 'report.holdsLog', maxAgeMs: LOG_MAX_AGE_MS, on: LOG_ON },
+  { key: LOG_KEEP, holds: 'report.holdsLogKeep', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+  { key: SECRET, holds: 'report.holdsSecret', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
 ];
 
 /** A packet's identity: every byte but the hop count (byte 16), the one byte a relay changes. */
@@ -138,7 +138,10 @@ interface OnAir extends Queued {
 }
 
 class App extends EventTarget {
-  family: KeySet | null = null;
+  private keys: KeySet | null = null;
+  /** This phone's family key set; a new one (join, leave, restored by the vault) rebuilds the decoder at the next hearing. */
+  get family() { return this.keys; }
+  set family(k: KeySet | null) { this.keys = k; this.decode = null; }
   familyWords: string | null = null;
   member = Number(store.get('stratum.member') ?? (store.set('stratum.member', String(random(1)[0])), store.get('stratum.member') ?? random(1)[0]));
   listening = false;
@@ -164,6 +167,7 @@ class App extends EventTarget {
   private rejects: number[] = []; // decode rejects in the last minute, for channel health
   private noise = false;
   private noiseCheck?: ReturnType<typeof setTimeout>;
+  private unlisten?: () => void; // closes what listen() opened
   private log: LogRow[] | null = null; // the heard-packet log, read from storage at the first hearing
   private secret?: Uint8Array<ArrayBuffer>;
 
@@ -242,9 +246,7 @@ class App extends EventTarget {
     if ('error' in k) return k.error === 'word-count' ? 'Type exactly six words.' : `"${k.word}" is not one of the family words. Check the spelling.`;
     this.family = k;
     this.familyWords = words.normalize('NFKD').toLowerCase().trim().split(/\s+/).join(' ');
-    this.decode = null; // rebuilt with the new key set
-    store.set('stratum.words', this.familyWords);
-    this.emit('family', k);
+    this.emit('family', k); // the vault keeps the keys, and the words only if the user chose to
     return null;
   }
 
@@ -252,7 +254,6 @@ class App extends EventTarget {
     store.set('stratum.words', null);
     this.family = null;
     this.familyWords = null;
-    this.decode = null;
     this.emit('family', null);
   }
 
@@ -315,11 +316,12 @@ class App extends EventTarget {
       await open();
     };
     ctx.onstatechange = () => this.checkPause();
-    document.addEventListener('visibilitychange', () => this.checkPause());
+    const visible = () => this.checkPause();
+    document.addEventListener('visibilitychange', visible);
     // Fan watch (problem 1, air): the fan-band level 10 times a second, on the audio clock; it waits while paused.
     const bins = fanBins(ctx.sampleRate, analyser.fftSize), spectrum = new Float32Array(analyser.frequencyBinCount);
     let fan = createFanWatch({ label: 'LIVE' });
-    setInterval(() => {
+    const fanTimer = setInterval(() => {
       if (this.paused) return;
       if (fanGap) fan = createFanWatch({ label: 'LIVE' }); // a pause breaks the run: learn the fan again
       fanGap = false;
@@ -327,9 +329,26 @@ class App extends EventTarget {
       const r = fan.push(ctx.currentTime, bandDb(spectrum, bins)); // null on digital silence; 2 s of it pauses listening
       if (r) this.emit('fan', r);
     }, 100);
+    this.unlisten = () => {
+      clearInterval(fanTimer);
+      document.removeEventListener('visibilitychange', visible);
+      ctx.onstatechange = null;
+      this.mic?.close();
+      this.mic = this.reopen = null;
+    };
     this.listening = true;
     this.emit('listening', true);
     return this.mic!.track.getSettings();
+  }
+
+  /** From a tap on Stop listening: closes the microphone and ends the fan watch; no hum, fan or message is heard
+   *  until Start. */
+  async stop() {
+    if (!this.listening) return;
+    this.listening = false;
+    this.unlisten?.();
+    this.paused = this.lastReading = null;
+    this.emit('listening', false);
   }
 
   /** From a tap on Resume listening: starts the sound again and, if still paused, opens the microphone again. */
@@ -367,8 +386,8 @@ class App extends EventTarget {
     const r = await this.decode(bytes, now);
     if (this.keepLog) this.logHeard([now, bytes[0] & 15, 'reject' in r ? '' : r.public ? 'public' : 'family', bytes[16] ?? 0, 'reject' in r ? r.reject : '']);
     if ('reject' in r && r.reject !== 'unknown-tag') this.rejected(now); // another family's packet is not noise
-    // Every hearing is counted, even with relaying off; no reading yet does not vouch for a grid alert.
-    const a = this.relay.hear(bytes, r, this.paused ? { state: 'PAUSED' } : this.lastReading ?? { state: 'CALIBRATING' }, now);
+    // Every hearing is counted, even with relaying off. The hum reading plays no part (RELAY-007): the relay does not read it.
+    const a = this.relay.hear(bytes, r, { state: 'NO_HUM' }, now);
     if (a && 'cancel' in a) {
       // Heard again from another phone: not worth passing on, whether still timed or already waiting in the queue.
       clearTimeout(this.pending.get(a.cancel));
@@ -429,19 +448,26 @@ class App extends EventTarget {
   }
 
   private tellWaiting() {
-    this.queue?.items.forEach((x, i) => {
+    this.queue?.items().forEach((x, i) => {
       const ahead = i + (this.onAir ? 1 : 0);
       if (ahead > 0 && ahead !== x.ahead) x.waiting?.((x.ahead = ahead));
     });
   }
 
+  /** Whether a queued packet still plays when its turn comes: always an own one; a relay only while Pass on is on and
+   *  no neighbour was heard passing it on while it waited (RELAY-006). One that does not is told so and dropped. */
+  private live = (x: OnAir) => {
+    if (!x.id || (this.relaying && this.relay.wanted(x.id, Date.now()))) return true;
+    x.no(new Error('not passed on'));
+    return false;
+  };
+
   private async pump() {
     if (this.onAir) return;
-    for (let x = this.queue!.take(); x; x = this.queue!.take()) {
+    for (let x = this.queue!.take(this.live); x; x = this.queue!.take(this.live)) {
       this.onAir = x;
       this.tellWaiting();
       try {
-        if (x.id && !this.relaying) throw new Error('Pass on is off.');
         await x.starting?.();
         await this.play(x.bytes, !x.id);
         x.ok();
@@ -490,6 +516,7 @@ class App extends EventTarget {
 
 export const app = new App();
 for (const s of SEND_STORES) app.registerStore(s);
+store.set(OLD_PASS_ON, null); // retired: Pass on is off on every phone until the user turns it on, so nothing reads it
 
 declare const __APP_VERSION__: string; // package.json's version (vite.config.ts)
 export const VERSION = __APP_VERSION__;

@@ -14,7 +14,8 @@ const BOTH = { hollow: true, shelter: true }, OFF = { hollow: false, shelter: fa
 const KEYS_DB = 'stratum-keys', KEYS_STORE = 'keys';
 export const KEEP_WORDS = 'stratum.keepwords', PIN_KEY = 'stratum.pin', TRIES_KEY = 'stratum.pintries';
 
-/** Everything this module and the screens before wave 3 keep. Later modules register theirs with app.registerStore.
+/** Everything this module and the screens before wave 3 keep. Other modules register theirs with app.registerStore
+ *  (the send path: Pass on, the self-hear switch, the heard-packet log, the device secret; app.ts SEND_STORES).
  *  `holds` is a catalogue key (family namespace), so About and the notice read it in the UI language. */
 export const STORES: StoreSpec[] = [
   { key: `idb:${KEYS_DB}/${KEYS_STORE}`, holds: 'family.holdsKeys', maxAgeMs: Infinity, on: BOTH },
@@ -24,12 +25,9 @@ export const STORES: StoreSpec[] = [
   { key: 'stratum.nick.*', holds: 'family.holdsNicks', maxAgeMs: Infinity, on: BOTH },
   { key: 'stratum.level', holds: 'family.holdsLevel', maxAgeMs: Infinity, on: BOTH },
   { key: 'stratum.sector', holds: 'family.holdsSector', maxAgeMs: Infinity, on: BOTH },
-  { key: 'stratum.relay', holds: 'family.holdsRelay', maxAgeMs: Infinity, on: BOTH },
   { key: 'stratum.firstrun', holds: 'family.holdsFirstRun', maxAgeMs: Infinity, on: BOTH },
   // shortcut: the shelter profile (wave 4) keeps only the latest gap, in memory; until then this flag is a record of intent.
   { key: 'stratum.gaps', holds: 'family.holdsGaps', maxAgeMs: 7 * DAY, on: { hollow: true, shelter: false } },
-  // The heard-packet log for device reports (3A.9 writes it: a JSON array, each entry with `at`).
-  { key: 'stratum.heardlog', holds: 'family.holdsHeardLog', maxAgeMs: 7 * DAY, on: { hollow: true, shelter: false } },
   { key: 'stratum.vibrate', holds: 'family.holdsVibrate', maxAgeMs: Infinity, on: BOTH },
   { key: 'stratum.notify', holds: 'family.holdsNotify', maxAgeMs: Infinity, on: BOTH },
   { key: 'stratum.night', holds: 'family.holdsNight', maxAgeMs: Infinity, on: BOTH },
@@ -132,7 +130,7 @@ export function setKeepWords(on: boolean) {
 app.on('family', (k) => {
   if (k && app.familyWords) {
     const words = app.familyWords;
-    if (!keepWords()) store.set('stratum.words', null); // app.join saved them in plain text a moment ago
+    store.set('stratum.words', keepWords() ? words : null);
     if (idb()) void queue(async () => {
       const b = await baseKeys(words);
       if (!('error' in b)) await withKeys('readwrite', (s) => s.put({ ...b, at: Date.now() }, 'family'));
@@ -154,11 +152,8 @@ app.loadVaultKeys = async () => {
   const words = store.get('stratum.words');
   const kept = (await exists(KEYS_DB)) ? await withKeys<{ hkdf?: CryptoKey } | undefined>('readonly', (s) => s.get('family')).catch(() => undefined) : undefined;
   if (kept?.hkdf) {
-    app.family = await familyKeys(kept.hkdf, 'family');
+    app.family = await familyKeys(kept.hkdf, 'family'); // a new key set rebuilds the decoder
     app.familyWords = words;
-    // shortcut: the decoder is private to app.ts and rebuilt only by join or leave; cleared here through a cast until
-    // the send path's owner adds a setter for a family restored without its words.
-    (app as unknown as { decode: null }).decode = null;
     app.emit('family', app.family);
   } else if (words) await app.join(words); // a phone from before keys at rest: its words move into the vault
 };

@@ -1,41 +1,48 @@
 import { describe, expect, it } from 'vitest';
 import { TYPES } from '../core/packet/codec.ts';
 import { HEARD_YOU, ON_MY_WAY } from './codebook.ts';
-import { createSendQueue, QUEUE_CAP, rank, statusText, type Queued, type SendStatus } from './send.ts';
+import { CAP, MAX_WAIT_MS } from '../core/queue/queue.ts';
+import { createSendQueue, statusText, type Queued, type SendStatus } from './send.ts';
 
 const pkt = (type: number, id?: string): Queued & { type: number } => ({ bytes: new Uint8Array([0x30 | type, ...new Array(24).fill(0)]), id, type });
 
 describe('send queue', () => {
-  it('ranks alerts and NEED first, then OK, then reports, codebook and ledger digests', () => {
-    const r = (t: number) => rank(pkt(t).bytes);
-    for (const t of [TYPES.NEED, TYPES.GRID_ALERT, TYPES.HOLD_WATER, TYPES.ROUTE]) expect(r(t)).toBe(0);
-    expect(r(TYPES.OK)).toBe(1);
-    for (const t of [TYPES.REPORT, TYPES.CODEBOOK, TYPES.LEDGER_HEAD]) expect(r(t)).toBe(2);
-  });
-
   it('plays the most urgent first, in arrival order within a class', () => {
     const q = createSendQueue<ReturnType<typeof pkt>>();
-    for (const x of [pkt(TYPES.REPORT, 'r1'), pkt(TYPES.OK), pkt(TYPES.NEED, 'n1'), pkt(TYPES.REPORT, 'r2'), pkt(TYPES.HOLD_WATER, 'h1')]) q.push(x);
-    expect(Array.from({ length: 5 }, () => q.take()!.type)).toEqual([TYPES.NEED, TYPES.HOLD_WATER, TYPES.OK, TYPES.REPORT, TYPES.REPORT]);
-    expect(q.take()).toBeUndefined();
+    for (const x of [pkt(TYPES.REPORT, 'r1'), pkt(TYPES.OK), pkt(TYPES.NEED, 'n1'), pkt(TYPES.REPORT, 'r2'), pkt(TYPES.HOLD_WATER, 'h1')]) q.push(x, 0);
+    expect(q.items(0).map((x) => x.type)).toEqual([TYPES.NEED, TYPES.HOLD_WATER, TYPES.OK, TYPES.REPORT, TYPES.REPORT]);
+    expect(Array.from({ length: 5 }, () => q.take(undefined, 0)!.type)).toEqual([TYPES.NEED, TYPES.HOLD_WATER, TYPES.OK, TYPES.REPORT, TYPES.REPORT]);
+    expect(q.take(undefined, 0)).toBeUndefined();
   });
 
-  it('holds at most QUEUE_CAP, dropping the least urgent, newest packet', () => {
+  it("plays a packet that waited past its class's maximum wait with the alerts and needs", () => {
     const q = createSendQueue<ReturnType<typeof pkt>>();
-    for (let i = 0; i < QUEUE_CAP; i++) expect(q.push(pkt(TYPES.REPORT, `r${i}`))).toBeUndefined();
-    expect(q.push(pkt(TYPES.NEED, 'need'))?.id).toBe(`r${QUEUE_CAP - 1}`); // a need pushes the last report out
-    expect(q.push(pkt(TYPES.REPORT, 'late'))?.id).toBe('late'); // a report into a full queue of reports and a need: itself
-    expect(q.items).toHaveLength(QUEUE_CAP);
-    expect(q.items[0].id).toBe('need');
+    q.push(pkt(TYPES.OK, 'ok'), 0);
+    q.push(pkt(TYPES.NEED, 'need'), MAX_WAIT_MS[1]);
+    expect(q.items(MAX_WAIT_MS[1]).map((x) => x.id)).toEqual(['need', 'ok']);
+    expect(q.items(MAX_WAIT_MS[1] + 1).map((x) => x.id)).toEqual(['ok', 'need']); // waited longer than 30 s: first
+    expect(q.take(undefined, MAX_WAIT_MS[1] + 1)?.id).toBe('ok');
   });
 
-  it('takes out a relay heard again from another phone', () => {
+  it('holds at most CAP, dropping the least urgent, newest packet', () => {
     const q = createSendQueue<ReturnType<typeof pkt>>();
-    q.push(pkt(TYPES.REPORT, 'a'));
-    q.push(pkt(TYPES.REPORT, 'b'));
+    for (let i = 0; i < CAP; i++) expect(q.push(pkt(TYPES.REPORT, `r${i}`), i)).toBeUndefined();
+    expect(q.push(pkt(TYPES.NEED, 'need'), CAP)?.id).toBe(`r${CAP - 1}`); // a need pushes the last report out
+    expect(q.push(pkt(TYPES.REPORT, 'late'), CAP + 1)?.id).toBe('late'); // a report into a full queue of reports and a need: itself
+    expect(q.items(CAP + 1)).toHaveLength(CAP);
+    expect(q.items(CAP + 1)[0].id).toBe('need');
+  });
+
+  it('takes out a relay heard again from another phone, and passes over one that is no longer live', () => {
+    const q = createSendQueue<ReturnType<typeof pkt>>();
+    q.push(pkt(TYPES.REPORT, 'a'), 0);
+    q.push(pkt(TYPES.REPORT, 'b'), 1);
+    q.push(pkt(TYPES.REPORT, 'c'), 2);
     expect(q.remove('a')?.id).toBe('a');
     expect(q.remove('a')).toBeUndefined();
-    expect(q.items.map((x) => x.id)).toEqual(['b']);
+    expect(q.items(2).map((x) => x.id)).toEqual(['b', 'c']);
+    expect(q.take((x) => x.id !== 'b', 2)?.id).toBe('c'); // 'b' is gone too
+    expect(q.items(2)).toEqual([]);
   });
 });
 

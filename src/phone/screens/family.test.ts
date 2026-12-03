@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { app, clock } from '../app.ts';
 import { time } from '../i18n.ts';
 import { digestPayload, TYPES, type Decoded } from '../../core/packet/codec.ts';
-import { boardRows, heardFrom, inboxLine, keepsFor, ledgerLine, power, replyLine, replyRef, says, senders } from './family.ts';
+import { boardRows, heardFrom, inboxLine, keepsFor, ledgerLine, power, replyLine, replyRef, says } from './family.ts';
 
 import { STORES } from '../vault.ts';
 
@@ -70,16 +70,15 @@ describe('ledgerLine', () => {
   });
 });
 
-describe('senders', () => {
-  it('counts the different members who sent one public alert at one place, unconfirmed below three', () => {
+describe('phones heard sending a public alert', () => {
+  it('counts the different members who sent one public alert at one place', () => {
     const seen = new Map<string, Set<number>>();
     const hold = (member: number, sector = 0) => pkt(member, T, { type: TYPES.HOLD_WATER, keySet: 'public', public: true, payload: { member, code: 0x30, level: 5, sector, flags: 0, value: 0 } });
-    expect(senders(seen, hold(9))).toBe(' · 1 sender, unconfirmed');
-    expect(senders(seen, { ...hold(9), duplicate: true, timesHeard: 2 })).toBe(' · 1 sender, unconfirmed'); // a relayed copy is not a second sender
-    expect(senders(seen, hold(4, 1))).toBe(' · 1 sender, unconfirmed'); // another sector is another alert
-    expect(senders(seen, hold(4))).toBe(' · 2 senders, unconfirmed');
-    expect(senders(seen, hold(5))).toBe(' · 3 senders');
-    expect(senders(seen, pkt(1, T, { type: TYPES.REPORT }))).toBe(''); // only the public alerts are counted
+    expect(heardFrom(seen, hold(9))).toBe(' · heard from 1 phone (can be faked)');
+    expect(heardFrom(seen, { ...hold(9), duplicate: true, timesHeard: 2 })).toBe(' · heard from 1 phone (can be faked)'); // a relayed copy is not a second phone
+    expect(heardFrom(seen, hold(4, 1))).toBe(' · heard from 1 phone (can be faked)'); // another sector is another alert
+    expect(heardFrom(seen, hold(4))).toBe(' · heard from 2 phones (can be faked)');
+    expect(heardFrom(seen, pkt(1, T, { type: TYPES.REPORT }))).toBe(''); // only the public alerts are counted
   });
 });
 

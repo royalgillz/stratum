@@ -73,4 +73,12 @@ export default {
   logKeep: 'Keep a log of packets heard (7 days)',
   logHelp: 'Time, type, key set, hops and why a packet was refused. Never the contents of another family\'s message. For device tests.',
   logGet: 'Download the log (CSV)',
+
+  // The retention registry: what each store of the send path holds (Settings, About).
+  holdsPassOn: 'The Pass on setting (off, on or receive only)',
+  holdsOldPassOn: 'The old Pass on setting, deleted when the app opens',
+  holdsSelfHear: 'Whether this phone checks that it heard its own send',
+  holdsLog: 'Heard-packet log for device reports: time, type, key set, hops and why a packet was turned away; no message contents',
+  holdsLogKeep: 'Whether the heard-packet log is kept',
+  holdsSecret: 'A random device secret that makes the daily member number for public messages',
 } satisfies Record<string, string>;

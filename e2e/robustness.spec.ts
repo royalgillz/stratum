@@ -13,8 +13,7 @@ async function familyAndPlace(page: Page) {
   await page.getByRole('button', { name: 'Create a family' }).click();
   await expect(page.getByRole('button', { name: 'Leave family' })).toBeVisible();
   await page.getByRole('tab', { name: 'Care' }).click();
-  await page.getByLabel('Years').selectOption('2');
-  await page.getByLabel('Convulsions (fits)').check();
+  await page.getByRole('button', { name: "Try Ana's count (fictional)" }).click();
 }
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -24,7 +23,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await familyAndPlace(page);
     await expect(page.locator('#careWhere')).toHaveText('Sends for level 3, sector B (change on the Report tab).');
     await page.getByRole('button', { name: 'Request medicine' }).click();
-    await expect(page.locator('#careSent')).toContainText('Medicine request sent to your family', { timeout: 15_000 });
+    await expect(page.locator('#careSent')).toContainText('Played your medicine request out loud', { timeout: 15_000 });
     await expectSoundLayout(page);
   });
 
@@ -58,7 +57,7 @@ test('one phone plays one packet at a time: a Care request waits for a Report se
   await expect(page.locator('#sent')).toContainText('Sending');
   await page.getByRole('tab', { name: 'Care' }).click();
   await page.getByRole('button', { name: 'Request medicine' }).click();
-  await expect(page.locator('#careSent')).toContainText('Medicine request sent to your family', { timeout: 20_000 });
+  await expect(page.locator('#careSent')).toContainText('Played your medicine request out loud', { timeout: 20_000 });
   const onAir = await page.evaluate(() => (window as unknown as { onAir: [number, number][] }).onAir);
   expect(onAir).toHaveLength(2);
   expect(onAir[1][0]).toBeGreaterThanOrEqual(onAir[0][1] - 0.05); // the second starts once the first has ended

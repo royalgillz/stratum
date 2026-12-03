@@ -60,11 +60,6 @@ async function keepAwake() {
   try { await navigator.wakeLock.request('screen'); } catch { /* not allowed now: listening goes on */ }
 }
 
-/** Seam: app.ts (lane 3A) gains stop() at the wave 3 merge (close the microphone, end the fan timer, emit listening
- *  false). Until it has one, a listening phone shows "Listening", pressed, with no Stop. */
-type Stoppable = { stop?: () => Promise<void> };
-const stopper = () => (app as unknown as Stoppable).stop?.bind(app);
-
 const ROWS = ['hum', 'odds', 'fan', 'family'] as const;
 
 export function mountListen(root: HTMLElement) {
@@ -116,11 +111,11 @@ export function mountListen(root: HTMLElement) {
 
   // The Start, Stop or Resume toggle: pressed while listening; it is never disabled, so focus stays on it.
   const showBtn = () => {
-    const on = app.listening, stop = on && !app.paused ? stopper() : undefined;
-    btn.textContent = !on ? t('listen.start') : app.paused ? t('listen.resume') : stop ? t('listen.stop') : t('listen.on');
+    const on = app.listening;
+    btn.textContent = !on ? t('listen.start') : app.paused ? t('listen.resume') : t('listen.stop');
     btn.setAttribute('aria-pressed', String(on));
-    btn.dataset.act = !on ? 'start' : app.paused ? 'resume' : stop ? 'stop' : 'on';
-    if (busy || (on && !app.paused && !stop)) btn.setAttribute('aria-disabled', 'true');
+    btn.dataset.act = !on ? 'start' : app.paused ? 'resume' : 'stop';
+    if (busy) btn.setAttribute('aria-disabled', 'true');
     else btn.removeAttribute('aria-disabled');
   };
 
@@ -254,11 +249,11 @@ export function mountListen(root: HTMLElement) {
 
   btn.onclick = async () => {
     if (btn.getAttribute('aria-disabled') === 'true') return;
-    const stop = app.listening && !app.paused ? stopper() : undefined, resuming = app.listening;
+    const stop = app.listening && !app.paused, resuming = app.listening;
     busy = true;
     showBtn();
     try {
-      if (stop) await stop();
+      if (stop) await app.stop();
       else if (resuming) await app.resume();
       else {
         const s = await app.listen();
