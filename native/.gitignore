@@ -1,0 +1,5 @@
+node_modules/
+# Build outputs and machine-local files (android/.gitignore lists the rest Capacitor generates at each sync)
+build/
+.gradle/
+local.properties

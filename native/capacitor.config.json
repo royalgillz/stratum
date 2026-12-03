@@ -1,0 +1,8 @@
+{
+  "appId": "org.stratum.spike",
+  "appName": "STRATUM spike",
+  "webDir": "../dist",
+  "server": {
+    "appStartPath": "/src/phone/index.html"
+  }
+}

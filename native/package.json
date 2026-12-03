@@ -1,0 +1,17 @@
+{
+  "name": "stratum-native",
+  "private": true,
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@capacitor/android": "9.0.0",
+    "@capacitor/core": "9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.0.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

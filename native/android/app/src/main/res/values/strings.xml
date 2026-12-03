@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">STRATUM spike</string>
+    <string name="title_activity_main">STRATUM spike</string>
+    <string name="package_name">org.stratum.spike</string>
+    <string name="custom_url_scheme">org.stratum.spike</string>
+</resources>
