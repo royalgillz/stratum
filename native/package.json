@@ -4,6 +4,10 @@
   "version": "0.0.0",
   "license": "MIT",
   "type": "module",
+  "scripts": {
+    "test": "node --test bridge_test.mjs",
+    "capacitor:copy:after": "node scripts/inject.mjs"
+  },
   "dependencies": {
     "@capacitor/android": "9.0.0",
     "@capacitor/core": "9.0.0"
