@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "test": "node --test bridge_test.mjs",
+    "test": "node --test bridge_test.mjs tools/match_test.mjs",
     "capacitor:copy:after": "node scripts/inject.mjs"
   },
   "dependencies": {

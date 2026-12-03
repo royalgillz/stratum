@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spike: beacon</title>
+</head>
+<body style="font-family: system-ui, sans-serif; margin: 1rem; max-width: 42rem; line-height: 1.5">
+  <h1>Beacon (N.4, for the native spike's FT-16 run)</h1>
+  <p>Plays the grid hum (400 Hz and 800 Hz, as the emitter spike) at the tier you pick, and one family OK every few
+    minutes through the app's own modem, the first one interval after Start. Each send is logged with its time and
+    packet hex; <b>Export CSV</b> gives the log, to match with a phone's run log:
+    <code>node native/tools/match.mjs phone.csv beacon.csv</code>. Keep this tab in front, the laptop awake and its
+    volume up.</p>
+  <p>The tier is the hum's offset from where it started (GREEN 0, AMBER -0.1 Hz, RED -0.2 Hz). A phone reads it
+    against the hum it heard when it calibrated, so start the hum before the phone starts listening. The OKs go out
+    with no hops left, so no phone passes them on: the phones stay silent. The family words never go in the log.</p>
+  <p><label>Family words <input id="words" size="44" value="abandon ability able about above absent" /></label></p>
+  <p>
+    <label>Member <input id="member" type="number" min="0" max="255" value="201" style="width: 5rem" /></label>
+    <label>Minutes between OKs <input id="every" type="number" min="1" max="60" value="5" style="width: 4rem" /></label>
+    <label>Tier <select id="tier">
+      <option value="GREEN">GREEN</option><option value="AMBER">AMBER</option><option value="RED">RED</option>
+      <option value="OFF">no hum</option>
+    </select></label>
+  </p>
+  <p>
+    <button id="start">Start</button> <button id="stop">Stop</button> <button id="now">Send one OK now</button>
+    <button id="export">Export CSV</button>
+  </p>
+  <p id="status" aria-live="polite" style="font-size: 1.4rem; font-variant-numeric: tabular-nums">Stopped.</p>
+  <script src="/vendor/ggwave/ggwave.js"></script>
+  <script type="module">
+    import { encode, TYPES } from '/src/core/packet/codec.ts';
+    import { deriveKeys } from '/src/core/packet/keys.ts';
+    import { createModem } from '/src/audio/modem.ts';
+    import { save, stamp } from '/spikes/save.ts';
+
+    const $ = (id) => document.getElementById(id);
+    const OFFSET = { GREEN: 0, AMBER: -0.1, RED: -0.2 }; // Hz; the tracker enters AMBER at -50 mHz and RED at -150 mHz
+    const csv = (s) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+    const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    const rows = ['time,event,tier,packet_hex,note'];
+    let ctx = null, modem = null, keys = null, member = 0, oscs = [], timer = 0, lock = null, sent = 0, next = 0, unsaved = false;
+
+    const log = (event, packet = '', note = '') => {
+      rows.push([new Date().toISOString(), event, $('tier').value, packet, note].map(csv).join(','));
+      unsaved = true;
+    };
+    const show = (text) => { $('status').textContent = text; };
+    const status = () => show(ctx
+      ? `Running, ${$('tier').value}. ${sent} OKs sent; next at ${new Date(next).toLocaleTimeString()}.`
+      : `Stopped. ${sent} OKs sent. ${rows.length - 1} rows in the log${unsaved ? ', not exported yet' : ''}.`);
+
+    /** The hum at the chosen tier, or none. */
+    function hum() {
+      const tier = $('tier').value;
+      if (!ctx || tier === 'OFF') { oscs.forEach(([o]) => o.stop()); oscs = []; return; }
+      if (!oscs.length) oscs = [[1, 0.15], [2, 0.3]].map(([h, level]) => {
+        const o = new OscillatorNode(ctx);
+        o.connect(new GainNode(ctx, { gain: level })).connect(ctx.destination);
+        o.start();
+        return [o, h];
+      });
+      for (const [o, h] of oscs) o.frequency.setValueAtTime(h * (400 + OFFSET[tier]), ctx.currentTime);
+    }
+
+    /** One family OK, as a phone sends it but with no hops left, played once and logged. */
+    async function send() {
+      if (!ctx || !modem) return show('Start first.');
+      const bytes = await encode(keys, {
+        type: TYPES.OK, minute: Math.floor(Date.now() / 60000), nonce: crypto.getRandomValues(new Uint32Array(1))[0] >>> 8, hops: 0,
+        payload: { member, code: 0, level: 3, sector: 1, flags: 0, value: 0 },
+      });
+      const x = modem.encode(bytes), buf = ctx.createBuffer(1, x.length, ctx.sampleRate);
+      buf.getChannelData(0).set(x);
+      const src = new AudioBufferSourceNode(ctx, { buffer: buf });
+      src.connect(ctx.destination);
+      src.start();
+      log('send', hex(bytes), `OK member ${member}`);
+      sent++;
+      status();
+    }
+
+    const awake = async () => { lock = await navigator.wakeLock?.request('screen').catch(() => null); };
+
+    $('start').onclick = async () => {
+      if (ctx) return;
+      const m = Number($('member').value), every = Number($('every').value);
+      if (!Number.isInteger(m) || m < 0 || m > 255) return show('Member: a whole number from 0 to 255.');
+      if (!(every >= 1 && every <= 60)) return show('Minutes between OKs: 1 to 60.');
+      const k = await deriveKeys($('words').value, 'family');
+      if ('error' in k) return show(k.error === 'word-count' ? 'Type exactly six family words.' : `Not a family word: ${k.word}`);
+      keys = k;
+      member = m;
+      const c = (ctx = new AudioContext());
+      modem = null;
+      const md = await createModem(c.sampleRate); // ggwave's rate must be the AudioContext's
+      if (ctx !== c) return; // Stop came first
+      modem = md;
+      hum();
+      void awake();
+      log('start', '', `OK every ${every} min, member ${member}`);
+      next = Date.now() + every * 60000;
+      timer = setInterval(() => { next = Date.now() + every * 60000; void send(); }, every * 60000);
+      status();
+    };
+    $('stop').onclick = () => {
+      if (!ctx) return;
+      clearInterval(timer);
+      void ctx.close();
+      ctx = null;
+      oscs = [];
+      void lock?.release();
+      log('stop');
+      status();
+    };
+    $('now').onclick = () => void send();
+    $('tier').onchange = () => { hum(); if (ctx) { log('tier'); status(); } };
+    $('export').onclick = () => { save(`beacon-${stamp()}.csv`, rows.join('\n') + '\n'); unsaved = false; status(); };
+    document.addEventListener('visibilitychange', () => { if (ctx && document.visibilityState === 'visible') void awake(); });
+    addEventListener('beforeunload', (e) => { if (unsaved) e.preventDefault(); }); // rows not exported yet
+    status();
+  </script>
+</body>
+</html>

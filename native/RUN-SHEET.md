@@ -21,8 +21,9 @@ Order: steps 1 to 3 once per phone; step 4 (1 h screen off) once per variant on 
    **Member**: 201. **Minutes between OKs**: 5. **Tier**: GREEN.
 3. Before each step, reload the page (a fresh log per step). After each step, click **Stop**, then **Export CSV**.
    The page warns before a reload that would lose rows not exported yet.
-4. Keep the beacon tab in front for the whole step. **Start** begins the hum and sends one family OK every 5 minutes;
-   **Send one OK now** sends one at once. Each send is a row in the CSV with its time and packet hex.
+4. Keep the beacon tab in front for the whole step. **Start** begins the hum and sends one family OK every 5 minutes,
+   the first 5 minutes after Start; **Send one OK now** sends one at once. Each send is a row in the CSV with its time
+   and packet hex. The OKs go out with no hops left, so no phone passes them on and the phones stay silent.
 
 ## 3. Set up each phone (once, about 10 minutes)
 
@@ -57,7 +58,7 @@ Repeat it on the other phones if there is time. Phone unplugged, at 50 cm, micro
 | 0:02 | Press the power button: screen off. Do not touch it again until 1:01 | | time: ________ |
 | 0:30 | | Tier **RED** | |
 | 0:40 | | Tier **GREEN** | |
-| 1:00 | | 12 OKs sent by now. **Stop**, **Export CSV** | |
+| 1:00 | | When the page shows 12 OKs sent: **Stop**, **Export CSV** | |
 | 1:01 | Wake and unlock. What does Listen show? How many OKs in the Family inbox? Any notices in the shade? | | Listen: ________ inbox: ________ notices: ________ |
 | 1:03 | Tap **Stop listening**. STRATUM spike settings, **Share run log (CSV)** | | battery %: ________ |
 | after | | `node native/tools/match.mjs <phone.csv> <beacon.csv>` | decoded share and gaps, below |
@@ -86,7 +87,7 @@ The phone stays on USB for the `adb` commands; `battery unplug` makes it act as 
 | before | Pick the variant, **Clear run log** | Reload the beacon; Tier GREEN; Minutes 5 | variant: ________ |
 | 0:00 | **Listen**, **Start listening**, wait for a tier | **Start** | |
 | 0:01 | Screen off | `adb shell dumpsys battery unplug`, then `adb shell dumpsys deviceidle force-idle`, then `adb shell dumpsys deviceidle get deep` | prints IDLE: ________ |
-| 0:30 | | `adb shell dumpsys deviceidle unforce`, then `adb shell dumpsys battery reset`. Beacon: **Stop**, **Export CSV** | |
+| 0:30 | | When the page shows 6 OKs sent: `adb shell dumpsys deviceidle unforce`, then `adb shell dumpsys battery reset`. Beacon: **Stop**, **Export CSV** | |
 | 0:31 | Wake, unlock, look at Listen and the Family inbox; **Stop listening**; share the run log | `node native/tools/match.mjs <phone.csv> <beacon.csv>` | below |
 
 The run log's `doze` column says `idle` for the rows written while Doze was on; a gap in its minute ticks means the
@@ -102,7 +103,7 @@ phone slept.
 All three phones on the variant with the best share in step 4 (on a tie, **As is**: it needs no workaround). Each
 phone charged to 100% and unplugged, at 50 cm around the laptop, microphones towards it. Beacon: reload, Tier GREEN,
 Minutes 5 (96 OKs in 8 hours), **Start**. On each phone: **Clear run log**, **Start listening**, wait for a tier,
-screen off. Do not touch anything for 8 hours. Then: beacon **Stop**, **Export CSV**; on each phone write down what
+screen off. Do not touch anything for 8 hours. Then, when the page shows 96 OKs sent: beacon **Stop**, **Export CSV**; on each phone write down what
 Listen shows, **Stop listening**, share the run log; run the matcher once per phone against the one beacon CSV.
 
 | Phone | Variant | Start | End | OKs decoded (of 96) | Share | Gaps (start to end) | Log silences | Listening at the end | Battery start | Battery end |
