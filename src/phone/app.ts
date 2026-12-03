@@ -583,17 +583,19 @@ export const VERSION = __APP_VERSION__;
 /** What the active service worker says: `ready` once every file of its build is in its cache, and `build`, the
  *  build's id (its cache name). Null with no worker (first visit still loading, dev, blocked) or no answer in time. */
 export async function offlineCopy(waitMs = 3000): Promise<{ ready: boolean; build: string } | null> {
-  const w = (await navigator.serviceWorker?.getRegistration().catch(() => undefined))?.active;
+  const late = new Promise<null>((ok) => setTimeout(ok, waitMs, null)); // one time budget for both waits
+  const w = (await Promise.race([navigator.serviceWorker?.ready, late]))?.active; // a first visit's worker, once active
   if (!w) return null;
   const ch = new MessageChannel();
   w.postMessage('ready?', [ch.port2]);
-  return new Promise((ok) => { ch.port1.onmessage = (e) => ok(e.data); setTimeout(ok, waitMs, null); });
+  return Promise.race([new Promise<{ ready: boolean; build: string }>((ok) => (ch.port1.onmessage = (e) => ok(e.data))), late]);
 }
 
 /** Calls `show(apply)` when a newer build has installed and waits; `apply` (the Update tap) switches to it and reloads.
  *  Nothing switches on its own: the worker never skips waiting unless told. */
 export async function onUpdate(show: (apply: () => void) => void) {
-  const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+  // From `ready`, not one look at start-up, which can come before a first visit has registered its worker (WebKit).
+  const reg = await navigator.serviceWorker?.ready;
   if (!reg) return;
   const offer = (w: ServiceWorker) => show(() => {
     if (w.state === 'activated') return location.reload(); // another tab already tapped Update
@@ -605,6 +607,8 @@ export async function onUpdate(show: (apply: () => void) => void) {
   if (reg.waiting && reg.active) offer(reg.waiting);
   track(reg.installing); // still installing from before this page loaded: its updatefound has fired already
   reg.addEventListener('updatefound', () => track(reg.installing));
+  // A Home Screen app comes back from memory without loading the page: ask the site for a newer build on each return.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
 }
 
 /** Time of day for a Unix minute, in the UI language. */
