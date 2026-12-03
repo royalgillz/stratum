@@ -157,7 +157,11 @@
 
       <section role="tabpanel" id="panel-phones" aria-labelledby="tab-phones" tabindex="0" hidden>
         <h2 id="boardTitle">Family board: the demo family</h2>
+        <p class="small">Each member's latest OK and what changed since the one before. A row is STALE when nothing newer has come for 60 minutes.</p>
         <ul id="board" class="list"></ul>
+        <h3 id="needsTitle">Requests, most urgent first <span class="chip live">LIVE</span></h3>
+        <p class="small">Breath Count RED, then AMBER, then other needs; the longest waiting first in each.</p>
+        <ol id="needs" class="list"><li class="muted">No requests heard yet.</li></ol>
         <h3>Gateway</h3>
         <label for="words">Family words</label>
         <input id="words" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" value="abandon ability able about above absent" />
@@ -166,7 +170,7 @@
         <h3>Heard <span class="chip live">LIVE</span></h3>
         <ul id="heard" class="list small" role="log"></ul>
         <h3 id="reportsTitle">Heard by sound: reports <span class="chip live">LIVE</span></h3>
-        <p class="small">Every report and public alert this page hears, one row per report and place, newest first. Confirmed at 3 different senders; public reports are not signed, so one phone can still pose as several.</p>
+        <p class="small">Every report and public alert this page hears, one row per report and place, newest first. Senders are counted per day; confirmed at 3 different senders. Public reports and alerts are unverified: anyone can send them, so one phone can still pose as several. Senders authenticated to a family are named first. After 60 minutes with nothing newer a row is STALE and its counts are floors.</p>
         <ul id="reports" class="list"><li class="muted">No reports heard yet. Listen for phones, then send a report from a phone's Report tab.</li></ul>
       </section>
     </div>
@@ -177,6 +181,8 @@
     <dl>
       <dt>Tier</dt><dd>How the grid hum reads on a phone: ● GREEN steady, ▲ AMBER sagging, ■ RED a cut is close, ○ NO HUM nothing heard.</dd>
       <dt>Hop</dt><dd>One phone passing a packet on to the next by sound. A packet travels at most 4 hops.</dd>
+      <dt>Authenticated</dt><dd>A packet that passed the check made with the family's six words: it came from a phone that knows them and was not changed on the way.</dd>
+      <dt>STALE</dt><dd>Nothing newer heard for 60 minutes: the row shows when it was last heard, and its counts are at least that many.</dd>
       <dt>Ledger</dt><dd>Two lists Witness keeps, each entry chained to the one before: what was measured, and what the Directorate announced.</dd>
       <dt>Digest</dt><dd>A short fingerprint of the ledger: change one old entry and the digest changes.</dd>
       <dt>REPLAY</dt><dd>A number from a real recording played back (grid hum, water sensors), not heard live.</dd>

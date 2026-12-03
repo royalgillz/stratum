@@ -179,6 +179,8 @@ tbody th { font-weight: 400; }
 #digest { overflow-wrap: anywhere; }
 .list { padding-left: 1.2em; margin: 0; }
 .list li { margin: 4px 0; overflow-wrap: anywhere; }
+.list li.stale > strong { color: var(--muted); }
+.list .change { color: var(--muted); font-size: var(--step--1); }
 
 /* Values wrap between number and unit, so a long figure never widens a narrow screen. */
 #metrics td { white-space: normal; }

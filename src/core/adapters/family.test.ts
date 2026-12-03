@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Household, MeshMessage, Sector, TunnelEdge, World } from '../contracts.ts';
 import { createKernel } from '../kernel/kernel.ts';
+import { TYPES } from '../packet/codec.ts';
 import { rng } from '../rng.ts';
 import { sevenDay } from '../scenario/seven-day.ts';
 import type { ScenarioEvent, Script } from '../scenario/types.ts';
@@ -224,6 +225,63 @@ describe('p07 mesh delivery', () => {
     expect(hit / n).toBeLessThan(P_HOP + 0.05);
   });
 
+  /** Two messages from node 0 to node 1 (a line: only the origin's own send reaches the destination), taken in one step. */
+  function pair(seed: number, first: number, second: number) {
+    const w = makeWorld({ seed, t: 1000, edges: [edge(0, 1)], households: [hh('h1', 1)] });
+    const a = ok(900, 'h1', 1, 0), b = ok(900, 'h1', 2, 0);
+    for (const [m, type] of [[a, first], [b, second]] as const) {
+      m.heard!.type = type;
+      m.bytes[0] = 0x30 | type;
+    }
+    w.mesh.inbox.push(a, b);
+    p07(w, 'stratum', [down(0, 48)]).step();
+    return new Map(w.mesh.delivered.map((m) => [m.heard!.payload.member, m.at]));
+  }
+
+  // @spec ADAPT-FAMILY-003, ADAPT-FAMILY-004
+  it('ADAPT-FAMILY-004 shares each node\'s air among the messages of one step, one packet at a time, NEED before OK', () => {
+    let both = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const fifo = pair(seed, TYPES.OK, TYPES.OK);
+      if (fifo.has(1)) expect(fifo.get(1)).toBe(900 + AIR);
+      if (fifo.has(2)) expect(fifo.get(2)).toBe(900 + 2 * AIR); // waits for the first to finish
+      const ranked = pair(seed, TYPES.OK, TYPES.NEED);
+      if (ranked.has(2)) expect(ranked.get(2)).toBe(900 + AIR); // the NEED, pushed second, leaves first
+      if (ranked.has(1)) expect(ranked.get(1)).toBe(900 + 2 * AIR);
+      both += Number(fifo.size === 2 && ranked.size === 2);
+    }
+    expect(both).toBeGreaterThan(10);
+  });
+
+  // @spec ADAPT-FAMILY-004, ADAPT-FAMILY-005
+  it('ADAPT-FAMILY-004 drops what the origin\'s queue cannot hold, and the bulletin carries it', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const w = makeWorld({ seed, t: 1020, edges: [edge(0, 1)], households: [hh('h1', 1)] });
+      w.mesh.inbox.push(...Array.from({ length: 10 }, (_, i) => ok(900, 'h1', i + 1, 0)));
+      const k = p07(w, 'stratum', [down(0, 48)]);
+      k.step();
+      for (const m of w.mesh.delivered) expect(m.at).toBe(900 + AIR * m.heard!.payload.member); // one at a time, in push order
+      expect(w.mesh.delivered.map((m) => m.heard!.payload.member)).not.toContain(9); // beyond 8 waiting: dropped
+      expect(w.mesh.delivered.map((m) => m.heard!.payload.member)).not.toContain(10);
+      k.run(6 * H - w.t + 60);
+      expect(w.mesh.delivered.filter((m) => m.at === 6 * H).map((m) => m.heard!.payload.member)).toEqual(expect.arrayContaining([9, 10]));
+    }
+  });
+
+  // @spec ADAPT-FAMILY-004
+  it('ADAPT-FAMILY-004 passes strangers\' packets through a relay within its rate limit', () => {
+    // A line 0-1-2: every message from node 0 to node 2 needs node 1, which passes on at most 5 a minute.
+    let five = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const w = makeWorld({ seed, t: 1000, edges: [edge(0, 1), edge(1, 2)], households: [hh('h2', 2)] });
+      w.mesh.inbox.push(...Array.from({ length: 7 }, (_, i) => ok(900, 'h2', i + 1, 0)));
+      p07(w, 'stratum', [down(0, 48)]).step();
+      expect(w.mesh.delivered.length).toBeLessThanOrEqual(5);
+      five += Number(w.mesh.delivered.length === 5);
+    }
+    expect(five).toBeGreaterThan(0);
+  });
+
   // @spec ADAPT-FAMILY-006
   it('ADAPT-FAMILY-006 scores the share of simulated messages delivered within 60 min', () => {
     const w = makeWorld({ t: 5.5 * H + 60, households: [hh('h3', 3)] });
@@ -406,7 +464,7 @@ describe('family adapters over the seven-day script', () => {
     // pinned for seed 5: the cascade's draw order, ties and own() all move these
     expect(dir.p07!.value).toBe(0);
     expect(dir.p08!.value).toBeCloseTo(4, 9);
-    expect(str.p07!.value).toBeCloseTo(0.538393, 6);
-    expect(str.p08!.value).toBeCloseTo(2.02625, 6);
+    expect(str.p07!.value).toBeCloseTo(0.51875, 6);
+    expect(str.p08!.value).toBeCloseTo(1.924167, 6);
   });
 });

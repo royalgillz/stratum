@@ -38,10 +38,10 @@ function contrast(a: string, b: string) {
 }
 
 /** A real-codec OK, made here in Node as a phone makes it, under the given six words. */
-async function okBytes(words: string, member: number, type: number = TYPES.OK, code = 0) {
+async function okBytes(words: string, member: number, type: number = TYPES.OK, code = 0, ago = 0) {
   const keys = (await deriveKeys(words, 'family')) as KeySet;
   const bytes = await encode(keys, {
-    type, minute: Math.floor(Date.now() / 60000), nonce: member * 1000 + code, hops: 3,
+    type, minute: Math.floor(Date.now() / 60000) - ago, nonce: member * 1000 + code + ago * 7, hops: 3,
     payload: { member, code, level: 5, sector: 1, flags: 1, value: 0 },
   });
   return [...bytes];
@@ -251,7 +251,7 @@ test.describe('District 7 page', () => {
     });
   }
 
-  test('a real-codec OK under the demo words reaches the board as LIVE under both rules; another family is rejected and counted', async ({ page }) => {
+  test('a real-codec OK under the demo words reaches the board as LIVE under both rules; another family is rejected and counted by reason', async ({ page }) => {
     test.setTimeout(60_000);
     // ?test exposes only the seam after the microphone and modem: CI has no real microphone.
     await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
@@ -264,23 +264,25 @@ test.describe('District 7 page', () => {
     await hear(await okBytes('abandon ability able about above absent', 42));
     await hear(await okBytes('zoo zone youth young yellow year', 43));
     const log = page.locator('#heard');
-    await expect(log).toContainText('Verified OK from member 42 · LIVE');
-    await expect(log).toContainText('Rejected: not this family (or damaged) · LIVE');
+    await expect(log).toContainText('Authenticated OK from member 42 · LIVE');
+    await expect(log).toContainText("Rejected: not this family (another family's packet, or damaged in the air) · LIVE");
     await expect(log).not.toContainText(/[0-9a-f]{2} [0-9a-f]{2} [0-9a-f]{2}/); // never the bytes
-    await expect(page.locator('#kpi-live')).toHaveText('1 message heard · 1 packet rejected · 0 repeats heard');
+    await expect(page.locator('#kpi-live')).toHaveText('1 message authenticated · 1 packet rejected (1 not this family) · 0 repeats heard');
 
     const board = page.locator('#board');
     await expect(board).toContainText('Member 42: I am OK, sent', { timeout: 10_000 });
     await expect(board).toContainText('level 5, sector B · LIVE');
+    await expect(board).toContainText('What changed: first heard');
     await expect(board).not.toContainText('Member 43');
     await page.getByRole('button', { name: 'STRATUM rule' }).click();
     await expect(board).toContainText('Member 42: I am OK, sent');
     await expect(board.locator('.chip.live')).toHaveText('LIVE');
-    // A Breath Count RED request from the same member: listed on the board too, while paused
+    // A Breath Count RED request from the same member: in the ranked requests, and the board says what changed, while paused
     await page.getByRole('button', { name: 'Pause' }).click();
     await hear(await okBytes('abandon ability able about above absent', 42, TYPES.NEED, 0x10));
-    await expect(log).toContainText('Verified NEED from member 42 · LIVE');
-    await expect(board).toContainText('Member 42: Medicine request: Breath Count RED (danger sign), sent');
+    await expect(log).toContainText('Authenticated NEED from member 42 · LIVE');
+    await expect(page.locator('#needs')).toContainText(/Member 42: Medicine request: Breath Count RED \(danger sign\), waiting \d+ min \(sent /);
+    await expect(board).toContainText('What changed: was OK, now medicine request: Breath Count RED (danger sign)');
     await expectSoundLayout(page);
   });
 
@@ -314,16 +316,49 @@ test.describe('District 7 page', () => {
 
     const rows = panel.locator('li');
     await expect(rows).toHaveCount(3);
-    await expect(rows.nth(0)).toContainText('People coughing or sick · level 2, sector A: 2 reports from 2 senders, unconfirmed (fewer than 3 senders), newest sent');
+    await expect(rows.nth(0)).toContainText('People coughing or sick · level 2, sector A: 2 reports from 2 senders, unconfirmed, 2 of 3 senders, newest sent');
     await expect(rows.nth(0)).toContainText('Cases heard by sound: 7 people from 2 senders.');
     await expect(rows.nth(0)).toContainText('needs a clinic list for this sector');
-    await expect(rows.nth(1)).toContainText('Fan stopped or air hot · level 4, sector C: 4 reports from 3 senders, confirmed (3 or more senders), newest sent');
+    await expect(rows.nth(1)).toContainText('Fan stopped or air hot · level 4, sector C: 4 reports from 3 senders, confirmed (3 or more senders), one source: with one sender fewer it is unconfirmed, newest sent');
     await expect(rows.nth(1)).not.toContainText('Cases heard');
-    await expect(rows.nth(2)).toContainText('Public alert: Tunnel flooded or blocked here · level 6, sector D: 1 report from 1 sender, unconfirmed');
+    await expect(rows.nth(2)).toContainText('Public alert (unverified: anyone can send this): Tunnel flooded or blocked here · level 6, sector D: 1 report from 1 sender, unconfirmed, 1 of 3 senders');
     for (const r of await rows.all()) await expect(r.locator('.chip')).toHaveText('LIVE');
     await expect(panel).not.toContainText('Member 42');
-    // The LIVE tile counts every packet: the relayed copy is a repeat, never a rejection.
-    await expect(page.locator('#kpi-live')).toHaveText('8 messages heard · 0 packets rejected · 1 repeat heard');
+    // The LIVE tile counts every packet: the relayed copy is a repeat, never a rejection; public packets are unverified.
+    await expect(page.locator('#kpi-live')).toHaveText('1 message authenticated · 7 public, unverified · 0 packets rejected · 1 repeat heard');
+    await expectSoundLayout(page);
+  });
+
+  test('requests are ranked RED, then AMBER, then other needs, longest waiting first; old rows say last heard and STALE', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => 'districtTest' in window);
+    await tab(page, 'Phones in this room');
+    await expect(page.locator('#needs')).toContainText('No requests heard yet.');
+    const hear = (b: number[]) => page.evaluate((b) => (window as unknown as { districtTest: { hear(b: number[]): Promise<void> } }).districtTest.hear(b), b);
+    const W = 'abandon ability able about above absent';
+    // member, code, minutes ago: food 20, AMBER 5, RED 2, RED 10, water 30
+    for (const [m, code, ago] of [[50, 0x22, 20], [51, 0x11, 5], [52, 0x10, 2], [53, 0x10, 10], [54, 0x21, 30]] as const) await hear(await okBytes(W, m, TYPES.NEED, code, ago));
+    const rows = page.locator('#needs li');
+    await expect(rows).toHaveText([
+      /Member 53: Medicine request: Breath Count RED \(danger sign\), waiting 1[01] min/,
+      /Member 52: Medicine request: Breath Count RED \(danger sign\), waiting [23] min/,
+      /Member 51: Medicine request: Breath Count AMBER \(fast breathing\), waiting [56] min/,
+      /Member 54: Needs help: Clean water, waiting 3[01] min/,
+      /Member 50: Needs help: Food, waiting 2[01] min/,
+    ]);
+    await expect(rows.nth(0).locator('.tier.t-RED')).toContainText('■');
+    await expect(rows.nth(2).locator('.tier.t-AMBER')).toContainText('▲');
+    await expect(rows.nth(3).locator('.tier')).toHaveCount(0);
+
+    // An OK last sent 61 minutes ago: on the board as last heard, STALE
+    await hear(await okBytes(W, 61, TYPES.OK, 0, 61));
+    await expect(page.locator('#board')).toContainText(/Member 61: I am OK, last heard [^·]+ · STALE · level 5, sector B · LIVE/, { timeout: 10_000 });
+    // A public report from 70 minutes ago: its count is a floor
+    const now = Math.floor(Date.now() / 60000);
+    await hear([...await encode(await publicKeys(), { type: TYPES.REPORT, minute: now - 70, nonce: 777, hops: 3, payload: { member: 60, code: 0x14, level: 3, sector: 1, flags: 0, value: 0 } })]);
+    const stale = page.locator('#reports li.stale');
+    await expect(stale).toContainText(/level 3, sector B: 1 report from at least 1 sender, unconfirmed, 1 of 3 senders, last heard [^·]+ · STALE · LIVE/);
     await expectSoundLayout(page);
   });
 
@@ -454,7 +489,7 @@ test.describe('District 7 page', () => {
     await expect(page.locator('#kpi-live')).toHaveText('Nothing heard yet: listen, then send OK from a phone.');
     await page.getByRole('button', { name: 'Listen for phones' }).click();
     await expect(page.locator('#listenStatus')).toHaveText(/^Listening\./, { timeout: 15_000 });
-    await expect(page.locator('#kpi-live')).toHaveText('0 messages heard · 0 packets rejected · 0 repeats heard');
+    await expect(page.locator('#kpi-live')).toHaveText('0 messages authenticated · 0 packets rejected · 0 repeats heard');
     await tab(page, 'Phones in this room');
     await page.getByLabel('Family words').fill('abandon ability able about above zzz');
     await page.getByLabel('Family words').press('Enter');
@@ -549,7 +584,7 @@ test.describe('District 7 page', () => {
     if (wide) expect(bar.height, 'the bar stays one row').toBeLessThanOrEqual(60);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await cut.click();
-    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 30_000 }); // Pause shows once the jump lands, as long as the clock below may take
     if (wide) expect((await page.locator('#bar').boundingBox())!.height, 'still one row while playing').toBeLessThanOrEqual(60);
     await expect(page.locator('#clock')).toContainText('World time day 4, 03:36', { timeout: 30_000 });
     for (const rule of ['directorate', 'stratum']) await expect(page.locator(`#map-${rule}`)).toBeInViewport();

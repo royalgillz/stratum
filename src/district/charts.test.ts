@@ -132,7 +132,7 @@ describe('bars and parts, from ablations.json', () => {
   it('shows each engine against everything on, and the cross effect as against us', () => {
     const html = parts(file<Ablations>('ablations.json'));
     const rows = [...html.matchAll(/<span>([^<]+)<\/span><svg[^]*?<b>([^<]+)<\/b>/g)].map((m) => `${m[1]} ${m[2]}`);
-    expect(rows).toEqual(['All on 40%', 'Witness off 0%', 'All on 48%', 'Mesh off 0%', 'All on 85%', 'Fair Share off 66%', 'All on 40%', 'Fair Share off 15%']);
+    expect(rows).toEqual(['All on 40%', 'Witness off 0%', 'All on 36%', 'Mesh off 0%', 'All on 85%', 'Fair Share off 66%', 'All on 40%', 'Fair Share off 15%']);
     expect(html.match(/<li class="part"/g)).toHaveLength(4);
     expect(html.match(/Against us:/g)).toHaveLength(1); // only Fair Share off on problem 1 is a cross effect
     // Each heading names its metric, so the two Fair Share entries read apart.
