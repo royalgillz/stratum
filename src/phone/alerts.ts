@@ -245,10 +245,9 @@ async function notListening(on: boolean) {
 export function mountAlerts() {
   let tier: Tier | undefined, fan: FanReading['state'] | undefined, last = 0;
   const banner = $('#alertBanner'), text = $('#alertBannerText'), when = $('#alertBannerWhen'), badge = $('#familyBadge');
-  // The "Do now" line, under the alert; and the status line said while this phone passes a message on (the app bar's
-  // chip shows it, report.ts).
+  // The "Do now" line, under the alert; and the status line under the banner while this phone passes a message on.
   when.insertAdjacentHTML('beforebegin', '<p id="alertBannerDo"></p>');
-  banner.insertAdjacentHTML('afterend', `<p id="statusLine" class="sr-only" role="status" hidden></p>`);
+  banner.insertAdjacentHTML('afterend', `<p id="statusLine" class="statusline" role="status" hidden></p>`);
   const act = $('#alertBannerDo'), status = $('#statusLine');
   // One voice: the inbox and the fan line stop speaking for themselves; the tier line too, once listening (before
   // that it still says why the microphone did not open).

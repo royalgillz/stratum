@@ -1,6 +1,6 @@
 // Report: "I am OK" first, then where you are, then needs, problems here and public alerts as cards. Every send asks
 // in a sheet first, goes through the send path (send.ts) and its status line says only what happened. This screen also
-// fills the Settings slot "Sending and passing on" and the app bar's "Passing on a message" chip. Outside src/core.
+// fills the Settings slot "Sending and passing on". Outside src/core.
 import { icon } from '../../shared/icons.ts';
 import { esc } from '../../shared/tiercard.ts';
 import { $, app, packetId, SELF_HEAR_CHECK, store, type RelayMode } from '../app.ts';
@@ -168,15 +168,6 @@ export function mountReport(root: HTMLElement) {
   const done = () => { pre.hidden = true; $<HTMLButtonElement>('.okbtn', root).focus(); };
   $('#prefillOpen', root).onclick = () => { const s = suggested; done(); if (s && !busy) open(s.e, s.value); };
   $('#prefillNo', root).onclick = done;
-
-  // The app bar says while this phone plays a message it passes on: the sound is not the user's own.
-  const chip = document.createElement('span');
-  chip.id = 'relayChip';
-  chip.className = 'chip';
-  chip.hidden = true;
-  chip.innerHTML = `${icon('relay', 16)}${h('report.relaying')}`;
-  document.querySelector('#offlineChip')?.after(chip);
-  app.on('relaying', (on) => (chip.hidden = !on));
 
   mountSendSettings(document.querySelector('#set-send'));
 }

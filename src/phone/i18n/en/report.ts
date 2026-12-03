@@ -58,7 +58,6 @@ export default {
   blocked: 'sound is blocked. Tap Send again.',
   noFamily: 'you left the family. Join it again on the Family tab.',
   dropped: 'more urgent messages filled the queue. Tap Send again.',
-  relaying: 'Passing on a message (playing sound)',
 
   // Settings: sending and passing on.
   setTitle: 'Sending and passing on',

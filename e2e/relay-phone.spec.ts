@@ -65,13 +65,13 @@ for (const mode of ['Off', 'Receive only'] as const) {
   });
 }
 
-test('with Pass on on, a heard message is played on, and the app bar says so while it plays', async ({ page }) => {
+test('with Pass on on, a heard message is played on, and a status line in view says so while it plays', async ({ page }) => {
   await recordOnAir(page);
   await page.clock.install();
   await page.goto('/src/phone/?test#report', { waitUntil: 'domcontentloaded' });
   await (await openSending(page)).getByRole('radio', { name: /^On/ }).check();
   await page.keyboard.press('Escape');
-  const chip = page.locator('.appbar').getByText('Passing on a message (playing sound)');
+  const chip = page.getByRole('status').filter({ hasText: 'Passing on a message (playing sound)' });
   await expect(chip).toBeHidden();
   await hearReport(page, 4343);
   await page.clock.fastForward(10_000); // the relay's slot: at most 9 s

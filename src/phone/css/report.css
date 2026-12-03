@@ -1,5 +1,5 @@
 /* Report (screens/report.ts): "I am OK" as the screen's main action, level and sector as segmented controls, the
-   message cards, the confirm sheet and the send status. Also the app bar's relay chip and the Settings slot it fills. */
+   message cards, the confirm sheet and the send status. Also the Settings slot it fills. */
 .okbtn { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; min-height: 56px; margin: var(--space-3) 0; color: var(--bg); background: var(--accent); border: 2px solid transparent; font-size: var(--step-1); font-weight: 700; }
 
 /* Segmented controls: a radio per choice, the whole 44 px segment its target; the chosen one filled, not by hue alone. */
@@ -45,4 +45,3 @@
 #sent.small:not(.err) { padding: 4px 0; font-size: var(--step--1); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* The app bar's chip while this phone plays a message it passes on. */
-#relayChip { min-width: 0; background: var(--accent-bg); white-space: normal; } /* wraps at 200% zoom rather than scroll */
