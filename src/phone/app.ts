@@ -7,8 +7,10 @@ import { bandDb, decimator, fanBins, openMic, silenceGate } from '../audio/mic.t
 import { createFanWatch, type FanReading } from '../core/air/fan.ts';
 import { createModem } from '../audio/modem.ts';
 import { createRelay } from '../core/relay/relay.ts';
+import { HEARD_YOU, ON_MY_WAY } from './codebook.ts';
 import type { Gap, PauseWhy } from './gaps.ts';
-import { time } from './i18n.ts';
+import { t, time } from './i18n.ts';
+import { createSendQueue, type Queued } from './send.ts';
 
 /** Per-device conveniences only; the page works without storage (private window). */
 export const store = {
@@ -20,7 +22,8 @@ export const store = {
 
 export const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
-export interface Heard { decoded: Decoded; bytes: Uint8Array; at: number }
+/** A packet heard and authenticated; `own`: one this phone sent, heard back (its own send, or a neighbour's relay). */
+export interface Heard { decoded: Decoded; bytes: Uint8Array; at: number; own?: boolean }
 
 /** Not checking the hum since `at` (Unix ms): `why` now, `cause`, the reason it stopped, and `heard`, whether sound
  *  kept reaching the app (unset until a block says). */
@@ -30,8 +33,8 @@ export interface Paused { at: number; why: PauseWhy; cause: PauseWhy; heard?: bo
 export interface Sent { bytes: Uint8Array; at: number }
 /** This phone's own packet heard back from a neighbour that passed it on; `hops`: how many phones carried it. */
 export interface Echo { heard: Heard; hops: number }
-/** A family member's tapped reply to a message; `ref`: the 16-bit reference to that message, from its sender's member
- *  byte and its nonce. */
+/** A family member's tapped reply to a message ("Heard you", "On my way"); `ref`: the 16-bit reference to that message,
+ *  from its sender's member byte and its nonce (codebook.ts `refOf`). A reply never comes as `packet` or `arrival`. */
 export interface Reply { heard: Heard; ref: number }
 /** Decode rejects in the last minute; `noisy` while they are above the threshold ("channel noisy or under attack"). */
 export interface Noise { noisy: boolean; rejects: number; at: number }
@@ -67,6 +70,73 @@ export interface StoreSpec {
   on: { hollow: boolean; shelter: boolean };
 }
 
+// Every value below is listed in docs/params.md (assumption: true).
+const DAY_MS = 86_400_000;
+/** After an own send ends, its own decoder still has this long to report hearing it (decoding lags the sound). */
+export const SELF_GRACE_MS = 2000;
+/** The self-hear check exists. Set false if the device runs (FT-09) show false "did not hear" results: no line is shown
+ *  and Settings hides its switch. */
+export const SELF_HEAR_CHECK = true;
+/** Decode rejects in a minute (other families' packets not counted) from which the channel counts as noisy. */
+export const NOISE_REJECTS = 5, NOISE_WINDOW_MS = 60_000;
+/** The heard-packet log keeps a week, and at most this many rows so it never fills the phone's storage. */
+export const LOG_MAX_AGE_MS = 7 * DAY_MS, LOG_MAX_ROWS = 5000;
+
+const PASS_ON = 'stratum.passon', SELF_HEAR = 'stratum.selfhear', LOG = 'stratum.heardlog', LOG_KEEP = 'stratum.heardlog.keep', SECRET = 'stratum.secret';
+const LOG_ON = { hollow: true, shelter: false }; // the heard-packet log: kept by default in the Hollow, never in shelter mode
+/** The stores the send path keeps, for the retention registry. */
+export const SEND_STORES: StoreSpec[] = [
+  { key: PASS_ON, holds: 'The Pass on setting (off, on or receive only)', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+  { key: 'stratum.relay', holds: 'The old Pass on setting, no longer read', maxAgeMs: 0, on: { hollow: false, shelter: false } },
+  { key: SELF_HEAR, holds: 'Whether this phone checks that it heard its own send', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+  { key: LOG, holds: 'Heard-packet log: time, type, key set, hops and reject reason of each packet heard; no contents', maxAgeMs: LOG_MAX_AGE_MS, on: LOG_ON },
+  { key: LOG_KEEP, holds: 'Whether the heard-packet log is kept', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+  { key: SECRET, holds: 'A random device secret that makes the daily member number for public messages', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+];
+
+/** A packet's identity: every byte but the hop count (byte 16), the one byte a relay changes. */
+export const packetId = (b: Uint8Array) => Array.from(b, (v, i) => (i === 16 ? 0 : v)).join('.');
+
+/** An own send: the hops it left with, and when it started and stopped playing (Unix ms; `to` is Infinity while on air). */
+export interface Mine { hops: number; from: number; to: number; heard: boolean }
+
+/** How an own packet heard back at `at` with `hops` left counts: `echo` when a neighbour passed it on (fewer hops left
+ *  than it was sent with), `self` when this phone's own decoder heard it while it played or just after, else null (a
+ *  late reflection). Hearing itself is never counted as a relay or as delivery. */
+export function ownHeard(m: Mine, hops: number, at: number): 'echo' | 'self' | null {
+  if (hops < m.hops) return 'echo';
+  return at >= m.from && at <= m.to + SELF_GRACE_MS ? 'self' : null;
+}
+
+/** The member number for public packets on UTC day `day`: the first byte of HMAC-SHA-256(device secret, day), so it is
+ *  stable for a day and a phone's public messages cannot be linked across days by their number. */
+export async function dailyMember(secret: Uint8Array<ArrayBuffer>, day: number) {
+  const k = await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, new Uint8Array([day >>> 24, (day >>> 16) & 255, (day >>> 8) & 255, day & 255])))[0];
+}
+
+/** Whether `rejects` (Unix ms) hold enough in the minute before `now` to call the channel noisy or under attack. */
+export const noisy = (rejects: readonly number[], now: number) => rejects.filter((t) => t > now - NOISE_WINDOW_MS).length >= NOISE_REJECTS;
+
+/** One heard packet: Unix ms, type (byte 0, low four bits), key set ('family', 'public', or '' when rejected), hops
+ *  byte, reject reason (or ''). Nothing of another family's message. */
+export type LogRow = [number, number, string, number, string];
+const TYPE_NAME = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k]));
+/** The rows younger than LOG_MAX_AGE_MS at `now`, the newest LOG_MAX_ROWS of them. */
+export const freshRows = (rows: readonly LogRow[], now: number) => rows.filter((r) => r[0] > now - LOG_MAX_AGE_MS).slice(-LOG_MAX_ROWS);
+/** The log as CSV for a device report: `time,type,key_set,hops,reject`, times in UTC (ISO 8601). */
+export const heardCsv = (rows: readonly LogRow[], now: number) =>
+  'time,type,key_set,hops,reject\n' + freshRows(rows, now).map(([at, type, keys, hops, why]) => `${new Date(at).toISOString()},${TYPE_NAME[type] ?? type},${keys},${hops},${why}\n`).join('');
+
+/** A packet in the queue, with what its sender is told. */
+interface OnAir extends Queued {
+  ok: () => void;
+  no: (e: unknown) => void;
+  waiting?: (ahead: number) => void;
+  starting?: () => unknown;
+  ahead?: number;
+}
+
 class App extends EventTarget {
   family: KeySet | null = null;
   familyWords: string | null = null;
@@ -84,12 +154,18 @@ class App extends EventTarget {
   private ctx: AudioContext | null = null;
   private modem: Promise<Awaited<ReturnType<typeof createModem>>> | null = null; // shared, so a second caller waits for the first load
   private decode: ReturnType<typeof createDecoder> | null = null;
-  private air: Promise<unknown> = Promise.resolve(); // one packet on air at a time: sends and relays queue here
+  private queue?: ReturnType<typeof createSendQueue<OnAir>>; // made at the first send (send.ts imports this module)
+  private onAir: OnAir | null = null; // one packet on air at a time
   private quietUntil = 0; // tracker readings are ignored while this phone transmits
-  /** Pass on packets heard for others (problems 7 and 8); the Listen screen toggles it. */
-  relaying = store.get('stratum.relay') !== 'off';
+  private mode: RelayMode = store.get(PASS_ON) === 'on' ? 'on' : store.get(PASS_ON) === 'receive-only' ? 'receive-only' : 'off';
   private relay = createRelay(() => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
   private pending = new Map<string, ReturnType<typeof setTimeout>>();
+  private mine = new Map<string, Mine>(); // the latest own sends, by packetId, for the echo and self-hear rules
+  private rejects: number[] = []; // decode rejects in the last minute, for channel health
+  private noise = false;
+  private noiseCheck?: ReturnType<typeof setTimeout>;
+  private log: LogRow[] | null = null; // the heard-packet log, read from storage at the first hearing
+  private secret?: Uint8Array<ArrayBuffer>;
 
   on<K extends keyof AppEvents>(type: K, fn: (v: AppEvents[K]) => void) {
     this.addEventListener(type, (e) => fn((e as CustomEvent<AppEvents[K]>).detail));
@@ -98,16 +174,50 @@ class App extends EventTarget {
     this.dispatchEvent(new CustomEvent(type, { detail }));
   }
 
-  /** Sets the Pass on mode. shortcut: receive-only is kept as off, until the send path stores the mode itself. */
+  /** The Pass on setting, which every automatic sound obeys (off on a fresh phone). */
+  get relayMode() { return this.mode; }
+  /** Passing on packets heard for others (problems 7 and 8): Pass on is `on`. */
+  get relaying() { return this.mode === 'on'; }
+  set relaying(on: boolean) { this.setRelayMode(on ? 'on' : 'off'); }
+
+  /** Sets the Pass on mode; any other mode than `on` also drops the relays waiting their turn. */
   setRelayMode(mode: RelayMode) {
-    this.relaying = mode === 'on';
-    store.set('stratum.relay', mode === 'on' ? null : 'off');
+    this.mode = mode;
+    store.set(PASS_ON, mode === 'off' ? null : mode);
+    if (mode === 'on') return;
+    for (const [id, timer] of this.pending) { clearTimeout(timer); this.pending.delete(id); }
+  }
+
+  /** Whether this phone checks that it heard its own send (on unless turned off in Settings). */
+  get selfHear() { return store.get(SELF_HEAR) !== 'off'; }
+  set selfHear(on: boolean) { store.set(SELF_HEAR, on ? null : 'off'); }
+
+  /** Whether the heard-packet log is kept. shortcut: no profiles yet (4A), so the Hollow's default (on) applies. */
+  get keepLog() { return (store.get(LOG_KEEP) ?? (LOG_ON.hollow ? 'on' : 'off')) === 'on'; }
+  set keepLog(on: boolean) {
+    store.set(LOG_KEEP, on ? 'on' : 'off');
+    if (!on) { this.log = []; store.set(LOG, null); } // off keeps nothing
+  }
+
+  private rows() {
+    if (!this.log) try { this.log = JSON.parse(store.get(LOG) ?? '[]'); } catch { this.log = []; }
+    return this.log!;
   }
 
   /** The heard-packet log as CSV for device reports (time, type, key set, hops, reject reason; no other family's
-   *  contents). Only the header until the log is kept. */
+   *  contents), the last 7 days. */
   exportHeardLog() {
-    return 'time,type,key_set,hops,reject\n';
+    return heardCsv(this.rows(), Date.now());
+  }
+
+  /** Today's member number for public packets (the family keeps the stable `member`). */
+  async publicMember(now = Date.now()) {
+    if (!this.secret) {
+      const hex = store.get(SECRET);
+      this.secret = hex && /^[0-9a-f]{32}$/.test(hex) ? Uint8Array.from(hex.match(/../g)!, (h) => parseInt(h, 16)) : random(16);
+      store.set(SECRET, Array.from(this.secret, (v) => v.toString(16).padStart(2, '0')).join(''));
+    }
+    return dailyMember(this.secret, Math.floor(now / DAY_MS));
   }
 
   /** Every store STRATUM keeps on this phone, by key (`registerStore`). */
@@ -154,7 +264,7 @@ class App extends EventTarget {
     }
     const modem = await this.modem!;
     // A blocked audio context never resumes: give up instead of waiting forever.
-    await Promise.race([this.ctx.resume(), new Promise((_, no) => setTimeout(no, 5000, new Error('sound is blocked. Tap Send again.')))]);
+    await Promise.race([this.ctx.resume(), new Promise((_, no) => setTimeout(no, 5000, new Error(t('report.blocked'))))]);
     return { ctx: this.ctx, modem };
   }
 
@@ -255,36 +365,95 @@ class App extends EventTarget {
     this.decode ??= createDecoder(this.family ? [this.family] : [], await publicKeys());
     const now = Date.now();
     const r = await this.decode(bytes, now);
+    if (this.keepLog) this.logHeard([now, bytes[0] & 15, 'reject' in r ? '' : r.public ? 'public' : 'family', bytes[16] ?? 0, 'reject' in r ? r.reject : '']);
+    if ('reject' in r && r.reject !== 'unknown-tag') this.rejected(now); // another family's packet is not noise
     // Every hearing is counted, even with relaying off; no reading yet does not vouch for a grid alert.
     const a = this.relay.hear(bytes, r, this.paused ? { state: 'PAUSED' } : this.lastReading ?? { state: 'CALIBRATING' }, now);
     if (a && 'cancel' in a) {
+      // Heard again from another phone: not worth passing on, whether still timed or already waiting in the queue.
       clearTimeout(this.pending.get(a.cancel));
       this.pending.delete(a.cancel);
+      this.queue?.remove(a.cancel)?.no(new Error('heard again'));
     } else if (a && this.relaying) {
       this.pending.set(a.id, setTimeout(() => {
         this.pending.delete(a.id);
         // Sound blocked (audio interrupted): this copy is not passed on and the count stays put; other phones still carry it.
-        if (this.relaying) this.send(a.send).then(() => this.emit('relayed', a.send), () => {});
+        if (this.relaying) this.send(a.send, { id: a.id }).then(() => this.emit('relayed', a.send), () => {});
       }, a.atMs - Date.now()));
     }
+    const mine = this.mine.get(packetId(bytes)), how = mine && ownHeard(mine, bytes[16], now);
+    if (mine && how === 'self') mine.heard = true;
     if ('reject' in r) return; // not for us, damaged or replayed: say nothing
+    const reply = r.type === TYPES.OK && !r.public && (r.payload.code === HEARD_YOU || r.payload.code === ON_MY_WAY);
     // A valid packet can still carry an impossible place (the codec allows 0..15): show nothing, as the shed ledger does.
-    // A ledger digest carries no place: its six payload bytes are all digest.
-    if (r.type !== TYPES.LEDGER_HEAD && (r.payload.level < 1 || r.payload.level > 6 || r.payload.sector > 3)) return;
-    const heard = { decoded: r, bytes, at: Date.now() };
+    // A ledger digest carries no place: its six payload bytes are all digest. A reply may give no place (level 0).
+    const noPlace = reply && r.payload.level === 0 && r.payload.sector === 0;
+    if (r.type !== TYPES.LEDGER_HEAD && !noPlace && (r.payload.level < 1 || r.payload.level > 6 || r.payload.sector > 3)) return;
+    const heard: Heard = { decoded: r, bytes, at: now, own: Boolean(mine) };
+    if (mine && how === 'echo') this.emit('echo', { heard, hops: mine.hops - bytes[16] });
+    const others = this.family && r.keySet === this.family.id && r.payload.member !== this.member;
+    // A reply answers a message: it comes only as `reply`, never as a message or news to alert on.
+    if (reply) return void (others && this.emit('reply', { heard, ref: r.payload.value }));
     this.emit('packet', heard);
-    if (this.family && r.keySet === this.family.id && !r.duplicate && r.payload.member !== this.member) this.emit('arrival', heard);
+    if (others && !r.duplicate) this.emit('arrival', heard);
   }
 
-  /** Plays packet bytes as sound after any packet already on air; resolves when playback ends. */
-  send(bytes: Uint8Array) {
+  private logHeard(row: LogRow) {
+    this.log = freshRows([...this.rows(), row], row[0]);
+    store.set(LOG, JSON.stringify(this.log));
+  }
+
+  /** Counts a decode reject; `noise` says when the channel turns noisy and when it is quiet again. */
+  private rejected(now: number) {
+    this.rejects = [...this.rejects.filter((t) => t > now - NOISE_WINDOW_MS), now];
+    this.checkNoise(now);
+  }
+  private checkNoise(now: number) {
+    const on = noisy(this.rejects, now);
+    if (on !== this.noise) this.emit('noise', { noisy: (this.noise = on), rejects: this.rejects.filter((t) => t > now - NOISE_WINDOW_MS).length, at: now });
+    clearTimeout(this.noiseCheck);
+    if (on) this.noiseCheck = setTimeout(() => this.checkNoise(Date.now()), this.rejects[0] + NOISE_WINDOW_MS - now + 1);
+  }
+
+  /** Queues packet bytes to play as sound, the most urgent first (send.ts); resolves when its playback ends. `id`: a
+   *  relay's id. `waiting`: told how many packets play first; `starting`: awaited just before the tones. Rejects when
+   *  it is pushed out of a full queue, or (a relay) when it is heard again or Pass on is turned off. */
+  send(bytes: Uint8Array, o: { id?: string; waiting?: (ahead: number) => void; starting?: () => unknown } = {}) {
     this.relay.own(bytes); // its echo is never relayed back
-    const run = this.air.then(() => this.play(bytes));
-    this.air = run.catch(() => {});
-    return run;
+    return new Promise<void>((ok, no) => {
+      this.queue ??= createSendQueue<OnAir>();
+      this.queue.push({ bytes, ok, no, ...o })?.no(new Error(t('report.dropped')));
+      void this.pump(); // takes it at once when nothing is on air
+      this.tellWaiting();
+    });
   }
 
-  private async play(bytes: Uint8Array) {
+  private tellWaiting() {
+    this.queue?.items.forEach((x, i) => {
+      const ahead = i + (this.onAir ? 1 : 0);
+      if (ahead > 0 && ahead !== x.ahead) x.waiting?.((x.ahead = ahead));
+    });
+  }
+
+  private async pump() {
+    if (this.onAir) return;
+    for (let x = this.queue!.take(); x; x = this.queue!.take()) {
+      this.onAir = x;
+      this.tellWaiting();
+      try {
+        if (x.id && !this.relaying) throw new Error('Pass on is off.');
+        await x.starting?.();
+        await this.play(x.bytes, !x.id);
+        x.ok();
+      } catch (e) {
+        x.no(e);
+      }
+    }
+    this.onAir = null;
+  }
+
+  /** Plays one packet. An own one is watched for its own decoder hearing it (`selfheard`); a relay says `relaying`. */
+  private async play(bytes: Uint8Array, own: boolean) {
     const { ctx, modem } = await this.audio();
     const x = modem.encode(bytes);
     const buf = ctx.createBuffer(1, x.length, ctx.sampleRate);
@@ -292,7 +461,24 @@ class App extends EventTarget {
     const src = new AudioBufferSourceNode(ctx, { buffer: buf });
     src.connect(ctx.destination);
     this.quietUntil = performance.now() + buf.duration * 1000 + 2500; // our own chirp is loud: skip readings
-    await new Promise((r) => { src.onended = r; src.start(); });
+    // The check needs the microphone open through the whole send (not on iPhone, 5C.6) and the user's yes.
+    const hearing = () => this.listening && !this.paused && this.selfHear;
+    const m: Mine = { hops: bytes[16], from: Date.now(), to: Infinity, heard: false }, checked = own && hearing();
+    if (own) {
+      this.mine.set(packetId(bytes), m);
+      if (this.mine.size > 32) this.mine.delete(this.mine.keys().next().value!);
+    }
+    if (!own) this.emit('relaying', true);
+    try {
+      await new Promise((r) => { src.onended = r; src.start(); });
+    } finally {
+      if (!own) this.emit('relaying', false);
+    }
+    if (!own || !SELF_HEAR_CHECK) return;
+    m.to = Date.now();
+    const sure = checked && hearing();
+    // Told after the status line shows the send (a macrotask), and after the grace when it was checked.
+    setTimeout(() => this.emit('selfheard', { bytes, result: !sure ? 'not-checked' : m.heard ? 'heard' : 'not-heard' }), sure ? SELF_GRACE_MS : 0);
   }
 
   /** A fresh 24-bit nonce from a secure source (packet design: never reuse within a minute). */
@@ -303,6 +489,7 @@ class App extends EventTarget {
 }
 
 export const app = new App();
+for (const s of SEND_STORES) app.registerStore(s);
 
 declare const __APP_VERSION__: string; // package.json's version (vite.config.ts)
 export const VERSION = __APP_VERSION__;

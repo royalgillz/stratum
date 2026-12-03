@@ -7,8 +7,8 @@ import { expectSoundLayout } from './layout.ts';
 
 async function familyAndPlace(page: Page) {
   await page.goto('/src/phone/#report', { waitUntil: 'domcontentloaded' });
-  await page.locator('#level').selectOption('3');
-  await page.locator('#sector').selectOption('B');
+  await page.getByRole('radio', { name: '3', exact: true }).check();
+  await page.getByRole('radio', { name: 'B', exact: true }).check();
   await page.getByRole('tab', { name: 'Family' }).click();
   await page.getByRole('button', { name: 'Create a family' }).click();
   await expect(page.getByRole('button', { name: 'Leave family' })).toBeVisible();
