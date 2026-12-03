@@ -1,6 +1,10 @@
 /* Listen (screens/listen.ts): "Your level", then the tier card on the shared .tiercard and gauge (tokens.css). */
 #screen-listen:has(.firstrun) .try-it { display: none; } /* the first-run card says it already */
 
+/* A short screen (200% zoom): the app bar already names the tab, so the heading is kept for screen readers only and
+   the tier word stays above the tab bar while listening. */
+@media (max-height: 500px) { #screen-listen > h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+
 /* Your level: one line, the worst of four rows, opening to the rows; each row opens what it sums up. It stays one
    line so the tier card below starts in the top 40% of the screen. */
 .yourlevel { margin: var(--space-2) 0 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
