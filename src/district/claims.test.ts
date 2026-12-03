@@ -85,7 +85,7 @@ const CLAIMS: [string, Partial<Record<Where, string[]>>][] = [
   }],
   ['10 of 10 OKs on the phone, with how high the failure rate could still be (LIVE)', {
     home: [`10 of 10 at 1 m and 10 of 10 at 3 m. From only 10 trials, the failure rate could still be up to ${upTo(10)}%`],
-    'coverage page': ["tile('10 of 10', 'signed family OKs verified by the District 7 gateway at 1 m, and 10 of 10 at 3 m, on a Galaxy Z Fold 7 (Nov 20 2026)'"],
+    'coverage page': ["tile('10 of 10', 'family OKs checked against the family key by the District 7 gateway at 1 m, and 10 of 10 at 3 m, on a Galaxy Z Fold 7 (Nov 20 2026)'"],
     'docs/device-results.md': ['10 of 10 verified at 1 m and 10 of 10 at 3 m', 'Second session, Fri Nov 20 2026', 'Samsung Galaxy Z Fold 7'],
   }],
   ["judge mode's LIVE captions: the tiers at 30 cm on Nov 19, the buzz and flash on the Fold 7", {

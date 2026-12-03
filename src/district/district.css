@@ -44,8 +44,8 @@ button:disabled, button[aria-disabled=true] { opacity: 0.6; }
   .more > .m { display: inline-flex; align-items: center; gap: var(--space-2); }
   .bar.open { position: static; }
   .rule { flex-basis: 100%; margin-left: 0; }
-  .w-rule { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+.w-rule { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* "Rule:" and "Week:" say it; screen readers still hear the whole name */
 .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); }
 .status p { margin: 6px 0 0; }
 .act { font-size: 1.1rem; font-weight: 600; }
@@ -119,10 +119,12 @@ button:disabled, button[aria-disabled=true] { opacity: 0.6; }
 @media (forced-colors: active) { .tick, .tk-key { forced-color-adjust: none; background: CanvasText; } .tick.first, .tk-key.first { background: Highlight; } }
 
 .levels { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); margin-top: var(--space-2); }
-@media (min-width: 360px) { .levels { display: grid; grid-template-columns: auto repeat(6, minmax(44px, 1fr)); gap: 0 var(--space-1); } } /* L1 to L6 on one row on a phone */
-.levels button { min-width: 48px; margin: 4px 0; padding: 0 10px; }
+@media (min-width: 360px) { .levels { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 0 var(--space-1); } .levels .lbl { grid-column: 1 / -1; } } /* L1 to L6 on one row on a phone, the label above */
+@media (min-width: 480px) { .levels { grid-template-columns: auto repeat(6, minmax(44px, 1fr)); } .levels .lbl { grid-column: auto; } }
+.levels button { min-width: 44px; margin: 4px 0; padding: 0 10px; }
 .level-panel { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .level-panel h3 { margin: 4px 0 8px; }
+.level-panel td { white-space: normal; } /* six columns on a 344 px cover screen: a value wraps before the page scrolls */
 .level-panel thead th:first-child { color: var(--muted); font-size: var(--step--1); letter-spacing: 0.06em; }
 
 .legend { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }

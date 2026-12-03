@@ -25,7 +25,7 @@ export const PROBLEMS: Problem[] = [
   p('p04', 'Catch bad water before people drink it', 'Modelled, real data, real reports', 'Witness (STRATUM\'s change detector) on every recycler channel, HOLD WATER for the level', 'person-hours of unsafe water drunk', 'lower', 'LIVE (reports); REPLAY (GECCO 2018); SIMULATED (district)'),
   p('p05', 'Keep tunnels safe to live in and move through', 'Modelled, real reports', 'Fair Share pump power with full floors for tunnels whose loss strands a neighbourhood', 'person-hours stranded by floods', 'lower', 'LIVE (reports); SIMULATED (district)'),
   p('p06', 'Find, make or share space', 'Modelled', 'Rooms pooled per sector and slept in by shift; the night shift rotated by debt, households whole', 'sleeping floor per sleeper on the busiest shift', 'higher', 'SIMULATED (district)'),
-  p('p07', 'Organize without the network', 'Live', '25-byte signed packets carried by sound, relayed sector to sector (at most 4 hops)', 'share of messages delivered within 60 min', 'higher', 'LIVE (phone); SIMULATED (district)'),
+  p('p07', 'Organize without the network', 'Live', '25-byte packets carried by sound (family ones authenticated), relayed sector to sector (at most 4 hops)', 'share of messages delivered within 60 min', 'higher', 'LIVE (phone); SIMULATED (district)'),
   p('p08', 'Reconnect families', 'Live', 'OK beacons under a family key, relayed by strangers\' phones, shown on a family board', 'mean hours until a separated member\'s status is known', 'lower', 'LIVE (phone); SIMULATED (district)'),
   p('p09', 'Track the real outbreak, route supplies', 'Modelled, real reports', 'Chapman estimate (a case count from how much two lists overlap) from the clinic list and residents\' reports; medicine follows the estimate', 'relative error of the case count acted on', 'lower', 'LIVE (reports); SIMULATED (district)'),
   p('p10', 'Basic care for people who cannot reach a clinic', 'Live (tap count, danger-sign RED and medicine request tested on the phone), Modelled (delivery)', 'Breath Count on the phone; requests over the mesh to two pop-up care points, RED before AMBER', 'median hours from a RED request to first care', 'lower', 'LIVE (aid); SIMULATED (district)'),
@@ -60,7 +60,7 @@ export const BRIEF: Record<AdapterId, { asks: string; onScreen: string }> = {
 export const GROUPS: { verb: string; what: string; ids: AdapterId[] }[] = [
   { verb: 'Hear', what: 'The hum tracker on the phone', ids: ['p01'] },
   { verb: 'Prove', what: "Witness: a change detector and a ledger that keeps what people measured beside what was announced", ids: ['p04', 'p09', 'p13', 'p14'] },
-  { verb: 'Pass on', what: 'Mesh: short signed messages carried by sound, phone to phone', ids: ['p07', 'p08', 'p10'] },
+  { verb: 'Pass on', what: 'Mesh: short messages carried by sound, phone to phone', ids: ['p07', 'p08', 'p10'] },
   { verb: 'Share fairly', what: 'Fair Share: life floors first, then the worst-off', ids: ['p02', 'p03', 'p05', 'p06', 'p11', 'p12', 'p15'] },
 ];
 
