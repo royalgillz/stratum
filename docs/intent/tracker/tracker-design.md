@@ -52,6 +52,8 @@ A tone just outside the band leaks into it, and its strongest in-band bin is not
 
 **After a pause.** When the phone is not hearing (its page is hidden, its microphone is silenced, muted or stopped, or its sound is interrupted), the phone app withholds samples instead of feeding the tracker silence, which would read as NO HUM. Digital silence counts as a pause only from 2 s on; a shorter dropout reaches the tracker as it is and can read as NO HUM. When it hears again it calls `gap()`: the tracker keeps its reference and the calibration readings already counted, drops the window it holds, so no window joins sound from before and after the pause, and restarts as at start (2 s to the next reading, then the first 4 hum readings skipped, tier from GREEN).
 
+**After a planned close.** On an iPhone the phone app closes the microphone itself for each sound it plays (a message, a relay or an alert tone, a few seconds each), then opens it again. It calls `gap(true)`: the window and the 4 skipped readings restart as after a pause, so no window joins sound from before and after the close, but the tier, the smoothing buffer, the fall history and the tier counters stay. A tier held by its 10 s hold (RED at −140 mHz, say) is then neither lost nor set again by a send.
+
 **Calibration.** Each device's audio clock is off by tens of ppm (spike T1 measured about −13 mHz at 400 Hz), so the tracker reports deviation from a reference, not absolute frequency. After 60 counted readings (30 s), the reference is their median and the state becomes LIVE. `recalibrate()` clears the reference and every derived buffer and timer, then returns to CALIBRATING (or NO HUM, if the next reading is one).
 
 ## Deviation and tiers
@@ -75,7 +77,7 @@ The 20 mHz gap between entering and leaving, plus the 10 s hold, keeps the tier 
 
 - `push(samples)`, which returns the readings completed by those samples (possibly none);
 - `recalibrate()`;
-- `gap()`, called after the caller withheld samples (see After a pause).
+- `gap(planned?)`, called after the caller withheld samples (see After a pause), with `planned` true after a planned close.
 
 A reading holds:
 - `t`: seconds of audio received up to the end of its window;
@@ -99,6 +101,7 @@ The reading that completes calibration is itself reported LIVE.
 | Tier inputs | Smoothed deviation plus 10 s fall | Per-reading rate of change | Per-reading rate of change is dominated by the ±15 mHz room noise |
 | Sample rate | Fixed at creation | Per push | One audio clock path per tracker; a rate change means a new device path and a new calibration |
 | Hearing again after a pause | `gap()`: keep the reference, wait for a whole new window, restart the tier at GREEN | Feed the silence (it reads as NO HUM); `recalibrate()`; carry on as if no samples were missing | Silence is not a reading. Recalibrating takes 30 s and would learn a grid already under strain as normal. Carrying on would join sound from before and after the pause in one window and in the 10 s fall history |
+| Hearing again after a planned close (the phone played a sound) | `gap(true)`: a new window and the 4 skipped readings, the tier, smoothing, fall history and counters kept | `gap()` as after a pause; the caller hiding readings for a time | A close of a few seconds is not a break in the grid's story. Restarting the tier at GREEN after every send drops a RED held by hysteresis to AMBER, and a dip back under −150 mHz then raises a fresh RED alert |
 
 ## Open Questions & Future Decisions
 
