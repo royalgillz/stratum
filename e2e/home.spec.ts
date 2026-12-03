@@ -160,6 +160,9 @@ test('page cards with drawn thumbnails; the phone app as a QR code from 640 px a
   const cards = page.locator('.pages > li');
   await expect(cards.getByRole('link')).toHaveText(['The 90-second story (judge mode)', 'District 7', 'The evidence (coverage matrix)']);
   for (const c of await cards.all()) await expect(c.locator('svg.thumb')).toHaveAttribute('aria-hidden', 'true');
+  // iPhone beside Android, untested until the iPhone run (FT-25) is in docs/device-results.md.
+  await expect(page.locator('.app')).toContainText('Android, in Chrome, or iPhone (Safari, iOS 16.4 or later; not yet tested on an iPhone).');
+  await expect(page.locator('.app')).toContainText('on an iPhone: Share, then Add to Home Screen');
   const open = page.locator('.app').getByRole('link', { name: 'Open the app' });
   if (page.viewportSize()!.width >= 640) {
     await expect(open).toBeHidden();

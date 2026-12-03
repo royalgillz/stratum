@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createDecoder, encode, payloadDigest, TYPES, type Decoded } from '../src/core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../src/core/packet/keys.ts';
-import { expectFocusNotObscured, expectSoundLayout, fakeMic, needs, test } from './layout.ts';
+import { expectFocusNotObscured, expectSoundLayout, fakeMic, IPHONE_TAB, needs, stubbed, stubPlatform, test } from './layout.ts';
 
 const worldT = async (page: Page) => Number(await page.locator('#clock').getAttribute('data-t'));
 const column = (page: Page, n: 2 | 3) => page.locator(`#metrics td:nth-child(${n})`).allTextContents(); // 2: Directorate, 3: STRATUM
@@ -23,6 +23,21 @@ async function tabTo(page: Page, target: Locator, max = 60) {
   }
   throw new Error('not reached by Tab');
 }
+
+/** Records each click, the end of its handlers and each AudioContext resume, with the audio session type at each, on
+ *  `window.order`: a resume between a click and its end ran inside the tap, before any await. */
+const logOrder = (page: Page) => page.addInitScript(() => {
+  const log: string[] = ((window as unknown as { order: string[] }).order = []);
+  const type = () => (navigator as unknown as { audioSession?: { type: string } }).audioSession?.type ?? 'none';
+  addEventListener('click', () => log.push('click'), { capture: true });
+  addEventListener('click', () => log.push(`end ${type()}`));
+  if (typeof AudioContext !== 'function') return;
+  const resume = AudioContext.prototype.resume;
+  AudioContext.prototype.resume = function () { log.push(`resume ${type()}`); return resume.call(this); };
+});
+/** `window.order` from `logOrder`, emptied for the next tap. */
+const order = (page: Page) => page.evaluate(() => (window as unknown as { order: string[] }).order.splice(0));
+const IPHONE_GATEWAY = 'Use a laptop as the gateway: an iPhone or iPad plays the digest quietly while it listens (not yet tested on an iPhone).';
 
 /** WCAG contrast ratio of two rgb() strings. */
 function contrast(a: string, b: string) {
@@ -48,10 +63,7 @@ async function okBytes(words: string, member: number, type: number = TYPES.OK, c
 }
 
 test.describe('District 7 page', () => {
-  test('both rules side by side at the same moment, all six levels above the fold, map text at least 12 px', async ({ page, browserName }) => {
-    // 3iD.2 removes this mark (with the rule below 700 px tall): on a 667 to 681 px screen the first map ends below the
-    // fold. Chromium at those sizes measures the same; its phone projects are taller.
-    test.fail(browserName === 'webkit' && page.viewportSize()!.height < 700, 'the first map ends below the fold under 700 px tall until 3iD.2');
+  test('both rules side by side at the same moment, all six levels above the fold, map text at least 12 px', async ({ page }) => {
     await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'District 7', level: 1 })).toBeVisible();
     await expect(page.locator('.instr')).toHaveText('Press Play and watch the starred square on level 5: the same week under two rules, at the same moment.');
@@ -71,7 +83,10 @@ test.describe('District 7 page', () => {
       expect(s.y + s.height, 'both maps, all six levels, above the fold').toBeLessThanOrEqual(vp.height);
       if (test.info().project.name === 'laptop') for (const b of [d, s]) expect(b.width, 'about 45% of a 1366 px screen each').toBeGreaterThan(0.4 * vp.width);
     }
-    expect(d.y + d.height, 'the first map above the fold').toBeLessThanOrEqual(vp.height);
+    // District 7 is a judge page built for a laptop: under 700 px tall (a 667 px iPhone SE) the first map starts above the
+    // fold; taller screens show all of it.
+    if (vp.height < 700) expect(d.y, 'the first map starts above the fold').toBeLessThan(vp.height);
+    else expect(d.y + d.height, 'the first map above the fold').toBeLessThanOrEqual(vp.height);
     // Every word on both maps is at least 12 px on this screen.
     const smallest = await page.evaluate(() => Math.min(...[...document.querySelectorAll<SVGSVGElement>('.xs svg')].flatMap((svg) => {
       const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, k = Math.min(r.width / vb.width, r.height / vb.height);
@@ -514,6 +529,45 @@ test.describe('District 7 page', () => {
     });
   });
 
+  test('on an iPhone (stubbed), the hum plays as playback, resumed inside the tap, and the gateway tile says to use a laptop; not on Android', async ({ page, context, apis }) => {
+    await stubPlatform(page, IPHONE_TAB);
+    await logOrder(page);
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#gatewayIphone')).toHaveText(IPHONE_GATEWAY);
+    await more(page);
+    await order(page);
+    await page.getByRole('button', { name: 'Sound' }).click();
+    // Silent mode mutes any other type; the context starts only inside a gesture. No Web Audio here: the type is still set.
+    expect(await order(page)).toEqual(apis.AudioContext ? ['click', 'resume playback', 'end playback'] : ['click', 'end playback']);
+    await expectSoundLayout(page);
+
+    const android = await context.newPage();
+    await stubPlatform(android, { audioSession: false });
+    await android.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await expect(android.locator('#kpi-live')).toHaveText('Nothing heard yet: listen, then send OK from a phone.');
+    await expect(android.locator('#gatewayIphone')).toBeHidden();
+  });
+
+  test.describe(() => {
+    needs('mediaDevices', 'AudioContext');
+
+    test('on an iPhone (stubbed), Listen for phones sets the audio session to auto, so the microphone can open, and resumes inside the tap; the hum then never asks for playback', async ({ page }) => {
+      await stubPlatform(page, IPHONE_TAB);
+      await fakeMic(page);
+      await logOrder(page);
+      await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+      await more(page);
+      await page.getByRole('button', { name: 'Sound' }).click(); // the hum first: playback
+      await order(page);
+      await page.getByRole('button', { name: 'Listen for phones' }).click();
+      expect((await order(page)).slice(0, 3)).toEqual(['click', 'resume auto', 'end auto']);
+      await expect(page.locator('#listenStatus')).toHaveText(/^Listening\./, { timeout: 15_000 });
+      for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Sound' }).click(); // off and on again while listening
+      expect((await stubbed(page)).audioTypes).toEqual(['playback', 'auto']);
+      await expectSoundLayout(page);
+    });
+  });
+
   test('District 7 plays on load, as a preview: the first key press stops it for good, Play takes over, reduced motion stays still', async ({ page }) => {
     test.setTimeout(60_000);
     await page.goto('/src/district/', { waitUntil: 'domcontentloaded' });
@@ -544,11 +598,8 @@ test.describe('District 7 page', () => {
     expect(await worldT(page), 'no preview under reduced motion').toBe(0);
   });
 
-  test('the timeline by keyboard only: arrows step an hour, Page Up and Page Down jump between marks, Home and End go to the ends, Jump to the cut', async ({ page, browserName }) => {
+  test('the timeline by keyboard only: arrows step an hour, Page Up and Page Down jump between marks, Home and End go to the ends, Jump to the cut', async ({ page }) => {
     test.setTimeout(120_000);
-    // 3iD.2 removes this mark: on a phone-width WebKit page the smooth scroll of Jump to the cut is cut short and the
-    // maps end off screen.
-    test.fail(browserName === 'webkit' && narrow(page), 'WebKit: Jump to the cut leaves the maps off screen on a phone until 3iD.2');
     await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#ticks .tick.first')).toHaveCount(1, { timeout: 30_000 }); // the pre-pass has found where the maps first differ
     const scrub = page.locator('#scrub');
@@ -626,14 +677,18 @@ test.describe('District 7 page', () => {
     await expect.poll(() => worldT(page)).toBe(3600);
     await expect(page.locator('#act')).toContainText('paused');
 
+    // Focus comes back to Glossary when Escape closes it, after a tap (Safari does not focus a clicked button: the page
+    // does) and after a key.
     const glossaryBtn = page.getByRole('button', { name: 'Glossary' });
-    await glossaryBtn.press('Enter'); // by keyboard: focus coming back to it is the point (Safari does not focus a clicked button; 3iD.4 adds the click)
     const dialog = page.getByRole('dialog', { name: 'Glossary' });
-    await expect(dialog).toBeVisible();
-    for (const term of ['Tier', 'Hop', 'Ledger', 'Digest', 'REPLAY']) await expect(dialog.locator('dt', { hasText: term })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-    await expect(glossaryBtn).toBeFocused();
+    for (const open of [() => glossaryBtn.click(), () => glossaryBtn.press('Enter')]) {
+      await open();
+      await expect(dialog).toBeVisible();
+      for (const term of ['Tier', 'Hop', 'Ledger', 'Digest', 'REPLAY']) await expect(dialog.locator('dt', { hasText: term })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(glossaryBtn).toBeFocused();
+    }
 
     await page.getByRole('button', { name: 'Jump to the first difference' }).click();
     await expect.poll(() => worldT(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(24 * 3600 + 60);

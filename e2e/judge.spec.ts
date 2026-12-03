@@ -1,12 +1,26 @@
 import { expect, type Page } from '@playwright/test';
 import { CHAPTERS, READY_CAPTION, STILL_MISSING } from '../src/district/judge-script.ts';
 import { REPLAY_TEXT } from '../src/district/judge-text.ts';
-import { expectQr, expectSoundLayout, needs, test } from './layout.ts';
+import { expectQr, expectSoundLayout, IPHONE_TAB, needs, stubbed, stubPlatform, test } from './layout.ts';
 
 const JUDGE = '/src/district/judge.html';
 const narrow = (page: Page) => page.viewportSize()!.width < 640;
 const card = (page: Page) => page.locator('#card .tiercard');
 const chapter = (page: Page, name: string) => page.getByRole('list', { name: 'Chapters: jump to one' }).getByRole('button', { name, exact: true });
+const IPHONE = 'or iPhone (Safari, iOS 16.4 or later; not yet tested on an iPhone)';
+
+/** Records each click, the end of its handlers and each AudioContext resume, with the audio session type at each, on
+ *  `window.order`: a resume between a click and its end ran inside the tap, before any await. */
+const logOrder = (page: Page) => page.addInitScript(() => {
+  const log: string[] = ((window as unknown as { order: string[] }).order = []);
+  const type = () => (navigator as unknown as { audioSession?: { type: string } }).audioSession?.type ?? 'none';
+  addEventListener('click', () => log.push('click'), { capture: true });
+  addEventListener('click', () => log.push(`end ${type()}`));
+  if (typeof AudioContext !== 'function') return;
+  const resume = AudioContext.prototype.resume;
+  AudioContext.prototype.resume = function () { log.push(`resume ${type()}`); return resume.call(this); };
+});
+const order = (page: Page) => page.evaluate(() => (window as unknown as { order: string[] }).order);
 
 /** The element is wholly on screen, below `top` (the sticky bar's bottom edge when it matters). */
 async function inView(page: Page, sel: string, top = 0) {
@@ -35,6 +49,7 @@ test.describe('judge mode', () => {
       await expect(page.locator('.qr img')).toBeHidden();
       await expect(page.locator('#try').getByRole('link', { name: 'Open the app' })).toHaveAttribute('href', '/src/phone/');
     } else {
+      await expect(page.locator('#try')).toContainText(`On a second phone, Android, in Chrome, ${IPHONE}, scan the code`);
       await expect(page.locator('#addr')).toHaveText(/\/src\/phone\/$/);
       await expect(page.locator('#try').getByRole('link', { name: 'Open the app' })).toBeHidden();
       await expectQr(page);
@@ -54,8 +69,8 @@ test.describe('judge mode', () => {
       new MutationObserver(() => seen.push([cap.textContent ?? '', document.querySelector('#card .tiercard')?.getAttribute('data-tier') ?? '', document.getElementById('step')!.textContent ?? '']))
         .observe(cap, { childList: true, characterData: true, subtree: true });
     });
-    await page.getByRole('button', { name: 'Play the 90-second story' }).press('Enter'); // by keyboard: Safari does not focus a clicked button (3iD.4 adds the click)
-    await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused(); // focus stays on the control
+    await page.getByRole('button', { name: 'Play the 90-second story' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused(); // focus stays on the control after a tap (Safari does not focus a clicked button: the page does)
     await expect(card(page)).toHaveAttribute('data-tier', 'GREEN');
     await inView(page, '#bar');
     await inView(page, '#card');
@@ -127,7 +142,7 @@ test.describe('judge mode', () => {
       await sound.click();
       await expect(sound).toHaveAttribute('aria-pressed', 'true');
 
-      await page.getByRole('button', { name: 'Pause' }).press('Enter'); // by keyboard, as above
+      await page.getByRole('button', { name: 'Pause' }).click();
       const resume = page.getByRole('button', { name: 'Resume' });
       await expect(resume).toBeFocused();
       await expect(meter).toHaveAttribute('data-level', '0'); // nothing plays while paused
@@ -146,6 +161,19 @@ test.describe('judge mode', () => {
       await expect(chapter(page, 'GREEN')).toHaveAttribute('aria-current', 'step');
       await expectSoundLayout(page);
     });
+  });
+
+  test('on an iPhone (stubbed), Play sets the audio session to playback and resumes the sound inside the tap', async ({ page, apis }) => {
+    await stubPlatform(page, IPHONE_TAB);
+    await logOrder(page);
+    await page.goto(`${JUDGE}?speed=10`, { waitUntil: 'domcontentloaded' });
+    await expect(card(page)).toHaveAttribute('data-tier', 'READY', { timeout: 15_000 });
+    await page.getByRole('button', { name: 'Play the 90-second story' }).click();
+    // Silent mode mutes any other type; the context starts only inside a gesture. No Web Audio here: the type is still set.
+    expect(await order(page)).toEqual(apis.AudioContext ? ['click', 'resume playback', 'end playback'] : ['click', 'end playback']);
+    expect((await stubbed(page)).audioTypes).toEqual(['playback']);
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused();
+    await expectSoundLayout(page);
   });
 
   test('Calibrate plays the calibration in real time; a jump ahead fast-forwards the same tracker and says so; a jump back starts over', async ({ page }) => {
