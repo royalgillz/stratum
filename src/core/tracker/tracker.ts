@@ -109,11 +109,12 @@ export function createTracker({ sampleRate: sr, f0 = 400, h = 2, w = 2.5, label 
       skip = 0;
       clearTrend();
     },
-    /** The caller withheld samples (the phone was not hearing): restart as at creation, keeping the reference. */
-    gap() {
+    /** The caller withheld samples (the phone was not hearing): restart as at creation, keeping the reference.
+     *  `planned`: the caller closed the microphone itself to play a sound, so the tier and its trend stay too. */
+    gap(planned = false) {
       due = total + n; // the next window holds only samples pushed after the gap
       skip = SKIP;
-      clearTrend();
+      if (!planned) clearTrend();
     },
   };
 }
