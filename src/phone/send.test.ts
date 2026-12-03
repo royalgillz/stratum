@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TYPES } from '../core/packet/codec.ts';
 import { HEARD_YOU, ON_MY_WAY } from './codebook.ts';
 import { CAP, MAX_WAIT_MS } from '../core/queue/queue.ts';
-import { createSendQueue, statusText, type Queued, type SendStatus } from './send.ts';
+import { createSendQueue, sendMode, statusText, type Queued, type SendStatus } from './send.ts';
 
 const pkt = (type: number, id?: string): Queued & { type: number } => ({ bytes: new Uint8Array([0x30 | type, ...new Array(24).fill(0)]), id, type });
 
@@ -63,12 +63,26 @@ describe('send status line', () => {
   it('adds the self-hear result, a relay echo and family replies as they come', () => {
     expect(statusText({ ...base, self: 'heard' })).toContain('Your phone heard its own send.');
     expect(statusText({ ...base, self: 'not-heard' })).toContain('Your phone did not hear its own send: check the volume, silent mode or Bluetooth.');
-    expect(statusText({ ...base, self: 'not-checked' })).toContain('Not checked whether your phone heard its own send');
+    expect(statusText({ ...base, self: 'not-checked' })).toContain('Not checked whether your phone heard its own send: it checks only while listening.');
+    expect(statusText({ ...base, self: 'closed' })).toContain('Not checked whether your phone heard its own send: this phone closes the microphone while it plays.');
     expect(statusText({ ...base, echo: { hops: 1, at } })).toMatch(/Heard relayed, 1 hop \(not verified\), .+ · LIVE\.$/); // anyone can set the hop byte
     expect(statusText({ ...base, echo: { hops: 2, at } })).toMatch(/Heard relayed, 2 hops \(not verified\), /);
     const replies = [{ member: 4, code: HEARD_YOU }, { member: 5, code: ON_MY_WAY }, { member: 4, code: ON_MY_WAY }];
     expect(statusText({ ...base, replies: replies.slice(0, 1) })).toMatch(/Heard by 1 family phone · LIVE\.$/);
     expect(statusText({ ...base, replies })).toMatch(/Heard by 2 family phones · LIVE\.$/);
     expect(statusText({ ...base, type: TYPES.NEED, label: 'Medicine', replies })).toMatch(/Heard by 2 family phones, 2 on the way · LIVE\.$/);
+  });
+});
+
+describe('send mode', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the microphone open without an audio session; with one, closes it and plays as playback; ?sendmode= only for the run sheet', () => {
+    expect(sendMode('')).toBe('open'); // Node, as Android or desktop: no audio session
+    expect(sendMode('?sendmode=closed-auto')).toBe('closed-auto');
+    vi.stubGlobal('navigator', { audioSession: { type: 'auto' } });
+    expect(sendMode('')).toBe('closed-playback');
+    for (const m of ['open', 'closed-auto', 'closed-playback']) expect(sendMode(`?test&sendmode=${m}`)).toBe(m);
+    expect(sendMode('?sendmode=loud')).toBe('closed-playback'); // anything else: the default
   });
 });

@@ -7,6 +7,8 @@ import tapUrl from './tap.worklet.js?url&no-inline';
  */
 export async function openMic(ctx: AudioContext, onBlock: (x: Float32Array) => void, analyser?: AnalyserNode) {
   const stream = await navigator.mediaDevices.getUserMedia({
+    // Here, not through applyConstraints later: WebKit ignores echoCancellation there. What the browser kept is in the
+    // track's settings (app.ts micReport).
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   });
   const stop = () => stream.getTracks().forEach((t) => t.stop());

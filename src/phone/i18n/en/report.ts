@@ -58,6 +58,9 @@ export default {
   blocked: 'sound is blocked. Try again.',
   noFamily: 'you left the family. Join it again on the Family tab.',
   dropped: 'more urgent messages filled the queue. Try again.',
+  stuck: 'the sound did not finish playing. Try again.',
+  tooOld: "This phone's software is too old to send or hear messages (iPhone: iOS 16.4 or later; not yet tested on an iPhone).",
+  selfNotCheckedClosed: 'Not checked whether your phone heard its own send: this phone closes the microphone while it plays.',
 
   // Settings: sending and passing on.
   setTitle: 'Sending and passing on',
@@ -69,6 +72,7 @@ export default {
   passHelp: 'Passing on carries messages further, from phone to phone. It never reads other families\' messages.',
   selfHear: 'Check that this phone hears its own send',
   selfHearHelp: 'While listening, the microphone hears each send. Hearing itself is not delivery: only a reply or a relay shows another phone heard it.',
+  selfHearClosed: 'This phone closes the microphone while it plays a message (as an iPhone must; not yet tested on an iPhone), so the check cannot run here.',
   logKeep: 'Keep a log of packets heard (7 days)',
   logHelp: 'Time, type, key set, hops and why a packet was refused. Never the contents of another family\'s message. For device tests.',
   logGet: 'Download the log (CSV)',
@@ -80,7 +84,4 @@ export default {
   holdsLog: 'Heard-packet log for device reports: time, type, key set, hops and why a packet was turned away; no message contents',
   holdsLogKeep: 'Whether the heard-packet log is kept',
   holdsSecret: 'A random device secret that makes the daily member number for public messages',
-  // Reserved for wave 3i, shown by the lane item named (3iA.1, 3iA.2).
-  tooOld: "This phone's software is too old to send or hear messages (iPhone: iOS 16.4 or later).",
-  selfNotCheckedClosed: 'Not checked whether your phone heard its own send: this phone closes the microphone while it plays.',
 } satisfies Record<string, string>;

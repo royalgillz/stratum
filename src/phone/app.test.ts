@@ -1,11 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { openMic } from '../audio/mic.ts';
+import { createModem } from '../audio/modem.ts';
 import { encode } from '../core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../core/packet/keys.ts';
 import { HEARD_YOU, replyMessage } from './codebook.ts';
+import { gaps } from './gaps.ts';
 import {
-  app, CUE_HZ, dailyMember, freshRows, heardCsv, LOG_MAX_AGE_MS, LOG_MAX_ROWS, NOISE_REJECTS, NOISE_WINDOW_MS, noisy, ownHeard,
-  packetId, SELF_GRACE_MS, SEND_STORES, type LogRow, type Noise,
+  app, BLUETOOTH, CUE_HZ, dailyMember, END_SLACK_MS, freshRows, heardCsv, LOG_MAX_AGE_MS, LOG_MAX_ROWS, NOISE_REJECTS, NOISE_WINDOW_MS,
+  NOT_ALLOWED_AFTER_OPEN, noisy, ownHeard, packetId, RATE_CHECK_MS, SELF_GRACE_MS, SEND_STORES, type LogRow, type MicReport, type Noise,
+  type SelfHeard,
 } from './app.ts';
+
+// The send path's tests stand in for the browser: no ggwave, and a microphone of their own (stubPhone).
+vi.mock('../audio/modem.ts', () => ({ createModem: vi.fn() }));
+vi.mock('../audio/mic.ts', async (load) => ({ ...(await load<typeof import('../audio/mic.ts')>()), openMic: vi.fn() }));
 
 describe('own packets heard back', () => {
   const m = { hops: 3, from: 1000, to: 4000, heard: false };
@@ -149,5 +157,267 @@ describe('seams for the iPhone lanes', () => {
     await app.playCue([200, 150, 200]);
     expect(tone).toEqual({ frequency: CUE_HZ, stopAt: 600 });
     expect(gain).toEqual([[0.5, 0], [0, 200], [0.5, 350], [0, 550]]);
+  });
+});
+
+/** A phone for the send path: an audio context, a microphone (named `label`; open number n refused where `refuse(n)`)
+ *  and, unless `session` is false, WebKit's audio session. `log` holds what happened, in order; `end()` ends the
+ *  oldest sound still playing; `paused` the pauses Listen was told of; `feed` passes a block to the open microphone. */
+function stubPhone(o: { session?: boolean; label?: string; refuse?: (n: number) => boolean; startThrows?: boolean } = {}) {
+  const log: string[] = [], playing: (() => void)[] = [], paused: string[] = [], mics: { muted: boolean }[] = [];
+  let type = 'auto', opens = 0, feed: (x: Float32Array) => void = () => {};
+  const session = { get type() { return type; }, set type(v: string) { type = v; log.push(`type ${v}`); } };
+  const mediaDevices = { getSupportedConstraints: () => ({ echoCancellation: true, sampleRate: true }) };
+  vi.stubGlobal('navigator', o.session === false ? { mediaDevices } : { audioSession: session, mediaDevices });
+  const rows = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => rows.get(k) ?? null, setItem: (k: string, v: string) => void rows.set(k, v), removeItem: (k: string) => void rows.delete(k) });
+  vi.stubGlobal('document', { hidden: false, visibilityState: 'visible', addEventListener() {}, removeEventListener() {} });
+  vi.stubGlobal('AnalyserNode', class { fftSize = 2048; frequencyBinCount = 1024; getFloatFrequencyData() {} });
+  vi.stubGlobal('GainNode', class { gain = { setTargetAtTime() {} }; connect = (n: unknown) => n; });
+  const sound = (what: string) => class {
+    onended: (() => void) | null = null;
+    connect = (n: unknown) => n;
+    disconnect() {}
+    stop() {}
+    start() {
+      if (o.startThrows) throw new DOMException('cannot start', 'InvalidStateError');
+      log.push(what);
+      playing.push(() => { log.push(`${what} ended`); this.onended?.(); });
+    }
+  };
+  vi.stubGlobal('AudioBufferSourceNode', sound('play'));
+  vi.stubGlobal('OscillatorNode', sound('cue'));
+  vi.stubGlobal('AudioContext', class {
+    sampleRate = 48000; currentTime = 0; state = 'running'; destination = {}; onstatechange = null;
+    resume = async () => {};
+    createBuffer = (_: number, n: number, rate: number) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) });
+  });
+  vi.mocked(createModem).mockResolvedValue({ encode: () => new Float32Array(4800), receive: () => [] } as unknown as Awaited<ReturnType<typeof createModem>>);
+  vi.mocked(openMic).mockImplementation(async (_, onBlock) => {
+    log.push('open');
+    if (o.refuse?.(opens++)) throw new DOMException('refused', 'NotAllowedError');
+    feed = onBlock;
+    const track = { label: o.label ?? 'iPhone Microphone', readyState: 'live', muted: false, getSettings: () => ({ echoCancellation: false, sampleRate: 48000 }), addEventListener() {} };
+    mics.push(track);
+    return { track, close() { if (track.readyState === 'live') log.push('close'); track.readyState = 'ended'; } } as unknown as Awaited<ReturnType<typeof openMic>>;
+  });
+  Object.assign(app, { ctx: null, modem: null, opened: false }); // a fresh audio context, from these stubs
+  app.on('paused', (p) => paused.push(p.why));
+  return { log, paused, mics, playing, end: () => playing.shift()!(), feed: (x: Float32Array) => feed(x) };
+}
+
+const heardSelf = () => new Promise<SelfHeard['result']>((ok) => app.on('selfheard', (s) => ok(s.result)));
+
+describe('the send path on an iPhone (WebKit audio session)', () => {
+  afterEach(async () => {
+    await app.stop();
+    app.setRelayMode('off');
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('the first tap resumes the audio context before the modem has loaded, and every later call asks again', async () => {
+    stubPhone();
+    let loaded!: (m: never) => void;
+    vi.mocked(createModem).mockReturnValue(new Promise((ok) => (loaded = ok)));
+    const resume = vi.fn(async () => {});
+    vi.stubGlobal('AudioContext', class { sampleRate = 48000; resume = resume; });
+    const first = app.audio();
+    expect(resume).toHaveBeenCalledTimes(1); // inside the tap: no await came before it
+    loaded({} as never);
+    await first;
+    void app.audio();
+    expect(resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('below the iPhone floor (WebAssembly blocked by the CSP), sound says the software is too old; another failure says itself', async () => {
+    stubPhone();
+    const Wasm = WebAssembly;
+    vi.mocked(createModem).mockRejectedValue(new Error('ggwave did not load'));
+    vi.stubGlobal('WebAssembly', { Module: class { constructor() { throw new Error('Refused to compile WebAssembly'); } } });
+    await expect(app.audio()).rejects.toThrow("This phone's software is too old to send or hear messages (iPhone: iOS 16.4 or later; not yet tested on an iPhone).");
+    vi.stubGlobal('WebAssembly', Wasm);
+    Object.assign(app, { ctx: null, modem: null });
+    await expect(app.audio()).rejects.toThrow('ggwave did not load');
+    vi.stubGlobal('AudioContext', undefined); // no unprefixed Web Audio at all
+    Object.assign(app, { ctx: null, modem: null });
+    await expect(app.audio()).rejects.toThrow("This phone's software is too old");
+  });
+
+  it('a send while listening: close the microphone, playback, play, ended, auto, reopen; logged as sending, never PAUSED', async () => {
+    const s = stubPhone(), self = heardSelf();
+    await app.listen();
+    const open = vi.mocked(openMic).getMockImplementation()!;
+    vi.mocked(openMic).mockImplementation(async (...a) => { await new Promise((ok) => setTimeout(ok, 20)); return open(...a); }); // a real reopen takes a while
+    const sent = app.send(new Uint8Array(25)), order: string[] = [];
+    void sent.then(() => order.push('sent'));
+    app.on('selfheard', () => order.push('selfheard'));
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    expect(app.paused).toBeNull(); // the closed microphone is not a pause while the tones play
+    s.end();
+    await sent;
+    expect(s.log).toEqual(['open', 'close', 'type playback', 'play', 'play ended', 'type auto', 'open']);
+    expect(s.paused).toEqual([]);
+    expect(app.paused).toBeNull();
+    expect(gaps()).toEqual([expect.objectContaining({ why: 'sending', heard: false })]);
+    expect(await self).toBe('closed'); // it cannot hear itself with the microphone closed
+    expect(order).toEqual(['sent', 'selfheard']); // Report shows the line only for the send it already shows
+  });
+
+  it('a send while not listening plays as playback only: no microphone opened, nothing logged', async () => {
+    const s = stubPhone(), self = heardSelf();
+    const sent = app.send(new Uint8Array(25));
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    s.end();
+    await sent;
+    expect(s.log).toEqual(['type playback', 'play', 'play ended', 'type auto']);
+    expect(gaps()).toEqual([]);
+    expect(await self).toBe('not-checked');
+  });
+
+  it('a sound that throws still restores auto and reopens the microphone', async () => {
+    const s = stubPhone({ startThrows: true });
+    await app.listen();
+    await expect(app.send(new Uint8Array(25))).rejects.toThrow('cannot start');
+    expect(s.log).toEqual(['open', 'close', 'type playback', 'type auto', 'open']);
+    expect([s.paused, app.paused]).toEqual([[], null]);
+  });
+
+  it('a sound that never ends times out, is not sent, and still restores auto and reopens the microphone', async () => {
+    const s = stubPhone();
+    await app.listen();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const sent = app.send(new Uint8Array(25)).catch((e: Error) => e);
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    await vi.advanceTimersByTimeAsync(100 + END_SLACK_MS); // the stub's sound is 0.1 s long
+    expect(await sent).toMatchObject({ message: 'the sound did not finish playing. Try again.' });
+    expect(s.log).toEqual(['open', 'close', 'type playback', 'play', 'type auto', 'open']);
+    expect([s.paused, app.paused]).toEqual([[], null]);
+  });
+
+  it('a reopen the iPhone refuses leaves listening PAUSED (microphone stopped), and Resume says NotAllowedAfterOpen', async () => {
+    const s = stubPhone({ refuse: (n) => n > 0 });
+    await app.listen();
+    const sent = app.send(new Uint8Array(25));
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    s.end();
+    await sent; // the sound itself played
+    expect(s.log).toEqual(['open', 'close', 'type playback', 'play', 'play ended', 'type auto', 'open']);
+    expect(app.listening && app.paused?.why).toBe('ended'); // Listen says PAUSED, not listening
+    expect(s.paused).toEqual(['ended']);
+    expect(gaps()).toEqual([expect.objectContaining({ why: 'sending' })]); // then the pause, a real gap, from here
+    await expect(app.resume()).rejects.toMatchObject({ name: NOT_ALLOWED_AFTER_OPEN });
+    expect(app.paused?.why).toBe('ended');
+  });
+
+  it('a relay and a cue that come during a send wait their turn: one sound at a time, each with the microphone closed', async () => {
+    const s = stubPhone();
+    await app.listen();
+    app.setRelayMode('on');
+    const own = app.send(new Uint8Array(25));
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    const cue = app.playCue([100]), relay = app.send(new Uint8Array(25).fill(1), { id: 'relay 1' });
+    for (let i = 0; i < 3; i++) { // each sound waits for the one before to end and the microphone to open again
+      await vi.waitFor(() => expect(s.playing).toHaveLength(1));
+      s.end();
+    }
+    await Promise.all([own, cue, relay]);
+    const one = ['close', 'type playback'], back = ['type auto', 'open'];
+    expect(s.log).toEqual(['open', ...one, 'play', 'play ended', ...back, ...one, 'cue', 'cue ended', ...back, ...one, 'play', 'play ended', ...back]);
+    expect(s.paused).toEqual([]);
+    expect(gaps().map((g) => g.why)).toEqual(['sending', 'sending', 'sending']);
+  });
+
+  it('Stop during a send: nothing reopens and nothing is logged', async () => {
+    const s = stubPhone();
+    await app.listen();
+    const sent = app.send(new Uint8Array(25));
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    await app.stop();
+    s.end();
+    await sent;
+    expect(s.log).toEqual(['open', 'close', 'type playback', 'play', 'play ended', 'type auto']);
+    expect(gaps()).toEqual([]);
+  });
+
+  it('without an audio session (Android, desktop) the microphone stays open and the session is left alone', async () => {
+    const s = stubPhone({ session: false });
+    await app.listen();
+    const sent = app.send(new Uint8Array(25));
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    s.end();
+    await sent;
+    expect(s.log).toEqual(['open', 'play', 'play ended']);
+    expect(gaps()).toEqual([]);
+  });
+
+  it('?sendmode= picks the path for the iPhone run sheet: closed-auto leaves the session type, open keeps the microphone open', async () => {
+    for (const [mode, log] of [['closed-auto', ['open', 'close', 'play', 'play ended', 'open']], ['open', ['open', 'play', 'play ended']]] as const) {
+      const s = stubPhone();
+      vi.stubGlobal('location', { search: `?sendmode=${mode}` });
+      await app.listen();
+      const sent = app.send(new Uint8Array(25));
+      await vi.waitFor(() => expect(s.log).toContain('play'));
+      s.end();
+      await sent;
+      expect(s.log, mode).toEqual(log);
+      await app.stop();
+    }
+  });
+});
+
+describe('what the microphone says about itself', () => {
+  afterEach(async () => {
+    await app.stop();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('reports the capture settings, the supported constraints, the label and the rates after it opens', async () => {
+    stubPhone();
+    const told: MicReport[] = [];
+    app.on('mic', (r) => told.push(r));
+    await app.listen();
+    expect(told).toHaveLength(1);
+    expect(app.micReport()).toEqual({
+      settings: { echoCancellation: false, sampleRate: 48000 }, supported: { echoCancellation: true, sampleRate: true },
+      label: 'iPhone Microphone', contextRate: 48000, measuredRate: null, warnings: [],
+    });
+  });
+
+  it('a Bluetooth or headset microphone is named in a warning; the phone\'s own is not', async () => {
+    for (const label of ['AirPods Pro', 'Bluetooth headset', 'Hands-Free HFP', 'Galaxy Buds2', 'Headset Microphone']) expect(BLUETOOTH.test(label), label).toBe(true);
+    for (const label of ['iPhone Microphone', 'Default', 'Microphone Array (Realtek Audio)', '']) expect(BLUETOOTH.test(label), label).toBe(false);
+    stubPhone({ label: 'AirPods Pro' });
+    await app.listen();
+    expect(app.micReport().warnings).toEqual(['Bluetooth earbuds are connected: STRATUM hears and plays through them. Disconnect them to use the phone.']);
+  });
+
+  it(`${RATE_CHECK_MS / 1000} s into listening, samples arriving at another rate than the context reports are a warning past 1%`, async () => {
+    for (const [real, warned] of [[48000, false], [47600, false], [44100, true]] as const) {
+      const s = stubPhone();
+      let now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      await app.listen();
+      const block = new Float32Array(128).fill(0.01);
+      for (let i = 0; now - 1000 <= RATE_CHECK_MS + 100; i++) { now = 1000 + (i * 128 * 1000) / real; s.feed(block); } // blocks as they come
+      const r = app.micReport();
+      expect(r.measuredRate! / real).toBeCloseTo(1, 3);
+      expect(r.warnings, String(real)).toEqual(warned ? ['The microphone sends 44100 samples a second, not the 48000 it reports: readings may be off.'] : []);
+      await app.stop();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('a microphone refused at the first open in this session is a plain refusal; later, on WebKit only, NotAllowedAfterOpen', async () => {
+    stubPhone({ refuse: () => true });
+    await expect(app.listen()).rejects.toMatchObject({ name: 'NotAllowedError' }); // the user said no
+    const s = stubPhone({ session: false, refuse: (n) => n > 0 });
+    await app.listen();
+    s.mics[0].muted = true; // the browser silenced it: Resume opens it again
+    s.feed(new Float32Array(128).fill(0.01));
+    expect(app.paused?.why).toBe('silent');
+    await expect(app.resume()).rejects.toMatchObject({ name: 'NotAllowedError' }); // Android: as today
   });
 });

@@ -1,9 +1,9 @@
 // Self-checks for the audio adapters: ggwave loopback through the real codec, decimated hum and the silence gate.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDecoder, encode, TYPES } from '../core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import { createTracker } from '../core/tracker/tracker.ts';
-import { bandDb, decimator, fanBins, silenceGate } from './mic.ts';
+import { bandDb, decimator, fanBins, openMic, silenceGate } from './mic.ts';
 import { createModem } from './modem.ts';
 
 // The browser loads ggwave as a classic script. Here "type": "module" would treat it as ESM, so run it as CommonJS.
@@ -15,25 +15,36 @@ new Function('require', 'module', 'exports', '__dirname', '__filename', node.get
   node.getBuiltinModule('module').createRequire(file), mod, mod.exports, '.', file.pathname);
 (globalThis as any).ggwave_factory = mod.exports;
 
-describe('audio adapters', () => {
-  it('carries a 25-byte packet through ggwave in 128-sample mic blocks', async () => {
-    const fam = (await deriveKeys('abandon ability able about above absent', 'family')) as KeySet;
-    const minute = Math.floor(Date.now() / 60000);
-    const bytes = await encode(fam, { type: TYPES.OK, minute, nonce: 4242, hops: 3, payload: { member: 9, code: 0, level: 5, sector: 2, flags: 1, value: 0 } });
-    const modem = await createModem(48000);
-    const sound = modem.encode(bytes);
-    const heard: Uint8Array[] = [];
-    const padded = new Float32Array(sound.length + 48000);
-    padded.set(sound, 24000);
-    for (let i = 0; i < padded.length; i += 128) heard.push(...modem.receive(padded.subarray(i, i + 128)));
-    expect(heard).toHaveLength(1);
-    const r = await createDecoder([fam], await publicKeys())(heard[0], Date.now());
-    expect(r).toMatchObject({ type: TYPES.OK, payload: { member: 9, level: 5, sector: 2, flags: 1 } });
-  }, 30_000);
+// The rates a phone's audio context may run at: 48 kHz on most, 44.1 kHz reported on iPhones, 24 and 16 kHz on some
+// Bluetooth routes. Nothing in the app assumes 48 kHz; these check it.
+const RATES = [48000, 44100, 24000, 16000];
 
-  it('decimates 48 kHz hum to 8 kHz without losing the tracker its RED', () => {
-    const sr = 48000, dec = decimator(sr);
-    expect(dec.rate).toBe(8000);
+/** A packet encoded at `sr`, played into the decoder in 128-sample microphone blocks after half a second of nothing. */
+async function roundTrip(sr: number) {
+  const fam = (await deriveKeys('abandon ability able about above absent', 'family')) as KeySet;
+  const minute = Math.floor(Date.now() / 60000);
+  const bytes = await encode(fam, { type: TYPES.OK, minute, nonce: 4242, hops: 3, payload: { member: 9, code: 0, level: 5, sector: 2, flags: 1, value: 0 } });
+  const modem = await createModem(sr);
+  const sound = modem.encode(bytes);
+  const heard: Uint8Array[] = [];
+  const padded = new Float32Array(sound.length + sr);
+  padded.set(sound, sr / 2);
+  for (let i = 0; i < padded.length; i += 128) heard.push(...modem.receive(padded.subarray(i, i + 128)));
+  expect(heard).toHaveLength(1);
+  const r = await createDecoder([fam], await publicKeys())(heard[0], Date.now());
+  expect(r).toMatchObject({ type: TYPES.OK, payload: { member: 9, level: 5, sector: 2, flags: 1 } });
+}
+
+describe('audio adapters', () => {
+  it.each(RATES.filter((sr) => sr !== 44100))('carries a 25-byte packet through ggwave in 128-sample mic blocks at %i Hz', roundTrip, 30_000);
+  // A known failure: at 44.1 kHz ggwave decodes nothing from the 1,024-sample frames modem.ts feeds it (2,048 neither);
+  // 4,096-sample frames decoded at 48, 44.1, 24 and 16 kHz from 8 start offsets each. modem.ts is in no wave 3i lane:
+  // when its FRAME changes, this test fails as passing, and joins the ones above.
+  it.fails('carries a 25-byte packet through ggwave at 44100 Hz (decodes nothing yet: modem.ts frames)', () => roundTrip(44100), 30_000);
+
+  it.each(RATES)('decimates %i Hz hum to about 8 kHz without losing the tracker its RED', (sr) => {
+    const dec = decimator(sr);
+    expect(dec.rate).toBe(sr === 44100 ? 8820 : 8000);
     const tracker = createTracker({ sampleRate: dec.rate, label: 'LIVE' });
     let p1 = 0, p2 = 0, last;
     for (let s = 0; s < 42; s++) {
@@ -83,6 +94,14 @@ describe('audio adapters', () => {
       }
     }
   });
+
+  it('asks for the microphone with echo cancellation, noise suppression and gain control off, in getUserMedia itself', async () => {
+    const asked: MediaStreamConstraints[] = [];
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async (c: MediaStreamConstraints) => { asked.push(c); throw new DOMException('no', 'NotAllowedError'); } } });
+    await expect(openMic({} as AudioContext, () => {})).rejects.toMatchObject({ name: 'NotAllowedError' });
+    expect(asked).toEqual([{ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }]);
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it('holds a short dropout and passes it on with the sound after it; drops 2 s of digital silence and says so', () => {
     const sr = 48000, gate = silenceGate(sr);

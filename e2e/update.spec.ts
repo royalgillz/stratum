@@ -55,11 +55,20 @@ test('a build still installing when the page loads is offered too, once it has i
   slow = false;
 });
 
-test('a second build waits: the saved one keeps running until Update is tapped', async ({ page, browserName }) => {
-  // 3iA.6 removes this mark: the page asks for the worker's registration once at start-up, and in WebKit that can come
-  // before the registration exists, so Update is never offered (failed 7 of 12 runs on the three WebKit projects). A
-  // race, so the test is skipped there rather than marked to fail, which would pass now and then and read as flaky.
-  test.fixme(browserName === 'webkit', 'WebKit: the start-up registration race until 3iA.6');
+test('back on screen (a Home Screen app resumed from memory, no navigation), the page asks for a newer build itself', async ({ page }) => {
+  next = slow = false;
+  await page.goto(`${origin}/src/phone/`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.appbar').getByText('Ready offline')).toBeVisible({ timeout: 30_000 });
+  await page.waitForFunction(async () => (await navigator.serviceWorker.ready).active?.state === 'activated'); // long since, on a phone
+  next = true; // the site now serves a new build; nothing reloads or calls update()
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('button', { name: 'Update' })).toBeVisible({ timeout: 20_000 });
+  await expectSoundLayout(page);
+});
+
+test('a second build waits: the saved one keeps running until Update is tapped', async ({ page }) => {
+  // A first visit: the page asks for its worker's registration before the inline script has registered it (WebKit's
+  // timing showed it), so Update must still be offered once the worker is ready.
   next = slow = false;
   await page.goto(`${origin}/src/phone/`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.appbar').getByText('Ready offline')).toBeVisible({ timeout: 30_000 });

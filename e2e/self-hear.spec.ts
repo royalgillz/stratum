@@ -2,7 +2,7 @@
 // volume hint; not listening says "not checked". Never counted as delivery or as a relay. CI has no speaker or real
 // microphone, so the ?test seam plays the loopback: the bytes of the send are fed back in as the sound ends.
 import { expect, type Page } from '@playwright/test';
-import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
+import { expectSoundLayout, fakeMic, IPHONE_TAB, needs, stubbed, stubPlatform, test } from './layout.ts';
 
 needs('mediaDevices', 'AudioContext'); // every test sends, and listens
 
@@ -71,6 +71,7 @@ test('not listening, or the check turned off in Settings: "not checked", never a
   await page.getByRole('button', { name: 'Settings' }).click();
   const check = page.getByRole('region', { name: 'Sending and passing on' }).getByLabel('Check that this phone hears its own send');
   await expect(check).toBeChecked(); // on by default
+  await expect(page.locator('#selfHearClosed')).toBeHidden(); // the microphone stays open for sends here
   await check.uncheck();
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Listen' }).click();
@@ -79,5 +80,26 @@ test('not listening, or the check turned off in Settings: "not checked", never a
   await page.getByRole('tab', { name: 'Report' }).click();
   await sendOk(page);
   await expect(sent).toContainText('Not checked whether your phone heard its own send');
+  await expectSoundLayout(page);
+});
+
+test('where the phone has an audio session (an iPhone; not yet tested on one), it closes the microphone to play: "not checked", never PAUSED', async ({ page }) => {
+  await stubPlatform(page, IPHONE_TAB);
+  await setUp(page, true);
+  await loopback(page); // the bytes come back, but the microphone was closed: no claim either way
+  await sendOk(page);
+  const sent = page.locator('#sent');
+  await expect(sent).toContainText('Not checked whether your phone heard its own send: this phone closes the microphone while it plays.', { timeout: 10_000 });
+  await expect(sent).not.toContainText('heard its own send.');
+  expect((await stubbed(page)).audioTypes).toEqual(['playback', 'auto']); // full level through the Silent switch, then capture again
+  await expect.poll(() => page.evaluate(() => (window as unknown as { mic: { opens: number } }).mic.opens)).toBe(2); // opened again after
+  const gaps = await page.evaluate(() => JSON.parse(localStorage.getItem('stratum.gaps') ?? '[]') as { why: string }[]);
+  expect(gaps.map((g) => g.why)).toEqual(['sending']);
+  await page.getByRole('tab', { name: 'Listen' }).click();
+  await expect(page.locator('#relayCount')).toHaveText('Passed on 0 messages this session · LIVE'); // still listening
+  await expect(page.getByText('Paused', { exact: true })).toBeHidden();
+  await expectSoundLayout(page);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.locator('#selfHearClosed')).toHaveText('This phone closes the microphone while it plays a message (as an iPhone must; not yet tested on an iPhone), so the check cannot run here.');
   await expectSoundLayout(page);
 });

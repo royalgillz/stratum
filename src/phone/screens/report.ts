@@ -2,11 +2,12 @@
 // in a sheet first, goes through the send path (send.ts) and its status line says only what happened. This screen also
 // fills the Settings slot "Sending and passing on". Outside src/core.
 import { icon } from '../../shared/icons.ts';
+import { saveCsv } from '../../shared/platform.ts';
 import { esc } from '../../shared/tiercard.ts';
 import { $, app, packetId, SELF_HEAR_CHECK, store, type RelayMode } from '../app.ts';
 import { CODEBOOK, message, refOf, type Entry, type KeyChoice } from '../codebook.ts';
 import { t } from '../i18n.ts';
-import { send as play, statusText, type SendStatus } from '../send.ts';
+import { send as play, sendMode, statusText, type SendStatus } from '../send.ts';
 
 /** Text for markup: a catalogue string, escaped. */
 const h = (key: string, vars?: Record<string, string | number>) => esc(t(key, vars));
@@ -189,6 +190,7 @@ function mountSendSettings(slot: HTMLElement | null) {
     <div id="selfHearRow"${SELF_HEAR_CHECK ? '' : ' hidden'}>
       <label class="check"><input type="checkbox" id="selfHearOn" /> ${h('report.selfHear')}</label>
       <p class="muted">${h('report.selfHearHelp')}</p>
+      <p class="muted" id="selfHearClosed"${sendMode() === 'open' ? ' hidden' : ''}>${h('report.selfHearClosed')}</p>
     </div>
     <label class="check"><input type="checkbox" id="logOn" /> ${h('report.logKeep')}</label>
     <p class="muted">${h('report.logHelp')}</p>
@@ -203,13 +205,7 @@ function mountSendSettings(slot: HTMLElement | null) {
   for (const r of pass) r.onchange = () => app.setRelayMode(r.value as RelayMode);
   self.onchange = () => (app.selfHear = self.checked);
   log.onchange = () => (app.keepLog = log.checked);
-  $('#logGet', slot).onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([app.exportHeardLog()], { type: 'text/csv' }));
-    a.download = `stratum-heard-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  };
+  $('#logGet', slot).onclick = () => void saveCsv(`stratum-heard-${new Date().toISOString().slice(0, 10)}.csv`, app.exportHeardLog());
   refresh();
   document.querySelector('#settingsBtn')?.addEventListener('click', refresh); // Listen can change Pass on too
   slot.hidden = false;
