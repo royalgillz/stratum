@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
-import { expectFocusNotObscured, expectSoundLayout, expectTabBar, fakeMic, FIRST_VISIT, needs, test, type Api } from './layout.ts';
+import { expectFocusNotObscured, expectSoundLayout, expectTabBar, fakeMic, FIRST_VISIT, needs, stubPlatform, test, type Api } from './layout.ts';
 
 const VISIBLE_TABS = [
   ['Listen', 'Listen to the grid'],
@@ -425,6 +425,8 @@ test.describe('settings sheet', () => {
   });
 
   test('Listen and alerts: Vibrate as a whole 48 px row, what each buzz feels like, and the fan test log', async ({ page }) => {
+    await stubPlatform(page, { vibrate: true }); // a phone that can buzz (WebKit has no vibrate: there the row is Alert sound)
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Settings' }).click();
     const sheet = page.getByRole('dialog', { name: 'Settings' });
     const section = sheet.getByRole('region', { name: 'Listen and alerts' });

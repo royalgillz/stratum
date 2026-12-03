@@ -5,7 +5,7 @@ import { lockKey, micError, STRIP_H, STRIP_S, STRIP_W, stripPath, yourLevel } fr
 
 describe('what Listen says on an iPhone', () => {
   it('says what stops with the screen locked, by where it runs: the Home Screen app stops, a Safari tab may not (untested); elsewhere nothing', () => {
-    expect(t(lockKey(true, true))).toBe('Listening stops when you lock the screen or leave STRATUM; it says PAUSED when you come back.');
+    expect(t(lockKey(true, true))).toBe('Listening stops when you lock the screen or leave STRATUM; it says PAUSED when you come back. Not yet tested on an iPhone.');
     expect(t(lockKey(true, false))).toBe('Safari may keep listening with the screen locked; not yet tested on an iPhone.');
     expect(lockKey(false, false)).toBe('');
     expect(lockKey(false, true)).toBe(''); // an installed app on Android: as before
@@ -19,6 +19,7 @@ describe('what Listen says on an iPhone', () => {
     expect(micError(new DOMException('no', NOT_ALLOWED_AFTER_OPEN), 'Resume listening', env)).toBe('This phone refused the microphone after it had opened. Close STRATUM fully and open it again.');
     expect(micError(new DOMException('no', 'NotAllowedError'), 'Resume listening', env)).toMatch(/^Microphone permission was refused\. .* tap Resume listening again\.$/);
     expect(micError(new DOMException('Reload the page.', 'ReloadError'), 'Start listening', env)).toBe('Reload the page.');
+    expect(micError(new Error(t('report.tooOld')), 'Start listening', env)).toBe(t('report.tooOld')); // app.listen() below the iPhone floor
     expect(micError(new DOMException('busy', 'NotReadableError'), 'Start listening', env)).toBe('The microphone could not be opened. Close other apps using it and try again.');
   });
 });

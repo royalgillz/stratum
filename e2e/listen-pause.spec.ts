@@ -241,7 +241,7 @@ test('a planned close while this phone plays a message is never a gap: no PAUSED
 
 for (const [where, stub, lock, chip, target] of [
   ['a Safari tab', IPHONE_TAB, 'Safari may keep listening with the screen locked; not yet tested on an iPhone.', 'Ready offline while you visit at least once a week', 'Safari tab'],
-  ['the Home Screen app', IPHONE_APP, 'Listening stops when you lock the screen or leave STRATUM; it says PAUSED when you come back.', 'Ready offline', 'Home Screen app'],
+  ['the Home Screen app', IPHONE_APP, 'Listening stops when you lock the screen or leave STRATUM; it says PAUSED when you come back. Not yet tested on an iPhone.', 'Ready offline', 'Home Screen app'],
 ] as const satisfies readonly (readonly [string, PlatformStub, string, string, string])[]) {
   test(`on an iPhone, in ${where}: what stops with the screen locked, the offline chip, and each CSV through the share sheet with its # line`, async ({ page }) => {
     await stubPlatform(page, stub);
@@ -324,7 +324,7 @@ test.describe('listening on an iPhone (stubbed, with a synthetic microphone)', (
     await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Start listening' }).click();
     const awake = page.locator('#awakeLine');
-    await expect(awake).toHaveText('This iPhone may lock its screen and stop listening: set Auto-Lock to Never while listening.');
+    await expect(awake).toHaveText('This iPhone may lock its screen and stop listening: set Auto-Lock to Never while listening. Not yet tested on an iPhone.');
     await expect(awake).toBeVisible();
     expect((await stubbed(page)).wakeLocks).toBe(1);
     await expect(page.locator('#tier')).toHaveText('Calibrating…', { timeout: 15_000 });
@@ -341,7 +341,7 @@ test.describe('listening on an iPhone (stubbed, with a synthetic microphone)', (
     expect(lines[0]).toMatch(/^# version=[^;]+; target=Safari tab; sample_rate_hz=\d+; context_rate_hz=\d+; measured_rate_hz=\d*; echo_cancellation=\w*; microphone=[^;]*; wake_lock=refused; warnings=/);
     expect(lines[1]).toBe('time,state,snr_db,hz,blocks,silent_blocks');
     expect(lines.length).toBeGreaterThan(3);
-    for (const l of lines.slice(2)) expect(l).toMatch(/^[\d\-T:.]+Z,(LISTENING|CALIBRATING|NO_HUM|LIVE|GREEN|AMBER|RED),(-?\d+\.\d)?,(\d+\.\d{4})?,\d*,\d*$/);
+    for (const l of lines.slice(2)) expect(l).toMatch(/^[\d\-T:.]+Z,(LISTENING|CALIBRATING|NO_HUM|LIVE|GREEN|AMBER|RED),(-?\d+\.\d)?,(\d+\.\d{4})?,\d+,\d+$/); // blocks counted by the microphone path
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Stop listening' }).click();
     await expect(awake).toBeHidden();

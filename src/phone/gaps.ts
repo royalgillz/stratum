@@ -79,7 +79,7 @@ export function csvHead(r: MicReport, o: { target: string; wakeLock: string; ver
   const s = r.settings, v = (x: unknown) => String(x ?? '').replace(/[\r\n;=#]/g, ' ').trim();
   const pairs: [string, unknown][] = [
     ['version', o.version], ['target', o.target], ['sample_rate_hz', s?.sampleRate], ['context_rate_hz', r.contextRate],
-    ['measured_rate_hz', r.measuredRate], ['echo_cancellation', s?.echoCancellation], ['microphone', s ? r.label : 'none'],
+    ['measured_rate_hz', r.measuredRate === null ? null : Math.round(r.measuredRate)], ['echo_cancellation', s?.echoCancellation], ['microphone', s ? r.label : 'none'],
     ['wake_lock', o.wakeLock], ['warnings', r.warnings.join(' / ')],
   ];
   return `# ${pairs.map(([k, x]) => `${k}=${v(x)}`).join('; ')}`;

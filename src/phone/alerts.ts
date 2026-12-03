@@ -9,7 +9,7 @@ import type { FanReading } from '../core/air/fan.ts';
 import type { Tier } from '../core/contracts.ts';
 import type { Reading } from '../core/tracker/tracker.ts';
 import { icon } from '../shared/icons.ts';
-import { canVibrate } from '../shared/platform.ts';
+import { canNotify, canVibrate } from '../shared/platform.ts';
 import { GLYPH, esc } from '../shared/tiercard.ts';
 import { $, app, clock, store, type AppEvents, type Heard, type Noise, type Paused } from './app.ts';
 import { noticePosted } from './gaps.ts';
@@ -259,7 +259,7 @@ let notice: Notification | undefined, queue = Promise.resolve();
 /** In order: a quick hide and return cannot close the notice before it was posted. */
 const noticeNow = (on: boolean) => (queue = queue.then(() => notListening(on)).catch(() => {}));
 async function notListening(on: boolean) {
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  if (!canNotify() || Notification.permission !== 'granted') return;
   const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
   if (!on) {
     notice?.close();

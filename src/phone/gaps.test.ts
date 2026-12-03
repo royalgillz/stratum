@@ -101,7 +101,7 @@ describe('the head line of each saved CSV', () => {
       '# version=0.0.0; target=Safari tab; sample_rate_hz=48000; context_rate_hz=48000; measured_rate_hz=; echo_cancellation=false; microphone=iPhone Microphone; wake_lock=held; warnings=');
   });
   it('keeps to one line whatever the label or warnings hold, and says when no microphone is open', () => {
-    const head = csvHead({ ...mic, label: 'Ear;buds=\nPro #2', measuredRate: 44_100, warnings: ['Bluetooth earbuds are connected.', 'Rate off.'] }, { target: 'Home Screen app', wakeLock: 'refused', version: '1' });
+    const head = csvHead({ ...mic, label: 'Ear;buds=\nPro #2', measuredRate: 44_099.6, warnings: ['Bluetooth earbuds are connected.', 'Rate off.'] }, { target: 'Home Screen app', wakeLock: 'refused', version: '1' });
     expect(head.split('\n')).toHaveLength(1);
     expect(head).toContain('measured_rate_hz=44100; echo_cancellation=false; microphone=Ear buds  Pro  2; wake_lock=refused; warnings=Bluetooth earbuds are connected. / Rate off.');
     expect(csvHead({ ...mic, settings: null, label: '' }, { target: 'browser tab', wakeLock: 'not asked', version: '1' })).toContain('sample_rate_hz=; context_rate_hz=48000; measured_rate_hz=; echo_cancellation=; microphone=none;');

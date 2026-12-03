@@ -404,7 +404,7 @@ describe('what the microphone says about itself', () => {
       for (let i = 0; now - 1000 <= RATE_CHECK_MS + 100; i++) { now = 1000 + (i * 128 * 1000) / real; s.feed(block); } // blocks as they come
       const r = app.micReport();
       expect(r.measuredRate! / real).toBeCloseTo(1, 3);
-      expect(r.warnings, String(real)).toEqual(warned ? ['The microphone sends 44100 samples a second, not the 48000 it reports: readings may be off.'] : []);
+      expect(r.warnings, String(real)).toEqual(warned ? ['The microphone sends 44100 samples a second · LIVE, not the 48000 it reports: readings may be off.'] : []);
       await app.stop();
       vi.restoreAllMocks();
     }

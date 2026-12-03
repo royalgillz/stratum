@@ -63,8 +63,8 @@ const micEnv = (): MicEnv => ({ mediaDevices: Boolean(navigator.mediaDevices), s
  *  iPhone, say); elsewhere the https line, as before. */
 export function micError(e: unknown, button = t('listen.start'), env: MicEnv = micEnv()) {
   if (!env.mediaDevices) return t(env.secure && env.safari ? 'listen.mic.noBrowser' : 'listen.mic.https');
-  const name = (e as Error | undefined)?.name;
-  if (name === 'ReloadError') return (e as Error).message;
+  const name = (e as Error | undefined)?.name, msg = (e as Error | undefined)?.message;
+  if (name === 'ReloadError' || msg === t('report.tooOld')) return msg!; // too old: no Web Audio or no WebAssembly (3iA.7)
   if (name === NOT_ALLOWED_AFTER_OPEN) return t('listen.mic.afterOpen'); // refused after an earlier open worked (3iA.5)
   if (name === 'NotAllowedError') return t('listen.mic.refused', { button });
   return t('listen.mic.busy');

@@ -9,7 +9,7 @@ import { createModem } from '../audio/modem.ts';
 import { createRelay } from '../core/relay/relay.ts';
 import { HEARD_YOU, ON_MY_WAY } from './codebook.ts';
 import { hasAudioSession, setAudioType } from '../shared/platform.ts';
-import { addGap, type Gap, type PauseWhy } from './gaps.ts';
+import { addGap, readings, type Gap, type PauseWhy } from './gaps.ts';
 import { t, time } from './i18n.ts';
 import { createSendQueue, sendMode, SPEAK_LEAD_MS, type Queued } from './send.ts';
 
@@ -345,7 +345,9 @@ class App extends EventTarget {
     const done = new AbortController(); // ends with this listening: a Stop and Start never leaves the old one hearing pauses
     this.addEventListener('paused', () => { gap = fanGap = true; counted = since = 0; }, { signal: done.signal }); // also when no blocks arrive (audio interrupted)
     const onBlock = (x: Float32Array) => {
-      if (this.rate === null) { // the rate the samples really come at, against the one the context reports
+      readings.block(x); // the readings log counts every block, and the all-silent ones (3iB.4)
+      if (this.rate === null && !this.paused) { // the rate the samples really come at, against the one the context reports;
+        // counted only while heard: the time a pause lasts (blocks stalled, or a test's clock jump) is not a slow microphone
         const now = performance.now();
         if (!since) since = now;
         else counted += x.length;
@@ -491,6 +493,7 @@ class App extends EventTarget {
     if (reopen) {
       this.closedAt = Date.now();
       this.mic?.close();
+      readings.state('SENDING');
     }
     if (mode === 'closed-playback') setAudioType('playback');
     try {
@@ -500,6 +503,7 @@ class App extends EventTarget {
       if (reopen) {
         if (this.listening && this.reopen === reopen) { // not stopped meanwhile
           await reopen().catch(() => {}); // refused: the closed track stays, and checkPause says PAUSED
+          readings.state('LISTENING');
           if (!paused) addGap({ from: this.closedAt, to: Date.now(), why: 'sending', heard: false });
           this.quietUntil = Math.max(this.quietUntil, performance.now() + REOPEN_QUIET_MS);
         }
