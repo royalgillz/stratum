@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { alertOf, noticeApi, plan, TITLE, TONE } from './bridge.ts';
+import { alertOf, hex, noticeApi, plan, TITLE, TONE } from './bridge.ts';
 import { compile, tag, TAG } from './scripts/inject.mjs';
 
 const banner = (o) => ({ hidden: false, tier: '', kind: '', text: 'x', ...o });
-const snap = (o = {}) => ({ listening: false, live: false, alert: null, pulse: false, ...o });
+const snap = (o = {}) => ({ listening: false, live: false, alert: null, pulse: false, reading: '', ...o });
 
 test('alertOf: RED, a fan stop and a family need get a notice; nothing else does', () => {
   assert.deepEqual(alertOf(banner({ tier: 'RED', kind: 'RED', text: 'RED now' })), { kind: 'RED', text: 'RED now' });
@@ -34,6 +34,15 @@ test('plan: a notice per new alert, again at the 30 s pulse, never twice for the
   assert.equal(plan(snap({ alert: red }), snap()).length, 0);
 });
 
+test('plan: the reading goes to the run log while listening, once per change', () => {
+  const on = { listening: true, live: true };
+  assert.deepEqual(plan(snap(on), snap({ ...on, reading: 'GREEN / +3 mHz LIVE' })), [{ do: 'reading', reading: 'GREEN / +3 mHz LIVE' }]);
+  assert.deepEqual(plan(snap({ ...on, reading: 'a' }), snap({ ...on, reading: 'a' })), []);
+  assert.deepEqual(plan(snap(), snap({ reading: 'Not listening yet' })), []);
+});
+
+test('hex: signed ggwave bytes as two hex digits each', () => assert.equal(hex(Int8Array.of(-56, 1, 0, 127)), 'c801007f'));
+
 test('the keep-alive tone stays below mains and the fan band, near silent, yet above the audible-page level', () => {
   const dbfs = 20 * Math.log10(TONE.gain);
   assert.ok(TONE.hz < 50, 'below 50 Hz mains and the 150 Hz fan band');
@@ -57,20 +66,27 @@ test('noticeApi: the page notice API posts, lists and closes native notices', as
   assert.deepEqual(cancelled, ['not-listening', 'not-listening']);
 });
 
-test('inject: the compiled bridge is a classic script that installs itself only beside Capacitor', () => {
+test('inject: the compiled bridge is a classic script that installs itself only beside Capacitor', async () => {
   const js = compile(readFileSync(new URL('./bridge.ts', import.meta.url), 'utf8'));
   assert.doesNotMatch(js, /^\s*(export|import)\b/m);
   vm.runInNewContext(js, { console }); // no window: nothing happens
   const calls = [], listeners = [], doc = { querySelector: () => null, addEventListener() {} };
   const win = {
-    console, document: doc, MutationObserver: class { observe() {} },
-    Capacitor: { nativePromise: async (p, m) => { calls.push(`${p}.${m}`); return {}; }, addListener: (p, e) => listeners.push(e) },
+    console, document: doc, MutationObserver: class { observe() {} }, setInterval() {},
+    ggwave_factory: async () => ({ decode: (_inst, x) => x }), // the modem's global, as ggwave.js defines it
+    Capacitor: { nativePromise: async (p, m, o) => { calls.push([`${p}.${m}`, o]); return {}; }, addListener: (p, e) => listeners.push(e) },
   };
   win.window = win;
   vm.runInNewContext(js, win);
   assert.equal(typeof win.Notification, 'function');
-  assert.deepEqual(calls, ['Stratum.state']);
+  assert.deepEqual(calls, [['Stratum.state', undefined]]);
   assert.deepEqual(listeners.sort(), ['state', 'stopRequested']);
+  const g = await win.ggwave_factory();
+  assert.deepEqual([...g.decode(0, Int8Array.of())], []); // nothing decoded: nothing reported
+  assert.deepEqual([...g.decode(0, Int8Array.of(-56, 1))], [-56, 1]); // the app gets the bytes unchanged
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1][0], 'Stratum.report');
+  assert.equal(calls[1][1].packet, 'c801');
 });
 
 test('inject: one tag, last in the body', () => {

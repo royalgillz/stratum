@@ -1,15 +1,25 @@
 package org.stratum.spike
 
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
-/** Spike settings, a launcher entry of its own: the tester picks the WebView variant here (default: as is). */
+/** Spike settings, a launcher entry of its own: the tester picks the WebView variant here (default: as is) and shares
+ *  or clears the run log. */
 class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,7 +44,30 @@ class SettingsActivity : AppCompatActivity() {
         }
         group.setOnCheckedChangeListener { g, id -> Variant.set(this, g.findViewById<View>(id).tag as String) }
         box.addView(group)
+
+        line("Run log: one row a minute while listening, one per packet decoded, with the variant, the screen, the service, the page's reading and the battery. Share it as CSV after each step of the run sheet.")
+        fun button(label: String, onTap: () -> Unit) = box.addView(Button(this).apply { text = label; minHeight = (48 * dp).toInt(); setOnClickListener { onTap() } })
+        button("Share run log (CSV)") { share() }
+        button("Clear run log") {
+            AlertDialog.Builder(this)
+                .setMessage("Delete the run log on this phone? Share it first if you need it.")
+                .setPositiveButton("Delete") { _, _ -> RunLog.file(this).delete() }
+                .setNegativeButton("Keep", null)
+                .show()
+        }
         setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(box) })
+    }
+
+    /** A dated copy of the run log through the share sheet (e-mail, Drive, a USB transfer app: the tester's choice). */
+    private fun share() {
+        val log = RunLog.file(this)
+        if (!log.exists()) return Toast.makeText(this, "The run log is empty.", Toast.LENGTH_LONG).show()
+        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))
+        val copy = File(cacheDir, "stratum-spike-${Build.MODEL.replace(Regex("[^A-Za-z0-9]+"), "-")}-$stamp.csv")
+        log.copyTo(copy, overwrite = true)
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", copy)
+        val send = Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, "Share run log"))
     }
 
     companion object {

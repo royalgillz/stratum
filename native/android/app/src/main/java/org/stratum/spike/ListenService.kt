@@ -5,12 +5,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 
 /**
  * A foreground service of type microphone: while it runs, the app counts as in use, so Android does not silence the
@@ -19,10 +25,25 @@ import androidx.core.app.ServiceCompat
  * requires), stopped by Stop in the app or by Stop in its notice.
  */
 class ListenService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** A run log row a minute; a late or missing row is itself a finding (the phone slept or the process died). */
+    private val tick = object : Runnable {
+        override fun run() {
+            RunLog.add(this@ListenService, "tick")
+            handler.postDelayed(this, TICK_MS)
+        }
+    }
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) =
+            RunLog.add(context, if (intent.action == Intent.ACTION_SCREEN_ON) "screen-on" else "screen-off")
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            RunLog.add(this, "stop-tapped")
             StratumPlugin.instance?.tell("stopRequested") // the page stops listening too (bridge.ts)
             stopSelf()
             return START_NOT_STICKY
@@ -32,16 +53,30 @@ class ListenService : Service() {
             ServiceCompat.startForeground(this, NOTICE_ID, notice(), type)
         } catch (e: Exception) { // Android 14 refuses a microphone service without the permission or from the background
             error = e.toString()
+            RunLog.add(this, "service-error", note = e.toString())
             stopSelf()
             return START_NOT_STICKY
         }
-        running = true
         error = null
+        if (!running) {
+            running = true
+            ContextCompat.registerReceiver(
+                this, screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) },
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            handler.postDelayed(tick, TICK_MS)
+            RunLog.add(this, "service-start")
+        }
         return START_NOT_STICKY // after a kill Android may not start a microphone service again by itself
     }
 
     override fun onDestroy() {
-        running = false
+        if (running) {
+            running = false
+            handler.removeCallbacks(tick)
+            unregisterReceiver(screen)
+            RunLog.add(this, "service-stop")
+        }
         super.onDestroy()
     }
 
@@ -68,6 +103,7 @@ class ListenService : Service() {
         const val ACTION_STOP = "org.stratum.spike.STOP"
         const val CHANNEL = "listening"
         const val NOTICE_ID = 1
+        const val TICK_MS = 60_000L
 
         @Volatile var running = false
 

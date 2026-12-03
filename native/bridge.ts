@@ -1,7 +1,8 @@
 // The shell's bridge (native spike). scripts/inject.mjs compiles this file to a plain script and adds it to the phone
 // page copied into the APK; dist/ and the web app are never changed. It reads the page's DOM and, from it, starts
 // ListenService when Listen starts listening and stops it when listening stops, and turns the page's alerts into native
-// notices while the app is off screen (a WebView has no Notification API of its own). It acts on the page only when the
+// notices while the app is off screen (a WebView has no Notification API of its own). For the run log it reports the
+// Listen card's reading as shown and the hex of every packet the page's modem decodes. It acts on the page only when the
 // user taps Stop in the listening notice: then it taps the page's own Stop.
 
 /** Capacitor's own bridge object on the page, which carries calls to the Stratum plugin (StratumPlugin.kt). */
@@ -12,8 +13,8 @@ interface Cap {
 export type Kind = 'RED' | 'FAN' | 'NEED';
 export interface Alert { kind: Kind; text: string }
 /** What the bridge reads from the page after each change. */
-export interface Snap { listening: boolean; live: boolean; alert: Alert | null; pulse: boolean }
-export type Action = { do: 'start' } | { do: 'stop' } | { do: 'notify'; kind: Kind; title: string; body: string };
+export interface Snap { listening: boolean; live: boolean; alert: Alert | null; pulse: boolean; reading: string }
+export type Action = { do: 'start' } | { do: 'stop' } | { do: 'notify'; kind: Kind; title: string; body: string } | { do: 'reading'; reading: string };
 
 export const TITLE: Record<Kind, string> = { RED: 'STRATUM: RED', FAN: 'STRATUM: the fan stopped', NEED: 'STRATUM: a family need' };
 
@@ -24,6 +25,9 @@ export const TONE = { hz: 30, gain: 0.003 };
 
 /** Whitespace tidied. */
 export const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** Bytes as hex; ggwave hands back signed bytes (-56 is 0xc8). */
+export const hex = (bytes: ArrayLike<number>) => Array.from(bytes, (b) => (b & 255).toString(16).padStart(2, '0')).join('');
 
 /** The banner's alert that gets a notice while the app is off screen, read the way alerts.ts render() writes it:
  *  `data-kind` names an alert still on; `data-tier` RED with no kind is a message heard once on a red banner, which
@@ -44,6 +48,7 @@ export function plan(prev: Snap, next: Snap): Action[] {
   if (a && (next.pulse || a.kind !== prev.alert?.kind || a.text !== prev.alert?.text)) {
     out.push({ do: 'notify', kind: a.kind, title: TITLE[a.kind], body: a.text });
   }
+  if (next.listening && next.reading && next.reading !== prev.reading) out.push({ do: 'reading', reading: next.reading });
   return out;
 }
 
@@ -94,6 +99,21 @@ export function install(win: Window, cap: Cap) {
   void call('state').then(state);
   cap.addListener('Stratum', 'state', state);
 
+  // Every packet the page's modem decodes (src/audio/modem.ts calls ggwave's global factory at the first Listen), as hex,
+  // when it is decoded: before the app checks it, so other families' packets count too.
+  const factory = w.ggwave_factory;
+  if (typeof factory === 'function') {
+    w.ggwave_factory = (...args: unknown[]) => factory(...args).then((g: any) => {
+      const decode = g.decode;
+      g.decode = (...a: unknown[]) => {
+        const r = decode.apply(g, a);
+        if (r?.length) void call('report', { packet: hex(r), at: Date.now() });
+        return r;
+      };
+      return g;
+    });
+  }
+
   const doc = win.document, $ = (s: string) => doc.querySelector<HTMLElement>(s);
   const snap = (records: MutationRecord[] = []): Snap => {
     const b = $('#alertBanner');
@@ -102,6 +122,7 @@ export function install(win: Window, cap: Cap) {
       live: $('#gaugeBox')?.hidden === false, // and shows the gauge only while listening and not paused
       alert: b && alertOf({ hidden: b.hidden !== false, tier: b.dataset.tier ?? '', kind: b.dataset.kind ?? '', text: tidy($('#alertBannerText')?.textContent ?? '') }),
       pulse: Boolean(b?.classList.contains('again') && records.some((r) => r.target === b && r.attributeName === 'class')),
+      reading: tidy(`${$('#tier')?.textContent ?? ''} / ${$('#dev')?.textContent ?? ''}`), // the Listen card's two lines
     };
   };
   let prev = snap(), stopAsked = false;
@@ -109,6 +130,7 @@ export function install(win: Window, cap: Cap) {
     const next = snap(records);
     for (const a of plan(prev, next)) {
       if (a.do === 'notify') void call('notify', { kind: a.kind, title: a.title, body: a.body });
+      else if (a.do === 'reading') void call('report', { reading: a.reading, at: Date.now() });
       else void call(a.do);
       if (a.do === 'start' && variant === 'keepalive') tone ??= keepAlive();
       if (a.do === 'stop') { void tone?.close(); tone = null; }
@@ -116,6 +138,9 @@ export function install(win: Window, cap: Cap) {
     if (stopAsked && next.live) { stopAsked = false; $('#listenBtn')?.click(); }
     prev = next;
   }).observe(doc, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-tier', 'data-kind'] });
+  // The same reading again every 30 s while listening, so the run log can tell a steady card from a page that stopped
+  // running (a frozen page reports nothing, and its rows stay blank).
+  win.setInterval(() => { if (prev.listening) void call('report', { reading: snap().reading, at: Date.now() }); }, 30_000);
 
   // Stop in the listening notice: the page's own Stop, as if tapped, as soon as it is one (a paused page's button resumes).
   cap.addListener('Stratum', 'stopRequested', () => {

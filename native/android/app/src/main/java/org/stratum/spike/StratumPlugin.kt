@@ -20,7 +20,7 @@ import com.getcapacitor.annotation.PermissionCallback
 
 /**
  * The page's way into the shell, called by bridge.ts (window.Capacitor.nativePromise('Stratum', method, options)):
- * state, start, stop, notify, cancel and requestNotifications. Events to the page: "state" when the app comes back on
+ * state, start, stop, notify, cancel, requestNotifications and report (the run log). Events to the page: "state" when the app comes back on
  * screen, "stopRequested" when Stop is tapped in the listening notice. Part of the app module, no extra package.
  */
 @CapacitorPlugin(
@@ -36,6 +36,7 @@ class StratumPlugin : Plugin() {
         alerts.setSound(null, null) // a notice buzzes; it never plays a sound the user did not choose
         alerts.enableVibration(true)
         manager().createNotificationChannel(alerts)
+        RunLog.add(context, "open", note = RunLog.device())
     }
 
     override fun handleOnStart() { visible = true }
@@ -96,7 +97,18 @@ class StratumPlugin : Plugin() {
                 .setAutoCancel(true)
                 .build())
         }
+        RunLog.add(context, "notice", note = "$kind ${if (posted) "posted" else "not posted: app on screen"}")
         call.resolve(JSObject().put("posted", posted))
+    }
+
+    /** { reading?, packet?, at }: the page's Listen reading as shown, or the hex of a packet its modem decoded, at `at`
+     *  (Unix ms), for the run log. */
+    @PluginMethod
+    fun report(call: PluginCall) {
+        val at = call.getLong("at") ?: System.currentTimeMillis()
+        call.getString("reading")?.let { RunLog.reading(it, at) }
+        call.getString("packet")?.let { RunLog.add(context, "packet", packetHex = it, at = at) }
+        call.resolve()
     }
 
     /** { kind }: takes that notice down (the page listens again, or the user is back). */
