@@ -63,7 +63,7 @@ test.describe('family start and words', () => {
     await page.getByRole('button', { name: 'I am OK' }).focus();
     await page.evaluate(() => (location.hash = '#family')); // what a "Go to Family tab" button on Report does
     await expect(page.getByRole('button', { name: 'Create a family' })).toBeFocused();
-    await page.goBack(); // the back button keeps focus on the tab (phone.spec.ts)
+    await page.goBack(); // the back button keeps focus on the tab (shell.spec.ts)
     await page.goForward();
     await expect(page.getByRole('tab', { name: 'Family' })).toBeFocused();
   });

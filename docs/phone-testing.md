@@ -45,7 +45,7 @@ in for what an iPhone's browser offers. Neither is an iPhone; the iPhone run she
 To check what the screens do with a tier, a packet or an alert, the specs feed the app through its real event path:
 
 1. An init script wraps `EventTarget.prototype.addEventListener` and keeps the object that gets the app's `reading`
-   (or `packet`, `relayed`) listener on `window` (`hookApp` in `e2e/phone.spec.ts`).
+   (or `packet`, `relayed`) listener on `window` (`hookApp` in `e2e/listen.spec.ts`).
 2. The test dispatches a `CustomEvent` to it, for example `reading` with `{ tier: 'RED', deviationMHz: -200, label:
    'LIVE', ... }`, or `packet` with a decoded packet (`e2e/family-board.spec.ts`).
 3. The screens, the alert banner and the live region react as they would to the microphone.

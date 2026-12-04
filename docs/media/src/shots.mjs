@@ -48,7 +48,7 @@ await page.screenshot({ path: out('fairness.png'), fullPage: true, clip: { x: gl
 await page.context().close();
 
 // The phone app, one screenshot per tab. No microphone and no second phone here: readings and packets go in through the
-// app's own event path, as the e2e specs feed them (e2e/phone.spec.ts, e2e/family-board.spec.ts). Readings are labelled
+// app's own event path, as the e2e specs feed them (e2e/listen.spec.ts, e2e/family-board.spec.ts). Readings are labelled
 // SIMULATED; a heard packet always shows LIVE, so those screenshots carry a caption saying the packets are test input.
 const phone = async (hash) => {
   const ctx = await browser.newContext({
