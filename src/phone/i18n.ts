@@ -17,6 +17,23 @@ for (const [path, strings] of [...Object.entries(files), ...Object.entries(HOLLO
   all[ns] = { ...all[ns], ...strings };
 }
 
+// Test seams ?lang=pseudo and ?lang=pseudo-rtl (phone.ts): English with every letter swapped for an accented one and
+// about 35% longer, so text that skips t() keeps plain letters (e2e/i18n.spec.ts finds it) and a layout that cannot
+// grow shows. Generated when asked for, never offered. pseudo-rtl is written right to left.
+const PSEUDO: Record<string, string> = { pseudo: 'en-XA', 'pseudo-rtl': 'ar-XB' };
+const FROM = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', TO = [...'åƀçðéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýžÅƁÇÐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ'];
+/** One English string in the pseudo-locale: markup, entities and {name} kept, every letter accented, bracketed and
+ *  padded with short words to about 135% of its text. */
+export function pseudo(s: string) {
+  const parts = s.split(/(<[^>]*>|&#?\w+;|\{\w+\})/);
+  const text = parts.filter((_, i) => i % 2 === 0).join('');
+  const body = parts.map((p, i) => (i % 2 ? p : p.replace(/[a-zA-Z]/g, (c) => TO[FROM.indexOf(c)]))).join('');
+  const pad = 'ẋẋẋ '.repeat(Math.ceil((text.length * 0.35) / 4)).trim();
+  return `[${body}${pad && ` ${pad}`}]`;
+}
+const pseudoAll = (c: Record<string, Strings>) =>
+  Object.fromEntries(Object.entries(c).map(([ns, s]) => [ns, Object.fromEntries(Object.entries(s).map(([k, v]) => [k, pseudo(v)]))]));
+
 let lang = 'en';
 // Scripts written right to left; Intl.Locale's text direction is not in every browser yet.
 const RTL = new Set(['Arab', 'Hebr', 'Syrc', 'Thaa', 'Nkoo', 'Adlm', 'Rohg']);
@@ -24,8 +41,10 @@ const RTL = new Set(['Arab', 'Hebr', 'Syrc', 'Thaa', 'Nkoo', 'Adlm', 'Rohg']);
 /** The UI language now (a language with no catalogue falls back to English). */
 export const uiLang = () => lang;
 
-/** Sets the UI language, and lang and dir on the page (`root`, the <html> element). */
+/** Sets the UI language, and lang and dir on the page (`root`, the <html> element). `pseudo` and `pseudo-rtl` are the
+ *  test seams' locales, en-XA and ar-XB. */
 export function setLang(code: string, root: { lang: string; dir: string } = document.documentElement) {
+  if (code in PSEUDO) CATALOGUES[(code = PSEUDO[code])] ??= pseudoAll(CATALOGUES.en);
   lang = code in CATALOGUES ? code : 'en';
   root.lang = lang;
   root.dir = RTL.has(new Intl.Locale(lang).maximize().script ?? '') ? 'rtl' : 'ltr';

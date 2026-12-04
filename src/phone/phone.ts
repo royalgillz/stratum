@@ -13,7 +13,10 @@ import { mountLedger } from './screens/ledger.ts';
 import { mountListen } from './screens/listen.ts';
 import { mountReport } from './screens/report.ts';
 
-setLang('en'); // the only catalogue so far; lang and dir on the page, before any screen draws
+// English, the only catalogue so far, or a test seam's pseudo-locale (?lang=pseudo, ?lang=pseudo-rtl: i18n.ts); lang
+// and dir on the page, before any screen draws.
+const asked = new URLSearchParams(location.search).get('lang');
+setLang(asked === 'pseudo' || asked === 'pseudo-rtl' ? asked : 'en');
 
 // The page's own words (index.html): data-t gives an element its text, data-t-label its accessible name.
 for (const el of document.querySelectorAll<HTMLElement>('[data-t]')) el.innerHTML = t(el.dataset.t!);

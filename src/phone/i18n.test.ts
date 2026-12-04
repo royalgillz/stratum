@@ -1,21 +1,55 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CODEBOOK, MEDICINE } from './codebook.ts';
-import { bdi, CATALOGUES, codeLabel, setLang, t, time, uiLang } from './i18n.ts';
+import { bdi, CATALOGUES, codeLabel, pseudo, setLang, t, time, uiLang } from './i18n.ts';
 import HOLLOW from './i18n/hollow.ts';
 
 const root = { lang: '', dir: '' };
 
 describe('string layer', () => {
   afterEach(() => {
-    delete CATALOGUES.xx;
-    delete CATALOGUES.ar;
+    for (const l of ['xx', 'ar', 'en-XA', 'ar-XB']) delete CATALOGUES[l];
     delete CATALOGUES.en.test;
     setLang('en', root);
   });
 
-  it('has the eight English namespaces, one per screen, and starts in English', () => {
-    expect(Object.keys(CATALOGUES.en).sort()).toEqual(['alerts', 'care', 'family', 'listen', 'odds', 'report', 'settings', 'shell']);
+  it('has the ten English namespaces, one per screen or page, and starts in English', () => {
+    expect(Object.keys(CATALOGUES.en).sort()).toEqual(['alerts', 'board', 'care', 'family', 'listen', 'odds', 'report', 'settings', 'setup', 'shell']);
     expect(uiLang()).toBe('en');
+  });
+
+  it('has every key the phone source names in English (a key built at run time is not checked here)', () => {
+    const ns = Object.keys(CATALOGUES.en).join('|'), key = new RegExp(`(?:['"\`]|data-t(?:-label)?=")((?:${ns})\\.[\\w.-]+)['"\`]`, 'g');
+    const src = readdirSync('src/phone', { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile() && /\.(ts|html)$/.test(f.name) && !/\.test\.ts$/.test(f.name) && !/[\\/]i18n$/.test(f.parentPath) && !/[\\/]i18n[\\/]/.test(f.parentPath))
+      .map((f) => readFileSync(join(f.parentPath, f.name), 'utf8')).join('\n');
+    const used = [...new Set([...src.matchAll(key)].map((m) => m[1]))];
+    expect(used.length).toBeGreaterThan(300);
+    expect(used.filter((k) => t(k) === k), 'keys with no English string').toEqual([]);
+  });
+
+  it('makes a pseudo-locale from English: no plain letter left, markup and {name} kept, about 35% longer', () => {
+    const s = "Sent <b>{what}</b> at {time} &#38; it's fine.";
+    const p = pseudo(s);
+    expect(p).toMatch(/^\[.*\]$/);
+    expect(p).toContain('<b>{what}</b>');
+    expect(p).toContain('{time}');
+    expect(p).toContain('&#38;');
+    expect(p.replace(/<[^>]*>|&#?\w+;|\{\w+\}/g, '')).not.toMatch(/[a-z]/i);
+    const text = s.replace(/<[^>]*>|&#?\w+;|\{\w+\}/g, '').length;
+    expect(p.replace(/<[^>]*>|&#?\w+;|\{\w+\}/g, '').length).toBeGreaterThanOrEqual(text * 1.35);
+    for (const [k, v] of Object.entries(CATALOGUES.en.listen)) expect(pseudo(v).match(/\{\w+\}/g), k).toEqual(v.match(/\{\w+\}/g));
+  });
+
+  it('shows the pseudo-locales by their test seam names, left to right and right to left, never on their own', () => {
+    expect(CATALOGUES).not.toHaveProperty('en-XA');
+    setLang('pseudo', root);
+    expect(root).toEqual({ lang: 'en-XA', dir: 'ltr' });
+    expect(t('report.waiting1', { what: 'X' })).toBe(pseudo(CATALOGUES.en.report.waiting1).replace('{what}', 'X'));
+    setLang('pseudo-rtl', root);
+    expect(root).toEqual({ lang: 'ar-XB', dir: 'rtl' });
+    expect(codeLabel({ code: 0 })).toBe(pseudo('I am OK'));
   });
 
   it('merges the Hollow-only strings into their namespace, each key in one file only', () => {
