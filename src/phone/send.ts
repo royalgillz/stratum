@@ -78,7 +78,8 @@ export interface SendOptions {
  *  has finished (then emits `sent`). A public packet carries today's public member number, not the family one.
  *  Rejects when the family key is gone, sound cannot play, or more urgent packets push it out of the queue. */
 export async function send(m: Outgoing, { unlock, playing, waiting }: SendOptions = {}) {
-  const keys = m.keys === 'public' ? await publicKeys() : app.family;
+  // shortcut: a site send finds no key set and fails as no family, until the phone holds a site key set (4A.7).
+  const keys = m.keys === 'public' ? await publicKeys() : m.keys === 'family' ? app.family : null;
   if (!keys) throw new Error(t('report.noFamily'));
   const member = m.keys === 'public' ? await app.publicMember() : m.payload.member;
   const bytes = await encode(keys, { type: m.type, minute: Math.floor(Date.now() / 60000), nonce: app.nonce(), hops: HOPS, payload: { ...m.payload, member } });

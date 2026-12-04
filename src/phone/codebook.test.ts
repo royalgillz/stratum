@@ -15,7 +15,7 @@ describe('phone codebook', () => {
   it('follows the packet design key-set rules: OK family only, NEED and REPORT the sender\'s choice, alerts public only', () => {
     for (const e of CODEBOOK) {
       if (e.type === 'OK') expect(e.keys).toEqual(['family']);
-      if (e.type === 'NEED') expect(e.keys).toEqual(['family', 'public']); // default family
+      if (e.type === 'NEED') expect(e.keys).toEqual(['family', 'public', 'site']); // default family; site: to shelter staff
       if (e.type === 'REPORT') expect(e.keys).toEqual(['public', 'family']); // default public
       if (e.type === 'HOLD_WATER' || e.type === 'ROUTE') expect(e.keys).toEqual(['public']);
     }

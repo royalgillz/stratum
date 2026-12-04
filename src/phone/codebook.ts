@@ -3,7 +3,9 @@
 import { TYPES, type Payload } from '../core/packet/codec.ts';
 import type { IconName } from '../shared/icons.ts';
 
-export type KeyChoice = 'family' | 'public';
+/** Who can read a packet: this phone's family, anyone (public), or the shelter's staff and everyone at the site (`site`,
+ *  the site code's key set, SITE-003). */
+export type KeyChoice = 'family' | 'public' | 'site';
 
 export interface Entry {
   code: number; // payload code byte, unique across the table so a reader needs no type to look it up
@@ -16,7 +18,7 @@ export interface Entry {
   reply?: boolean; // a tapped reply to a family message: the value field carries that message's reference (refOf)
 }
 
-const FAMILY = ['family'] as const, NEED = ['family', 'public'] as const, REPORT = ['public', 'family'] as const, ALERT = ['public'] as const;
+const FAMILY = ['family'] as const, NEED = ['family', 'public', 'site'] as const, REPORT = ['public', 'family'] as const, ALERT = ['public'] as const;
 
 export const CODEBOOK: readonly Readonly<Entry>[] = Object.freeze(([
   { code: 0x00, type: 'OK', label: 'I am OK', icon: 'ok', keys: FAMILY },
