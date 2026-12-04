@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'wave*/all'] # wave*/all: the integration branch runs every job before main
   pull_request:
   workflow_dispatch: # a run on any branch by hand, for the WebKit job before a merge
 
@@ -37,7 +37,7 @@ jobs:
       - name: Release guard (no keys, .env files, spikes or local-only files in dist)
         run: npm run guard:dist
 
-  # Every published evidence file regenerated and compared byte for byte: about an hour (the sweeps alone take most of it).
+  # Every published evidence file regenerated and compared byte for byte: about 9 min with four jobs (enf-whu skipped).
   evidence:
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -51,7 +51,8 @@ jobs:
       - name: "Evidence regenerates unchanged (enf-whu is skipped: its recordings are not committed)"
         run: npm run evidence:check -- --jobs 4
 
-  # Three shards in parallel: the whole suite is about 1,000 tests, near half an hour on one runner.
+  # Three shards in parallel: the whole suite is about 2,250 tests on ten projects; the seven Chromium projects here take
+  # about 5.5 to 7.3 min a shard.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
