@@ -7,6 +7,7 @@ declare module 'node:fs' {
   export function readdirSync(path: string): string[];
   export function readdirSync(path: string, options: { recursive: true; withFileTypes: true }): { name: string; parentPath: string; isFile(): boolean }[];
   export function existsSync(path: string): boolean;
+  export function cpSync(from: string, to: string, options: { recursive: true }): void;
 }
 declare module 'node:path' {
   export function dirname(path: string): string;

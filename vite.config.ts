@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { configDefaults, defineConfig, type Plugin } from 'vitest/config';
 
@@ -56,17 +56,19 @@ export function patchGgwave(src: string) {
 // as browsers do, once every tab of the old one has closed. Until then every page runs from the active build's cache.
 // The browser always fetches sw.js itself, so a changed worker is still trusted: signed releases cover more (8D.5).
 // Build only, so dev never registers a worker; every page gets the manifest link, the registration and its CSP.
-function offline(): Plugin {
+// The field build links its own manifest and copies only FIELD_PUBLIC from public/ (it has no copy of the rest).
+function offline(field: boolean): Plugin {
   let out = '';
   return {
     name: 'stratum-offline',
     apply: 'build',
     configResolved: (c) => { out = resolve(c.root, c.build.outDir); },
     transformIndexHtml: () => [
-      { tag: 'link', attrs: { rel: 'manifest', href: '/manifest.webmanifest' }, injectTo: 'head' },
+      { tag: 'link', attrs: { rel: 'manifest', href: field ? '/manifest-field.webmanifest' : '/manifest.webmanifest' }, injectTo: 'head' },
       { tag: 'script', children: "if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');", injectTo: 'body' },
     ],
     async closeBundle() {
+      if (field) for (const f of FIELD_PUBLIC) cpSync(join('public', f), join(out, f), { recursive: true });
       const gg = join(out, 'vendor/ggwave/ggwave.js');
       writeFileSync(gg, patchGgwave(readFileSync(gg, 'utf8')));
       const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== 'sw.js')
@@ -128,15 +130,24 @@ const policy = (): Plugin => ({
  *  this alias gives it hollow.field.ts, which holds none (src/phone/i18n/hollow.ts). */
 export const FIELD_ALIAS = { find: /^\.\/i18n\/hollow\.ts$/, replacement: resolve('src/phone/i18n/hollow.field.ts') };
 
-// Multi-page: the home page, the phone page, the District 7 page, its coverage matrix and judge mode.
+/** The field build's pages (D-18): the phone app, the staff board and the trainer demo; no home page, District 7, judge
+ *  mode, coverage matrix or spike page. */
+export const FIELD_PAGES = ['src/phone/index.html', 'src/board/index.html', 'src/board/trainer.html'];
+/** What the field build copies from public/: what its pages load. Not the evidence files (the phone bundles the one it
+ *  shows), the home page's QR code or the web manifest. */
+export const FIELD_PUBLIC = ['vendor/ggwave', 'fonts', 'mark.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'manifest-field.webmanifest'];
+
+// Multi-page: the home page, the phone page, the District 7 page, its coverage matrix, judge mode, the staff board and
+// the trainer demo; npm run build:field (--mode field) builds FIELD_PAGES only, into dist-field.
 // The spike pages are served by npm run dev only and never ship.
 export default defineConfig(({ mode }) => ({
-  plugins: [offline(), policy()],
+  plugins: [offline(mode === 'field'), policy()],
   resolve: { alias: mode === 'field' ? [FIELD_ALIAS] : [] },
   define: { __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) },
   build: {
+    ...(mode === 'field' && { outDir: 'dist-field', copyPublicDir: false }),
     rolldownOptions: {
-      input: ['index.html', 'src/phone/index.html', 'src/district/index.html', 'src/district/judge.html', 'src/district/coverage.html'],
+      input: mode === 'field' ? FIELD_PAGES : ['index.html', 'src/district/index.html', 'src/district/judge.html', 'src/district/coverage.html', ...FIELD_PAGES],
     },
   },
   test: {
