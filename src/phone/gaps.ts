@@ -64,10 +64,10 @@ export function addGap(g: Gap) {
   else held = log.filter((x) => !planned(x)).slice(-1);
 }
 
-/** "26 min", "9 h 26 min", or seconds under a minute. */
+/** "26 min", "9 h 26 min", or seconds under a minute, in the UI language. */
 const span = (ms: number) => {
   const m = Math.round(ms / 60000);
-  return ms < 60000 ? `${Math.round(ms / 1000)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  return ms < 60000 ? t('listen.span.s', { n: Math.round(ms / 1000) }) : m < 60 ? t('listen.span.min', { n: m }) : t('listen.span.h', { h: Math.floor(m / 60), m: m % 60 });
 };
 const at = (ms: number) => clock(Math.floor(ms / 60000));
 const keep = (s: string) => s.replaceAll(' ', '\u00a0'); // one piece that a narrow screen never breaks

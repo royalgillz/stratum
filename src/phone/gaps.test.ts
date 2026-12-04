@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clock, type MicReport } from './app.ts';
 import { addGap, csvHead, gapCsv, gapLine, gaps, noticePosted, planned, READINGS_MS, readingsLog, type Gap } from './gaps.ts';
+import { CATALOGUES, setLang } from './i18n.ts';
 
 /** A localStorage stand-in; `full` makes every write throw, as a full or blocked store does. */
 function fakeStorage(full = false) {
@@ -49,6 +50,18 @@ describe('listening log', () => {
     expect(gapLine(gap(0, 566))).toMatch(/ \(9\u00a0h\u00a026\u00a0min not heard\) · LIVE$/);
     // Sound still reached a hidden page: messages were still decoded, so only the hum is said to be unchecked.
     expect(gapLine({ ...gap(0), heard: true })).toBe(`Hum not checked ${at(T)} to ${at(T + 26 * 60_000)} (26\u00a0min) · LIVE`);
+  });
+
+  it('writes the duration in the UI language', () => {
+    const root = { lang: '', dir: '' };
+    CATALOGUES.xx = { listen: { 'span.min': '{n} хв', 'gap.heard': '({span})' } };
+    setLang('xx', root);
+    try {
+      expect(gapLine({ ...gap(0), heard: true })).toBe('(26 хв)');
+    } finally {
+      delete CATALOGUES.xx;
+      setLang('en', root);
+    }
   });
 
   it('saves the log as CSV: times, minutes paused, the reason, whether sound was still heard, when the notice was asked for and posted', () => {

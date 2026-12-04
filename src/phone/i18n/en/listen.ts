@@ -101,6 +101,9 @@ export default {
   // The gap line after a pause ({span}: "26 min", kept in one piece) and why listening stopped.
   'gap.heard': 'Hum not checked {from} to {to} ({span}) · LIVE',
   'gap.notHeard': 'Listening stopped {from}, resumed {to} ({span} not heard) · LIVE',
+  'span.s': '{n} s',
+  'span.min': '{n} min',
+  'span.h': '{h} h {m} min',
   'reason.hidden': 'screen off or app in background',
   'reason.silent': 'microphone silenced',
   'reason.ended': 'microphone stopped',
