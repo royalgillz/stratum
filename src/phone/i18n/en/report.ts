@@ -17,6 +17,10 @@ export default {
   prefillOpen: 'Check and send',
   prefillDismiss: 'Not now',
 
+  // A place in words (places.ts placeLabel): a level and sector, or place 0, none given.
+  place: 'Level {level}, sector {sector}',
+  placeNone: 'Place not given',
+
   // The confirm sheet.
   placed: 'Level {level}, sector {sector}.',
   placedPower: 'Level {level}, sector {sector}, power {power}.',
