@@ -9,7 +9,7 @@
 // or wipes the phone.
 import { baseKeys, familyKeys } from '../core/packet/keys.ts';
 import { isIphoneWeb } from '../shared/platform.ts';
-import { app, random, store, type StoreSpec } from './app.ts';
+import { app, inMemory, random, store, type StoreSpec } from './app.ts';
 
 const DAY = 86_400_000, HOUR = 3_600_000;
 const BOTH = { hollow: true, shelter: true }, OFF = { hollow: false, shelter: false };
@@ -55,9 +55,10 @@ const when = (e: unknown) => {
 /** The entries no older than `maxAgeMs` at `now`; an entry with no time is kept. */
 export const young = <T>(entries: T[], maxAgeMs: number, now: number) => entries.filter((e) => !((when(e) ?? Infinity) < now - maxAgeMs));
 
-// ---- localStorage and IndexedDB, both optional: the page works without storage (private window, Node tests).
-const lsKeys = () => { try { return Object.keys(localStorage); } catch { return []; } };
-const idb = () => (typeof indexedDB === 'undefined' ? null : indexedDB);
+// ---- localStorage and IndexedDB, both optional: the page works without storage (private window, Node tests), and
+// an in-memory page (`?memory`) uses neither.
+const lsKeys = () => store.keys();
+const idb = () => (inMemory || typeof indexedDB === 'undefined' ? null : indexedDB);
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 async function openKeys() {
   const r = idb()!.open(KEYS_DB, 1);

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openMic } from '../audio/mic.ts';
 import { createModem } from '../audio/modem.ts';
-import { encode } from '../core/packet/codec.ts';
-import { deriveKeys, type KeySet } from '../core/packet/keys.ts';
+import { encode, TYPES } from '../core/packet/codec.ts';
+import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import type { Reading } from '../core/tracker/tracker.ts';
 import { HEARD_YOU, replyMessage } from './codebook.ts';
 import { gaps } from './gaps.ts';
@@ -667,5 +667,56 @@ describe('seams for the wave 4 lanes: quiet, playBuffer, autoSounds, trackerConf
     expect(got).toEqual([]);
     hum(2);
     expect(got.length).toBeGreaterThan(0);
+  });
+});
+
+describe('an app in memory (?memory) and the SIMULATED bridge (?bridge=), for the trainer', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+  /** A fresh page: its own app, vault and listening log, as the trainer's phone frame loads them. */
+  const page = async (search: string) => {
+    vi.stubGlobal('location', { search });
+    vi.resetModules();
+    const [a, , g, v] = await Promise.all([import('./app.ts'), import('./i18n.ts'), import('./gaps.ts'), import('./vault.ts')]);
+    return { ...a, ...g, ...v };
+  };
+
+  it('writes no stratum.* key and no IndexedDB store, and two such pages share nothing', async () => {
+    const disk = new Map<string, string>(), idb = { open: vi.fn(), databases: vi.fn(async () => []), deleteDatabase: vi.fn() };
+    vi.stubGlobal('localStorage', { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v), removeItem: (k: string) => void disk.delete(k) });
+    vi.stubGlobal('indexedDB', idb);
+    const one = await page('?memory'), two = await page('?memory');
+    const kept = new Promise((ok) => one.app.on('keysKept', ok));
+    expect(await one.app.join('abandon ability able about above absent')).toBeNull();
+    expect(await kept).toBe(false); // no keys at rest: they last until the page closes
+    one.app.keepLog = true;
+    await one.app.receive(new Uint8Array(25));
+    one.app.setRelayMode('on');
+    await one.app.publicMember();
+    one.addGap({ from: Date.now() - 60_000, to: Date.now(), why: 'hidden' });
+    await one.setPin('2468');
+    await one.sweep();
+    expect([...disk.keys()]).toEqual([]);
+    for (const f of [idb.open, idb.databases, idb.deleteDatabase]) expect(f).not.toHaveBeenCalled();
+    expect(one.store.keys()).toEqual(expect.arrayContaining(['stratum.member', 'stratum.heardlog', 'stratum.passon', 'stratum.secret', 'stratum.gaps', 'stratum.pin']));
+    expect([two.app.family, two.app.relayMode, two.hasPin(), two.gaps()]).toEqual([null, 'off', false, []]);
+    expect(two.store.keys().filter((k) => k !== 'stratum.member')).toEqual([]);
+    await one.app.burn(); // Remove everything walks the registry in memory too
+    expect(one.store.keys()).toEqual([]);
+  });
+
+  it('the bridge carries a send to the other page, heard there as SIMULATED, with no sound played', async () => {
+    vi.stubGlobal('AudioContext', class { constructor() { throw new Error('no sound on the bridge'); } });
+    const one = await page('?memory&bridge=t1'), two = await page('?memory&bridge=t1');
+    const heard = new Promise<import('./app.ts').Heard>((ok) => two.app.on('packet', ok));
+    const bytes = await encode(await publicKeys(), { type: TYPES.REPORT, minute: Math.floor(Date.now() / 60000), nonce: 9, hops: 3, payload: { member: 1, code: 0x10, level: 3, sector: 1, flags: 0, value: 0 } });
+    await one.app.send(bytes);
+    expect(await heard).toMatchObject({ bytes, label: 'SIMULATED', decoded: { type: TYPES.REPORT, public: true } });
+    expect(await one.app.playBuffer({ duration: 0.1 } as AudioBuffer)).toBe(false); // nor a clip
+    await one.app.playCue([200]); // nor a tone
+    one.app.bridgeTo(null);
+    two.app.bridgeTo(null);
   });
 });

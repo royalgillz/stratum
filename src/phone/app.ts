@@ -14,18 +14,36 @@ import { t, time } from './i18n.ts';
 import { isProfile, PROFILES, type Profile, type ProfileName } from './profile.ts';
 import { createSendQueue, sendMode, SPEAK_LEAD_MS, type Queued } from './send.ts';
 
+/** The page's address: test and trainer seams (`?profile=`, `?memory`, `?bridge=`). */
+const query = new URLSearchParams(globalThis.location?.search);
+
+/** `?memory` (the trainer's phone frames): this page keeps nothing on disk, no `stratum.*` key and no IndexedDB store
+ *  (vault.ts); what it keeps lives in this page until it closes. */
+export const inMemory = query.has('memory');
+const held = new Map<string, string>();
+
 /** Per-device conveniences only; the page works without storage (private window). */
 export const store = {
-  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  get: (k: string) => {
+    if (inMemory) return held.get(k) ?? null;
+    try { return localStorage.getItem(k); } catch { return null; }
+  },
   set: (k: string, v: string | null) => {
+    if (inMemory) return void (v === null ? held.delete(k) : held.set(k, v));
     try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* not persisted */ }
+  },
+  /** Every key kept: localStorage's, or this page's own in memory. */
+  keys: (): string[] => {
+    if (inMemory) return [...held.keys()];
+    try { return Object.keys(localStorage); } catch { return []; }
   },
 };
 
 export const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
-/** A packet heard and authenticated; `own`: one this phone sent, heard back (its own send, or a neighbour's relay). */
-export interface Heard { decoded: Decoded; bytes: Uint8Array; at: number; own?: boolean }
+/** A packet heard and authenticated; `own`: one this phone sent, heard back (its own send, or a neighbour's relay).
+ *  `label`: SIMULATED when it came over the trainer's bridge, not by sound; absent when heard by sound (LIVE). */
+export interface Heard { decoded: Decoded; bytes: Uint8Array; at: number; own?: boolean; label?: 'SIMULATED' }
 
 /** Not checking the hum since `at` (Unix ms): `why` now, `cause`, the reason it stopped, and `heard`, whether sound
  *  kept reaching the app (unset until a block says). */
@@ -203,9 +221,6 @@ interface OnAir extends Queued {
   ahead?: number;
 }
 
-/** The page's address: test and trainer seams (`?profile=`). */
-const query = new URLSearchParams(globalThis.location?.search);
-
 /** The tracker's setting (TRACK-002): nominal grid frequency, harmonic and band half-width, in Hz. */
 export interface TrackerSetting { f0: number; h: number; w: number }
 
@@ -277,6 +292,16 @@ class App extends EventTarget {
   private unlisten?: () => void; // closes what listen() opened
   private log: LogRow[] | null = null; // the heard-packet log, read from storage at the first hearing
   private secret?: Uint8Array<ArrayBuffer>;
+  private bridge: BroadcastChannel | null = null;
+
+  /** The trainer's SIMULATED bridge (`?bridge=<name>`): joins the in-page channel `name`, or leaves it (null). While
+   *  joined this app plays no sound at all: each packet it would play goes to the other app instances on the channel,
+   *  which hear it labelled SIMULATED, and cues and clips are dropped. */
+  bridgeTo(name: string | null) {
+    this.bridge?.close();
+    this.bridge = name === null ? null : new BroadcastChannel(`stratum-bridge-${name}`);
+    if (this.bridge) this.bridge.onmessage = (e: MessageEvent<Uint8Array>) => void this.receive(new Uint8Array(e.data), 'SIMULATED');
+  }
 
   on<K extends keyof AppEvents>(type: K, fn: (v: AppEvents[K]) => void) {
     this.addEventListener(type, (e) => fn((e as CustomEvent<AppEvents[K]>).detail));
@@ -533,6 +558,7 @@ class App extends EventTarget {
    *  that cannot buzz; resolves when it ends. It waits its turn with the packets and plays as they do (`aired`), if
    *  `still()` holds when its turn comes (Seen or Stop since drops it) and the page is not hidden (hiddenClosed). */
   async playCue(pattern: readonly number[], still: () => boolean = () => true) {
+    if (this.bridge) return;
     const { ctx } = await this.audio();
     return this.take(async () => (!still() || this.hiddenClosed ? undefined : this.aired(async () => {
       const tone = new OscillatorNode(ctx, { frequency: CUE_HZ }), level = new GainNode(ctx, { gain: 0 });
@@ -579,7 +605,7 @@ class App extends EventTarget {
    *  as `playback`), inside quiet(). `auto`: a clip the user did not tap for (the first play on an alert), which plays
    *  only while autoSounds allows (rule 10). `still` as playCue. Resolves true once played, false when it was not. */
   async playBuffer(buf: AudioBuffer, o: { auto?: boolean; still?: () => boolean } = {}) {
-    if (o.auto && !this.autoSounds) return false;
+    if (this.bridge || (o.auto && !this.autoSounds)) return false;
     const { ctx } = await this.audio();
     let done = false;
     await this.quiet(this.take(async () => {
@@ -679,8 +705,9 @@ class App extends EventTarget {
     }
   }
 
-  /** Every heard packet goes through here (not private: the ?test seam in phone.ts feeds it bytes, as the modem does). */
-  async receive(bytes: Uint8Array) {
+  /** Every heard packet goes through here (not private: the ?test seam in phone.ts feeds it bytes, as the modem does,
+   *  and the bridge with `label` SIMULATED). */
+  async receive(bytes: Uint8Array, label?: 'SIMULATED') {
     this.decode ??= createDecoder(this.family ? [this.family] : [], await publicKeys());
     const now = Date.now();
     const r = await this.decode(bytes, now);
@@ -710,7 +737,7 @@ class App extends EventTarget {
     // A ledger digest carries no place: its six payload bytes are all digest. A reply may give no place (level 0).
     const noPlace = reply && r.payload.level === 0 && r.payload.sector === 0;
     if (r.type !== TYPES.LEDGER_HEAD && !noPlace && (r.payload.level < 1 || r.payload.level > 6 || r.payload.sector > 3)) return;
-    const heard: Heard = { decoded: r, bytes, at: now, own: Boolean(mine) };
+    const heard: Heard = { decoded: r, bytes, at: now, own: Boolean(mine), ...(label && { label }) };
     if (mine && how === 'echo') this.emit('echo', { heard, hops: mine.hops - bytes[16] });
     const others = this.family && r.keySet === this.family.id && r.payload.member !== this.member;
     // A reply answers a message: it comes only as `reply`, never as a message or news to alert on; a relayed copy of a
@@ -795,6 +822,7 @@ class App extends EventTarget {
   /** Plays one packet. An own one is watched for its own decoder hearing it; the result is told (`selfheard`) when the
    *  caller calls what this returns. */
   private async play(bytes: Uint8Array, own: boolean): Promise<(() => void) | undefined> {
+    if (this.bridge) return void this.bridge.postMessage(bytes); // the trainer: no sound, so nothing to hear itself by
     const { ctx, modem } = await this.audio();
     const x = modem.encode(bytes);
     const buf = ctx.createBuffer(1, x.length, ctx.sampleRate);
@@ -826,6 +854,7 @@ class App extends EventTarget {
 
 export const app = new App();
 for (const s of SEND_STORES) app.registerStore(s);
+if (query.has('bridge')) app.bridgeTo(query.get('bridge')!);
 store.set(OLD_PASS_ON, null); // retired: Pass on is off on every phone until the user turns it on, so nothing reads it
 
 declare const __APP_VERSION__: string; // package.json's version (vite.config.ts)
