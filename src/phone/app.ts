@@ -11,6 +11,7 @@ import { HEARD_YOU, ON_MY_WAY } from './codebook.ts';
 import { hasIosAudio, setAudioType } from '../shared/platform.ts';
 import { addGap, readings, type Gap, type PauseWhy } from './gaps.ts';
 import { t, time } from './i18n.ts';
+import { isProfile, PROFILES, type Profile, type ProfileName } from './profile.ts';
 import { createSendQueue, sendMode, SPEAK_LEAD_MS, type Queued } from './send.ts';
 
 /** Per-device conveniences only; the page works without storage (private window). */
@@ -59,6 +60,8 @@ export type AppEvents = {
   /** What the microphone says about itself (micReport): after each open, when its route or settings change, and once
    *  its real sample rate is measured. */
   mic: MicReport;
+  /** The profile now in force (setProfile): the Hollow demo or shelter mode. */
+  profile: Profile;
 };
 
 /** The Pass on setting, which every automatic sound obeys: `on` passes on messages heard for others, `off` does not,
@@ -143,7 +146,7 @@ export interface MicReport {
 }
 
 const OLD_PASS_ON = 'stratum.relay', PASS_ON = 'stratum.passon', SELF_HEAR = 'stratum.selfhear', LOG = 'stratum.heardlog', LOG_KEEP = 'stratum.heardlog.keep', SECRET = 'stratum.secret';
-const LOG_ON = { hollow: true, shelter: false }; // the heard-packet log: kept by default in the Hollow, never in shelter mode
+const LOG_ON = { hollow: true, shelter: false }; // the heard-packet log: kept by default in the Hollow, off by default in shelter mode
 /** The stores the send path keeps, for the retention registry; `holds` is a catalogue key (report namespace). */
 export const SEND_STORES: StoreSpec[] = [
   { key: PASS_ON, holds: 'report.holdsPassOn', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
@@ -197,7 +200,39 @@ interface OnAir extends Queued {
   ahead?: number;
 }
 
+/** The page's address: test and trainer seams (`?profile=`). */
+const query = new URLSearchParams(globalThis.location?.search);
+
+/** The tracker's setting (TRACK-002): nominal grid frequency, harmonic and band half-width, in Hz. */
+export interface TrackerSetting { f0: number; h: number; w: number }
+
 class App extends EventTarget {
+  private prof: Profile = PROFILES[isProfile(query.get('profile')) ? (query.get('profile') as ProfileName) : 'hollow'];
+  /** The profile in force: the Hollow demo (today's app, the default) or shelter mode; `?profile=` picks it at load. */
+  get profile() { return this.prof; }
+  /** Switches profile: its tracker setting applies (at the next block while listening) and screens hear `profile`. */
+  setProfile(name: ProfileName) {
+    this.prof = PROFILES[name];
+    this.trackerConfig = { ...this.prof.listen };
+    this.emit('profile', this.prof);
+  }
+  /** Whether a registered store is kept by default in this profile (StoreSpec.on); one the registry does not know is
+   *  kept, as before profiles (vault.test.ts fails on an unregistered key). A user's own choice, where there is one,
+   *  comes first. */
+  keptByDefault(key: string) {
+    return this.stores.get(key)?.on[this.prof.name] ?? true;
+  }
+
+  private tracking: TrackerSetting = { ...this.prof.listen };
+  /** The tracker's setting, the profile's on a fresh start: the power line monitor sets 50 or 60 Hz and the harmonic.
+   *  Assign a new object to change it; while listening, the tracker starts again with it at the next block (calibration
+   *  restarts). Throws a RangeError, changing nothing, for a band narrower than TRACK-002 allows. */
+  get trackerConfig(): Readonly<TrackerSetting> { return this.tracking; }
+  set trackerConfig(c: TrackerSetting) {
+    createTracker({ sampleRate: 8000, label: 'LIVE', ...c }); // throws for a band TRACK-002 refuses
+    this.tracking = c;
+  }
+
   private keys: KeySet | null = null;
   /** This phone's family key set; a new one (join, leave, restored by the vault) rebuilds the decoder at the next hearing. */
   get family() { return this.keys; }
@@ -228,7 +263,7 @@ class App extends EventTarget {
   private opened = false; // the microphone opened once in this session
   private rate: number | null = null; // samples a second really received, measured RATE_CHECK_MS into listening
   private quietUntil = 0; // tracker readings are ignored while this phone transmits
-  private mode: RelayMode = store.get(PASS_ON) === 'on' ? 'on' : store.get(PASS_ON) === 'receive-only' ? 'receive-only' : 'off';
+  private mode: RelayMode = store.get(PASS_ON) === 'on' ? 'on' : store.get(PASS_ON) === 'receive-only' ? 'receive-only' : this.prof.relay;
   private relay = createRelay(() => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
   private pending = new Map<string, ReturnType<typeof setTimeout>>();
   private mine = new Map<string, Mine>(); // the latest own sends, by packetId, for the echo and self-hear rules
@@ -264,8 +299,8 @@ class App extends EventTarget {
   get selfHear() { return store.get(SELF_HEAR) !== 'off'; }
   set selfHear(on: boolean) { store.set(SELF_HEAR, on ? null : 'off'); }
 
-  /** Whether the heard-packet log is kept. shortcut: no profiles yet (4A), so the Hollow's default (on) applies. */
-  get keepLog() { return (store.get(LOG_KEEP) ?? (LOG_ON.hollow ? 'on' : 'off')) === 'on'; }
+  /** Whether the heard-packet log is kept: the user's choice, else the profile's default (on in the Hollow, off in shelter). */
+  get keepLog() { return (store.get(LOG_KEEP) ?? (this.keptByDefault(LOG) ? 'on' : 'off')) === 'on'; }
   set keepLog(on: boolean) {
     store.set(LOG_KEEP, on ? 'on' : 'off');
     if (!on) { this.log = []; store.set(LOG, null); } // off keeps nothing
@@ -346,7 +381,7 @@ class App extends EventTarget {
   async listen() {
     const { ctx, modem } = await this.audio();
     const dec = decimator(ctx.sampleRate);
-    const tracker = createTracker({ sampleRate: dec.rate, label: 'LIVE' });
+    let setting = this.trackerConfig, tracker = createTracker({ sampleRate: dec.rate, label: 'LIVE', ...setting });
     const analyser = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0 });
     let gate = silenceGate(ctx.sampleRate);
     // Set by a pause, or by a close for a sound (`planned`): the tracker and the fan watch start again after it. After a
@@ -383,6 +418,10 @@ class App extends EventTarget {
         if (gate.silent) p.heard = false;
         else if (pass.length && p.heard !== false) p.heard = true;
         return void (gap = true); // not fed to the tracker: a pause is not a reading
+      }
+      if (setting !== this.trackerConfig) { // a new setting (the power line monitor): start again with it
+        tracker = createTracker({ sampleRate: dec.rate, label: 'LIVE', ...(setting = this.trackerConfig) });
+        hold = false;
       }
       if (gap) {
         tracker.gap(planned); // TRACK-011: a planned close keeps the tier

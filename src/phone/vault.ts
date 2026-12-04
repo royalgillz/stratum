@@ -28,7 +28,7 @@ export const STORES: StoreSpec[] = [
   { key: 'stratum.level', holds: 'family.holdsLevel', maxAgeMs: Infinity, on: BOTH },
   { key: 'stratum.sector', holds: 'family.holdsSector', maxAgeMs: Infinity, on: BOTH },
   { key: 'stratum.firstrun', holds: 'family.holdsFirstRun', maxAgeMs: Infinity, on: BOTH },
-  // shortcut: the shelter profile (wave 4) keeps only the latest gap, in memory; until then this flag is a record of intent.
+  // Off in shelter mode: gaps.ts then keeps only the latest gap, in memory.
   { key: 'stratum.gaps', holds: 'family.holdsGaps', maxAgeMs: 7 * DAY, on: { hollow: true, shelter: false } },
   { key: 'stratum.vibrate', holds: 'family.holdsVibrate', maxAgeMs: Infinity, on: BOTH },
   { key: 'stratum.notify', holds: 'family.holdsNotify', maxAgeMs: Infinity, on: BOTH },

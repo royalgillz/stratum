@@ -3,7 +3,7 @@
 // minutes, second by second, in memory only) and the first line of every CSV the Listen screen saves, for device runs.
 // Outside src/core.
 import type { Reading } from '../core/tracker/tracker.ts';
-import { BLUETOOTH, clock, store, type MicReport } from './app.ts';
+import { app, BLUETOOTH, clock, store, type MicReport } from './app.ts';
 import { t } from './i18n.ts';
 
 /** Why the microphone was not heard. `sending` is a planned close while this phone plays (WebKit starts no capture
@@ -28,8 +28,13 @@ const KEY = 'stratum.gaps', MAX = 20;
 /** A planned close of the microphone while this phone played (`sending`): kept in the log, never a gap. */
 export const planned = (g: Pick<Gap, 'why'>) => g.why === 'sending';
 
+/** Where the profile keeps no listening log on the phone (shelter mode, StoreSpec.on): the latest gap, in memory only. */
+let held: Gap[] = [];
+const kept = () => app.keptByDefault(KEY);
+
 /** The saved gaps, oldest first; anything in storage that is not a gap is left out. */
 export function gaps(): Gap[] {
+  if (!kept()) return [...held];
   try {
     const v: unknown = JSON.parse(store.get(KEY) ?? '[]');
     return Array.isArray(v) ? v.filter((g) => Number.isFinite(g?.from) && Number.isFinite(g?.to) && Object.hasOwn(WHY_TEXT, g?.why)) : [];
@@ -54,7 +59,9 @@ export const noticePosted = (at: number, asked = at) => { posted = { at, asked }
 export function addGap(g: Gap) {
   const n = !planned(g) && posted && posted.at >= g.from && posted.at <= g.to ? posted : undefined;
   if (!planned(g)) posted = undefined;
-  store.set(KEY, JSON.stringify(cap([...gaps(), n ? { ...g, notice: n.at, asked: n.asked } : g])));
+  const log = cap([...gaps(), n ? { ...g, notice: n.at, asked: n.asked } : g]);
+  if (kept()) store.set(KEY, JSON.stringify(log));
+  else held = log.filter((x) => !planned(x)).slice(-1);
 }
 
 /** "26 min", "9 h 26 min", or seconds under a minute. */
