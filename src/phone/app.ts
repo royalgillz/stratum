@@ -105,6 +105,9 @@ export const END_SLACK_MS = 2000;
 /** A reopen of the microphone that has not opened in this long is given up: listening shows PAUSED (microphone
  *  stopped) and Resume tries again; the late microphone, if it opens, is closed at once. */
 export const REOPEN_MS = 5000;
+/** After this phone's own sound ends (a packet, or a clip played inside quiet()), tracker readings wait this long: the
+ *  sound is loud and still fills the tracker's window. */
+export const QUIET_TAIL_MS = 2500;
 /** After the microphone opens again from a sound, the fan watch waits this long: the analyser's window fills first. */
 export const FAN_SETTLE_MS = 1000;
 /** Samples that arrive in the first RATE_SETTLE_MS of a run are not counted (blocks queued at start-up come in a
@@ -263,6 +266,7 @@ class App extends EventTarget {
   private opened = false; // the microphone opened once in this session
   private rate: number | null = null; // samples a second really received, measured RATE_CHECK_MS into listening
   private quietUntil = 0; // tracker readings are ignored while this phone transmits
+  private holds = 0; // quiet() calls not settled yet: no reading is passed on and no queued packet starts
   private mode: RelayMode = store.get(PASS_ON) === 'on' ? 'on' : store.get(PASS_ON) === 'receive-only' ? 'receive-only' : this.prof.relay;
   private relay = createRelay(() => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
   private pending = new Map<string, ReturnType<typeof setTimeout>>();
@@ -433,7 +437,7 @@ class App extends EventTarget {
         // The readings the tracker skips after a planned close (LIVE, no tier) are held back: the kept tier comes next.
         const rs = tracker.push(dec.push(b)).filter((r) => !(hold && r.state === 'LIVE' && !r.tier));
         if (rs.length) hold = false;
-        if (rs.length && performance.now() > this.quietUntil) {
+        if (rs.length && performance.now() > this.quietUntil && !this.holds) {
           this.lastReading = rs[rs.length - 1];
           this.emit('reading', this.lastReading);
         }
@@ -548,6 +552,46 @@ class App extends EventTarget {
         tone.disconnect();
       }
     })));
+  }
+
+  /** Whether a sound the user did not tap for may play (a clip or a spoken alert on its own): the user's choice, else the
+   *  profile's default (off in shelter mode); never on a receive-only phone (rule 10). */
+  get autoSounds() { return this.mode !== 'receive-only' && (this.ownChoice ?? this.prof.autoSounds); }
+  set autoSounds(on: boolean) { this.ownChoice = on; }
+  private ownChoice: boolean | null = null;
+
+  /** Holds the tracker's readings and the send queue while `p` runs (a voice clip): no reading is passed on and no
+   *  queued packet starts until it settles, then readings wait QUIET_TAIL_MS more, as after a send. A packet already on
+   *  air plays to its end. Returns `p`. */
+  quiet<T>(p: Promise<T>): Promise<T> {
+    this.holds++;
+    const done = () => {
+      this.holds--;
+      this.quietUntil = Math.max(this.quietUntil, performance.now() + QUIET_TAIL_MS);
+      void this.pump();
+    };
+    p.then(done, done);
+    return p;
+  }
+
+  /** Plays a recorded clip, decoded by the caller in this phone's audio context (`(await app.audio()).ctx`), on the one
+   *  sound chain packets and cues use (`take`, then `aired`: on an iPhone the microphone closes around it and it plays
+   *  as `playback`), inside quiet(). `auto`: a clip the user did not tap for (the first play on an alert), which plays
+   *  only while autoSounds allows (rule 10). `still` as playCue. Resolves true once played, false when it was not. */
+  async playBuffer(buf: AudioBuffer, o: { auto?: boolean; still?: () => boolean } = {}) {
+    if (o.auto && !this.autoSounds) return false;
+    const { ctx } = await this.audio();
+    let done = false;
+    await this.quiet(this.take(async () => {
+      if (!(o.still?.() ?? true) || this.hiddenClosed) return;
+      await this.aired(async () => {
+        const src = new AudioBufferSourceNode(ctx, { buffer: buf });
+        src.connect(ctx.destination);
+        try { await played(src, buf.duration, () => src.start()); } finally { src.disconnect(); }
+      });
+      done = true;
+    }));
+    return done;
   }
 
   /** One sound on air at a time: packets (pump) and cues wait their turn here, in the order they came. */
@@ -722,9 +766,12 @@ class App extends EventTarget {
     return false;
   };
 
+  /** The next queued packet to play, or none while quiet() holds the queue. */
+  private nextOnAir = () => (this.holds ? null : this.queue!.take(this.live));
+
   private async pump() {
-    if (this.onAir) return;
-    for (let x = this.queue!.take(this.live); x; x = this.queue!.take(this.live)) {
+    if (this.onAir || !this.queue) return;
+    for (let x = this.nextOnAir(); x; x = this.nextOnAir()) {
       const item = x;
       this.onAir = item;
       this.tellWaiting();
@@ -754,7 +801,7 @@ class App extends EventTarget {
     buf.getChannelData(0).set(x);
     const src = new AudioBufferSourceNode(ctx, { buffer: buf });
     src.connect(ctx.destination);
-    this.quietUntil = performance.now() + buf.duration * 1000 + 2500; // our own chirp is loud: skip readings
+    this.quietUntil = performance.now() + buf.duration * 1000 + QUIET_TAIL_MS; // our own chirp is loud: skip readings
     // The check needs the microphone open through the whole send (not where it closes for sends) and the user's yes.
     const closed = this.closedAt > 0, hearing = () => this.listening && !this.paused && this.selfHear;
     const m: Mine = { hops: bytes[16], from: Date.now(), to: Infinity, heard: false }, checked = own && !closed && hearing();

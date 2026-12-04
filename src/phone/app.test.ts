@@ -3,11 +3,12 @@ import { openMic } from '../audio/mic.ts';
 import { createModem } from '../audio/modem.ts';
 import { encode } from '../core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../core/packet/keys.ts';
+import type { Reading } from '../core/tracker/tracker.ts';
 import { HEARD_YOU, replyMessage } from './codebook.ts';
 import { gaps } from './gaps.ts';
 import {
   app, BLUETOOTH, CUE_HZ, dailyMember, END_SLACK_MS, freshRows, heardCsv, LOG_MAX_AGE_MS, LOG_MAX_ROWS, NOISE_REJECTS, NOISE_WINDOW_MS,
-  NOT_ALLOWED_AFTER_OPEN, noisy, ownHeard, packetId, RATE_CHECK_MS, RATE_SETTLE_MS, RATE_TOLERANCE, REOPEN_MS, SELF_GRACE_MS, SEND_STORES, type LogRow,
+  NOT_ALLOWED_AFTER_OPEN, noisy, ownHeard, packetId, QUIET_TAIL_MS, RATE_CHECK_MS, RATE_SETTLE_MS, RATE_TOLERANCE, REOPEN_MS, SELF_GRACE_MS, SEND_STORES, type LogRow,
   type MicReport, type Noise,
   type SelfHeard,
 } from './app.ts';
@@ -561,5 +562,110 @@ describe('what the microphone says about itself', () => {
     s.feed(new Float32Array(128).fill(0.01));
     expect(app.paused?.why).toBe('silent');
     await expect(app.resume()).rejects.toMatchObject({ name: 'NotAllowedError' }); // Android: as today
+  });
+});
+
+describe('seams for the wave 4 lanes: quiet, playBuffer, autoSounds, trackerConfig', () => {
+  afterEach(async () => {
+    await app.stop();
+    app.setRelayMode('off');
+    app.setProfile('hollow');
+    Object.assign(app, { ownChoice: null });
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const clip = { duration: 0.1 } as AudioBuffer;
+  const tick = () => new Promise((ok) => setTimeout(ok, 30));
+
+  it('quiet holds a queued send until its promise settles', async () => {
+    const s = stubPhone({ session: false });
+    let release!: () => void;
+    const held = app.quiet(new Promise<void>((ok) => (release = ok)));
+    const sent = app.send(new Uint8Array(25));
+    await tick();
+    expect(s.log).toEqual([]);
+    release();
+    await held;
+    await vi.waitFor(() => expect(s.log).toEqual(['play']));
+    s.end();
+    await sent;
+  });
+
+  it('playBuffer plays a clip on the sound chain inside quiet: a send queued meanwhile waits, and on an iPhone it plays as sends do', async () => {
+    let s = stubPhone({ session: false });
+    const played = app.playBuffer(clip);
+    await vi.waitFor(() => expect(s.log).toEqual(['play']));
+    const sent = app.send(new Uint8Array(25));
+    await tick();
+    expect(s.log).toEqual(['play']);
+    s.end();
+    expect(await played).toBe(true);
+    await vi.waitFor(() => expect(s.log).toEqual(['play', 'play ended', 'play']));
+    s.end();
+    await sent;
+    s = stubPhone(); // WebKit's audio session: closed path, as playback
+    const again = app.playBuffer(clip);
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    s.end();
+    expect(await again).toBe(true);
+    expect(s.log).toEqual(['type playback', 'play', 'play ended', 'type auto']);
+  });
+
+  it('a clip the user did not tap for plays only while autoSounds allows: never receive-only, off by default in shelter (rule 10)', async () => {
+    const s = stubPhone({ session: false });
+    expect(app.autoSounds).toBe(true); // the Hollow
+    app.setRelayMode('receive-only');
+    expect(app.autoSounds).toBe(false);
+    expect(await app.playBuffer(clip, { auto: true })).toBe(false);
+    const tapped = app.playBuffer(clip); // a tap still plays
+    await vi.waitFor(() => expect(s.log).toEqual(['play']));
+    s.end();
+    expect(await tapped).toBe(true);
+    app.setRelayMode('off');
+    app.setProfile('shelter');
+    expect(await app.playBuffer(clip, { auto: true })).toBe(false);
+    app.autoSounds = true; // the user's choice, as setup asks
+    const chosen = app.playBuffer(clip, { auto: true });
+    await vi.waitFor(() => expect(s.log).toHaveLength(3));
+    s.end();
+    expect(await chosen).toBe(true);
+    app.setRelayMode('receive-only');
+    expect(app.autoSounds).toBe(false); // receive-only wins over the choice
+  });
+
+  it('quiet holds tracker readings, then QUIET_TAIL_MS more; a new trackerConfig restarts the tracker at the next block', async () => {
+    const s = stubPhone({ session: false });
+    let now = 1e7, ph = 0; // past the quiet that earlier tests' sounds left
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const hum = (seconds: number) => { // a 50 Hz grid's 2nd harmonic, 100 Hz, in 2,048-sample blocks at 48 kHz
+      for (let b = 0; b < (seconds * 48000) / 2048; b++) {
+        const x = new Float32Array(2048);
+        for (let i = 0; i < x.length; i++) x[i] = 0.3 * Math.sin((ph += (2 * Math.PI * 100) / 48000));
+        now += (2048 * 1000) / 48000;
+        s.feed(x);
+      }
+    };
+    const got: Reading[] = [];
+    app.on('reading', (r) => got.push(r));
+    await app.listen();
+    hum(4);
+    expect(got.length).toBeGreaterThan(0);
+    expect(new Set(got.map((r) => r.state))).toEqual(new Set(['NO_HUM'])); // the Hollow's 800 Hz band hears none
+    app.trackerConfig = { f0: 50, h: 2, w: 1.5 };
+    got.length = 0;
+    hum(4);
+    expect(got.at(-1)).toMatchObject({ state: 'CALIBRATING' });
+    expect(got.at(-1)!.f).toBeCloseTo(50, 1);
+    let release!: () => void;
+    const held = app.quiet(new Promise<void>((ok) => (release = ok)));
+    got.length = 0;
+    hum(3);
+    expect(got).toEqual([]);
+    release();
+    await held;
+    hum((QUIET_TAIL_MS - 500) / 1000);
+    expect(got).toEqual([]);
+    hum(2);
+    expect(got.length).toBeGreaterThan(0);
   });
 });
