@@ -190,7 +190,7 @@ export function mountListen(root: HTMLElement) {
     put($('#chipRelay', root), t(app.relaying ? 'listen.chip.relayOn' : 'listen.chip.relayOff'));
     const rc = $('#relayCount', root);
     rc.hidden = !app.relaying;
-    put(rc, !app.listening ? t('listen.relayIdle') : relayed === 1 ? t('listen.relayedOne') : t('listen.relayed', { n: relayed }));
+    put(rc, !app.listening ? t('listen.relayIdle') : t(relayed === 1 ? 'listen.relayedOne' : 'listen.relayed', { n: relayed, label: app.heardLabel }));
   };
 
   /** The level's cut odds now: at the tier heard, or at AMBER (the next strain) otherwise. */
@@ -262,7 +262,7 @@ export function mountListen(root: HTMLElement) {
     }
     const o = Number(app.place.level) && r.tier !== 'GREEN' ? shared.line(Number(app.place.level), r.tier as 'AMBER' | 'RED') : '';
     const r2 = shared.reports();
-    why = t('listen.why', { time: time(Date.now()), what: [devText(r.deviationMHz!, r.label), o, t('listen.reports', r2)].filter(Boolean).join('; ') });
+    why = t('listen.why', { time: time(Date.now()), what: [devText(r.deviationMHz!, r.label), o, t('listen.reports', { ...r2, label: app.heardLabel })].filter(Boolean).join('; ') });
   };
 
   app.on('reading', (r: Reading) => {

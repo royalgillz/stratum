@@ -295,13 +295,15 @@ class App extends EventTarget {
   private bridge: BroadcastChannel | null = null;
 
   /** The trainer's SIMULATED bridge (`?bridge=<name>`): joins the in-page channel `name`, or leaves it (null). While
-   *  joined this app plays no sound at all: each packet it would play goes to the other app instances on the channel,
-   *  which hear it labelled SIMULATED, and cues and clips are dropped. */
+   *  joined this app plays no sound at all and takes no packet by sound: each packet it would play goes to the other app
+   *  instances on the channel, which hear it labelled SIMULATED; cues and clips are dropped. */
   bridgeTo(name: string | null) {
     this.bridge?.close();
     this.bridge = name === null ? null : new BroadcastChannel(`stratum-bridge-${name}`);
     if (this.bridge) this.bridge.onmessage = (e: MessageEvent<Uint8Array>) => void this.receive(new Uint8Array(e.data), 'SIMULATED');
   }
+  /** The label on every line about packets this page heard or passed on: SIMULATED on the bridge, else LIVE. */
+  get heardLabel(): 'LIVE' | 'SIMULATED' { return this.bridge ? 'SIMULATED' : 'LIVE'; }
 
   on<K extends keyof AppEvents>(type: K, fn: (v: AppEvents[K]) => void) {
     this.addEventListener(type, (e) => fn((e as CustomEvent<AppEvents[K]>).detail));
@@ -437,7 +439,7 @@ class App extends EventTarget {
       }
       // Packets are decoded even while paused: a hidden page that still gets sound (a laptop, some phones) still
       // receives and passes on messages, which is useful. Only the hum and the fan wait for the page to be heard and seen.
-      for (const bytes of modem.receive(x)) void this.receive(bytes);
+      for (const bytes of modem.receive(x)) if (!this.bridge) void this.receive(bytes); // on the bridge, heard only over it
       let pass = gate.push(x);
       this.silent = gate.silent;
       this.checkPause();

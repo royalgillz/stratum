@@ -7,7 +7,7 @@ export default {
   kindHOLD_WATER: 'Hold water', kindROUTE: 'Route', kindLEDGER_HEAD: 'Ledger update', kindOther: 'Message type {type}',
   careRed: '■ RED: medicine request (danger sign)', careAmber: '▲ AMBER: medicine request, {value} breaths per minute',
   people1: '{n} person', peopleN: '{n} people',
-  ledgerLine: 'Public ledger digest heard: {digest}, compare with the District 7 screen · packet LIVE, sent {time} · public',
+  ledgerLine: 'Public ledger digest heard: {digest}, compare with the District 7 screen · packet {label}, sent {time} · public',
   heardTimes: 'heard {n}×',
   powerOn: 'power on', powerOff: 'power off',
   member: 'Member {member}', nickMember: '{nick} (member {member})', you: 'you', youMark: '{who} (you)',

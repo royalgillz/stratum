@@ -40,7 +40,7 @@ export function says(d: Decoded) {
 /** A ledger digest's inbox line: its six bytes as hex, to compare with the District 7 screen. Anyone can forge a public packet,
  *  so the line names no sender, and LIVE is the packet's label, not the data's (the digest is of District 7's SIMULATED ledger). */
 export const ledgerLine = (d: Decoded) =>
-  t('family.ledgerLine', { digest: payloadDigest(d.payload), time: clock(d.minute) }) + (d.duplicate ? ` · ${t('family.heardTimes', { n: d.timesHeard })}` : '');
+  t('family.ledgerLine', { digest: payloadDigest(d.payload), time: clock(d.minute), label: app.heardLabel }) + (d.duplicate ? ` · ${t('family.heardTimes', { n: d.timesHeard })}` : '');
 
 /** Records a public HOLD WATER or ROUTE alert's sender in `seen` and returns how many different members sent it at
  *  that place that day; 0 for any other message. Member numbers are chosen by the sender, so one phone can fake many;
@@ -135,10 +135,10 @@ const shaped = (tag: string, text: string, cls = '') => {
   e.replaceChildren(sign, ` ${text.slice(m[0].length)}`);
   return e;
 };
-/** A line of text followed by a LIVE chip. */
+/** A line of text followed by its chip: LIVE, or SIMULATED on the trainer's bridge (app.heardLabel). */
 const live = (tag: string, text: string, cls = '') => {
   const e = el(tag, `${text} `, cls);
-  e.insertAdjacentHTML('beforeend', chip('LIVE'));
+  e.insertAdjacentHTML('beforeend', chip(app.heardLabel));
   return e;
 };
 

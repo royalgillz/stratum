@@ -62,7 +62,7 @@ export function reportLine(r: ReportRow, now: number) {
   return [t('odds.reports.row', { level: r.level, sector: String.fromCharCode(65 + r.sector), what }),
     r.phones === 1 ? t('odds.reports.fromOne') : t('odds.reports.from', { n: r.phones }),
     t(r.public ? 'odds.reports.public' : 'odds.reports.family'),
-    min < 1 ? t('odds.reports.just') : t('odds.reports.since', { n: min })].join(' · ') + ' · LIVE';
+    min < 1 ? t('odds.reports.just') : t('odds.reports.since', { n: min })].join(' · ') + ` · ${app.heardLabel}`;
 }
 
 /** One ledger for the page's life (the design keeps no storage), fed by readings and packets. */
@@ -76,7 +76,7 @@ export function ledgerView(clock: () => number = Date.now) {
       if (r.tier) ledger.tier(tick(), r.tier, r.label); // NO HUM and calibrating carry no tier: the ledger keeps the last one
     },
     packet(d: Decoded, at = clock()) {
-      if (ledger.report(d)) d.public ? pub++ : family++;
+      if (ledger.report(d, app.heardLabel)) d.public ? pub++ : family++;
       if (d.type === TYPES.REPORT) heard.push({ d, at }); // shortcut: kept for the page's life, as the ledger's reports are
     },
     /** The odds of `level` being cut at tier `s`. */
@@ -98,7 +98,7 @@ export function ledgerView(clock: () => number = Date.now) {
       const label = this.odds(1, s).label;
       return `<p class="odds-cap">${esc(t('odds.caption', { tier: HEAD(s), label }))}${s === cur ? ` ${t('odds.now')}` : ''}</p>` +
         `<ul class="odds-rows">${LEVELS.map((l) => oddsRow(l, this.odds(l, s), l === mine)).join('')}</ul>` +
-        `<p class="muted">${t('odds.counts', { family, pub })}</p>`;
+        `<p class="muted">${t('odds.counts', { family, pub, label: app.heardLabel })}</p>`;
     },
   };
 }

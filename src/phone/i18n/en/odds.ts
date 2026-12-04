@@ -12,7 +12,7 @@ export default {
   evidence: '{cuts} of {events} observed events cut',
   evidenceOne: '{cuts} of 1 observed event cut',
   now: '(now)',
-  counts: 'Reports heard (LIVE): {family} from your family, {pub} public.',
+  counts: 'Reports heard ({label}): {family} from your family, {pub} public.',
   line: 'Level {level}: cut in {cuts} of {events} past {tier} events, odds {p}% · {label}',
   lineOne: 'Level {level}: cut in {cuts} of 1 past {tier} event, odds {p}% · {label}',
   lineNone: 'Level {level}: no data yet (needs reports from 3 phones)',

@@ -112,8 +112,9 @@ export function statusText(s: SendStatus) {
   const vars = { what: s.label, time: time(s.at) };
   const out = [t(s.type === TYPES.OK ? 'report.playedOk' : s.keys === 'family' ? 'report.playedFamily' : 'report.playedPublic', vars)];
   if (s.self) out.push(t(SELF[s.self]));
-  if (s.echo) out.push(t(s.echo.hops === 1 ? 'report.echo1' : 'report.echoN', { n: s.echo.hops, time: time(s.echo.at) }));
+  const label = app.heardLabel;
+  if (s.echo) out.push(t(s.echo.hops === 1 ? 'report.echo1' : 'report.echoN', { n: s.echo.hops, time: time(s.echo.at), label }));
   const r = replyTally(s.replies);
-  if (r.heard) out.push(t(`report.heard${r.heard === 1 ? '1' : 'N'}${s.type === TYPES.NEED ? 'Need' : ''}`, { n: r.heard, m: r.onWay }));
+  if (r.heard) out.push(t(`report.heard${r.heard === 1 ? '1' : 'N'}${s.type === TYPES.NEED ? 'Need' : ''}`, { n: r.heard, m: r.onWay, label }));
   return out.join(' ');
 }

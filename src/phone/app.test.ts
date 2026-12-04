@@ -714,9 +714,12 @@ describe('an app in memory (?memory) and the SIMULATED bridge (?bridge=), for th
     const bytes = await encode(await publicKeys(), { type: TYPES.REPORT, minute: Math.floor(Date.now() / 60000), nonce: 9, hops: 3, payload: { member: 1, code: 0x10, level: 3, sector: 1, flags: 0, value: 0 } });
     await one.app.send(bytes);
     expect(await heard).toMatchObject({ bytes, label: 'SIMULATED', decoded: { type: TYPES.REPORT, public: true } });
+    const { statusText } = await import('./send.ts'); // the second page's: every line about packets heard says SIMULATED
+    expect(statusText({ label: 'OK', type: TYPES.OK, keys: 'family', at: 0, echo: { hops: 1, at: 0 }, replies: [{ member: 2, code: 0 }] })).toMatch(/1 hop .* · SIMULATED\. .* · SIMULATED\.$/);
     expect(await one.app.playBuffer({ duration: 0.1 } as AudioBuffer)).toBe(false); // nor a clip
     await one.app.playCue([200]); // nor a tone
     one.app.bridgeTo(null);
     two.app.bridgeTo(null);
+    expect(two.app.heardLabel).toBe('LIVE');
   });
 });

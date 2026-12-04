@@ -43,7 +43,7 @@ export default {
   below: 'below',
   above: 'above',
   why: 'Why, at {time}: {what}',
-  reports: 'reports heard: {family} from your family, {pub} public · LIVE (anyone can send a public report)',
+  reports: 'reports heard: {family} from your family, {pub} public · {label} (anyone can send a public report)',
 
   // Status chips on the card.
   'chip.listening': 'Listening',
@@ -55,8 +55,8 @@ export default {
   'chip.noise': 'Channel noisy',
   chips: 'Status',
   relayIdle: 'Relaying starts when you tap Start listening.',
-  relayed: 'Passed on {n} messages this session · LIVE',
-  relayedOne: 'Passed on 1 message this session · LIVE',
+  relayed: 'Passed on {n} messages this session · {label}',
+  relayedOne: 'Passed on 1 message this session · {label}',
 
   // "Your level": the worst of four things this phone checks; never Safe while it cannot hear the hum.
   'level.title': 'Your level',
