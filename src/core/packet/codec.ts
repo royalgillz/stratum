@@ -7,8 +7,8 @@ export const TYPES = { OK: 0, NEED: 1, REPORT: 2, CODEBOOK: 3, GRID_ALERT: 4, HO
 export interface Payload {
   member: number; // 0–255
   code: number; // status or codebook code, 0–255
-  level: number; // 1–6 (4 bits)
-  sector: number; // within the level, 0–3 (4 bits)
+  level: number; // 4 bits: 1 to 6, or 0 with sector 0 for place 0, no place given (PKT-012)
+  sector: number; // 4 bits: within the level, 0 to 3; place (level - 1) x 4 + sector + 1
   flags: number; // bit 0 = power on
   value: number; // 0–65535
 }
