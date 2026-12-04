@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { bdi, CATALOGUES, setLang, t, time, uiLang } from './i18n.ts';
+import HOLLOW from './i18n/hollow.ts';
 
 const root = { lang: '', dir: '' };
 
@@ -14,6 +15,19 @@ describe('string layer', () => {
   it('has the eight English namespaces, one per screen, and starts in English', () => {
     expect(Object.keys(CATALOGUES.en).sort()).toEqual(['alerts', 'care', 'family', 'listen', 'odds', 'report', 'settings', 'shell']);
     expect(uiLang()).toBe('en');
+  });
+
+  it('merges the Hollow-only strings into their namespace, each key in one file only', () => {
+    const own = import.meta.glob<Record<string, string>>(['./i18n/*/*.ts', '!./i18n/*/*.hollow.ts'], { eager: true, import: 'default' });
+    const files = Object.entries(HOLLOW);
+    expect(files.map(([p]) => p).sort()).toEqual(['./en/care.hollow.ts', './en/listen.hollow.ts']);
+    for (const [path, strings] of files) {
+      const [, lang, ns] = path.match(/([^/]+)\/([^/.]+)\.hollow\.ts$/)!;
+      for (const [k, v] of Object.entries(strings)) {
+        expect(CATALOGUES[lang][ns][k], `${ns}.${k}`).toBe(v);
+        expect(own[`./i18n/${lang}/${ns}.ts`], `${ns}.${k} in both files`).not.toHaveProperty(k);
+      }
+    }
   });
 
   it('fills {name} from vars, leaves an unknown one as written, and fills a name used twice both times', () => {

@@ -124,10 +124,15 @@ const policy = (): Plugin => ({
   transformIndexHtml: { order: 'post', handler: async (html) => html.replace(/<head>/, `<head>\n  <meta http-equiv="Content-Security-Policy" content="${await csp(html)}" />`) },
 });
 
+/** The field build (--mode field) loads no Hollow-only strings: the phone's string layer imports ./i18n/hollow.ts, and
+ *  this alias gives it hollow.field.ts, which holds none (src/phone/i18n/hollow.ts). */
+export const FIELD_ALIAS = { find: /^\.\/i18n\/hollow\.ts$/, replacement: resolve('src/phone/i18n/hollow.field.ts') };
+
 // Multi-page: the home page, the phone page, the District 7 page, its coverage matrix and judge mode.
 // The spike pages are served by npm run dev only and never ship.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [offline(), policy()],
+  resolve: { alias: mode === 'field' ? [FIELD_ALIAS] : [] },
   define: { __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) },
   build: {
     rolldownOptions: {
@@ -142,4 +147,4 @@ export default defineConfig({
       { extends: true, test: { name: 'speed', include: ['**/speed.test.ts'], sequence: { groupOrder: 1 } } },
     ],
   },
-});
+}));

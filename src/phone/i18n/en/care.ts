@@ -26,16 +26,8 @@ export default {
   'why.gap': 'Some breaths seem to be missing.',
   'why.odd': 'This count looks wrong.',
 
-  // The Hollow's scripted fictional count: the only place the WHO-chart classifier runs (D-16).
-  anaTitle: "The story: Ana's count",
-  anaIntro: "In the fictional Hollow, Ana Reyes counts her two-year-old's breaths. The WHO chart this aid follows runs only on this scripted count, never on a live one.",
-  anaTry: "Try Ana's count (fictional)",
-  anaInputs: "Ana's child (fictional): {years} years {months} months, cough, no danger signs, {n} breaths counted in 60 s · SIMULATED",
-  rate: 'Rate: {n} breaths per minute (fast is {fast} or more at this age) · {label}',
-
   // The medicine request: who gets it and what it needs, before the button.
   needTo: 'Goes to: your family only, as about 3 s of sound. Anyone nearby hears the sound; only your family can read it.',
-  needReal: "This sends a real \"Medicine\" request for Ana's fictional child, with no count or colour: family phones within a few metres that are listening will show it.",
   needFamilyOk: 'Family: joined.',
   needFamilyNo: 'Family: none yet. Create or join one on the Family tab first.',
   where: 'Sends for level {level}, sector {sector} (change on the Report tab).',

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createDecoder, encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../src/core/packet/keys.ts';
 import { createModem } from '../src/audio/modem.ts';
-import { csp, patchGgwave } from '../vite.config.ts';
+import { csp, FIELD_ALIAS, patchGgwave } from '../vite.config.ts';
 
 describe('csp', () => {
   it('allows each inline script and style block by its hash, and nothing else inline', async () => {
@@ -46,4 +46,14 @@ describe('patchGgwave', () => {
     expect(heard).toHaveLength(1);
     expect(await createDecoder([fam], await publicKeys())(heard[0], Date.now())).toMatchObject({ type: TYPES.OK, payload: { member: 9, level: 5, sector: 2 } });
   }, 30_000);
+});
+
+describe('the field build', () => {
+  it('gives the phone string layer a Hollow catalogue with no strings in it', async () => {
+    const imported = readFileSync('src/phone/i18n.ts', 'utf8').match(/import HOLLOW from '([^']+)'/)![1];
+    expect(FIELD_ALIAS.find.test(imported)).toBe(true);
+    expect(FIELD_ALIAS.replacement.replaceAll('\\', '/')).toMatch(/src\/phone\/i18n\/hollow\.field\.ts$/);
+    expect((await import('../src/phone/i18n/hollow.field.ts')).default).toEqual({});
+    expect(Object.keys((await import('../src/phone/i18n/hollow.ts')).default).length).toBeGreaterThan(0); // what it leaves out
+  });
 });
