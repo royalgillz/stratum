@@ -149,6 +149,19 @@ describe('packet codec', () => {
       payload: { member: 7, code: 2, level: 5, sector: 3, flags: 1, value: 1234 },
     });
   });
+
+  // @spec PKT-012
+  it('returns place 0 (no place given) and the place numbers 1 to 24 as the level and sector sent', async () => {
+    const place = async (level: number, sector: number, nonce: number) =>
+      ok(await decoder()(await encode(A, pkt({ nonce, payload: { member: 7, code: 2, level, sector, flags: 0, value: 0 } })), now(MIN))).payload;
+    expect(await place(0, 0, 50)).toMatchObject({ level: 0, sector: 0 }); // place 0
+    for (const p of [1, 2, 4, 5, 24]) { // place (level - 1) x 4 + sector + 1
+      const level = Math.ceil(p / 4), sector = (p - 1) % 4;
+      expect((level - 1) * 4 + sector + 1).toBe(p);
+      expect(await place(level, sector, 50 + p)).toMatchObject({ level, sector });
+    }
+    expect(await place(9, 7, 90)).toMatchObject({ level: 9, sector: 7 }); // not a place: carried as sent, the caller shows none
+  });
 });
 
 describe('LEDGER_HEAD payload', () => {
