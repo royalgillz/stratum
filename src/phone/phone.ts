@@ -3,6 +3,7 @@
 // (src/phone/app.ts). Outside src/core.
 import { icon, type IconName } from '../shared/icons.ts';
 import { canNotify, canVibrate, isIphoneWeb, isStandalone } from '../shared/platform.ts';
+import { chip } from '../shared/tiercard.ts';
 import { familySeen, historyList, mountAlerts, NOTIFY_KEY, requestNotice } from './alerts.ts';
 import { $, app, offlineCopy, onUpdate, store, VERSION } from './app.ts';
 import { setLang, t } from './i18n.ts';
@@ -13,6 +14,11 @@ import { mountListen } from './screens/listen.ts';
 import { mountReport } from './screens/report.ts';
 
 setLang('en'); // the only catalogue so far; lang and dir on the page, before any screen draws
+
+// The page's own words (index.html): data-t gives an element its text, data-t-label its accessible name.
+for (const el of document.querySelectorAll<HTMLElement>('[data-t]')) el.innerHTML = t(el.dataset.t!);
+for (const el of document.querySelectorAll<HTMLElement>('[data-t-label]')) el.setAttribute('aria-label', t(el.dataset.tLabel!));
+$('.legend').innerHTML = t('shell.legend', { live: chip('LIVE'), replay: chip('REPLAY'), sim: chip('SIMULATED') });
 
 const screens: Record<string, (root: HTMLElement) => void> = {
   listen: mountListen,
@@ -113,16 +119,17 @@ if (store.get(FIRST_RUN) !== 'done') {
   const card = document.createElement('section');
   card.className = 'firstrun';
   card.setAttribute('aria-labelledby', 'firstRunTitle');
-  card.innerHTML = `<h3 id="firstRunTitle">New here?</h3>
-    <p>STRATUM hears the grid and tells your family you are OK. Sound only: no network needed. The Hollow is a fictional test city.</p>
+  const judge = (key: string) => `<a href="/src/district/judge.html">${t(key)}</a>`;
+  card.innerHTML = `<h3 id="firstRunTitle">${t('shell.firstRun.title')}</h3>
+    <p>${t('shell.firstRun.intro')}</p>
     ${iphoneTab ? `<div class="install">${install('h4', 'installTitle')}</div>` : ''}
     <ul>
-      <li>To hear the grid, play <a href="/src/district/judge.html">judge mode</a> nearby with Sound on, then tap Start listening.</li>
-      <li>To message, two phones type the same six family words on the Family tab.</li>
+      <li>${t('shell.firstRun.hear', { judge: judge('shell.firstRun.judge') })}</li>
+      <li>${t('shell.firstRun.message')}</li>
     </ul>
-    <p>Alone? Try the Care tab.</p>
-    <p class="wide">On a laptop? This page is for a phone held near the hum. Watch <a href="/src/district/judge.html">the 90-second story</a> here instead.</p>
-    <button id="firstRunOk">Got it</button>`;
+    <p>${t('shell.firstRun.alone')}</p>
+    <p class="wide">${t('shell.firstRun.laptop', { story: judge('shell.firstRun.story') })}</p>
+    <button id="firstRunOk">${t('shell.firstRun.ok')}</button>`;
   $('#tierCard').after(card);
   $('#firstRunOk').onclick = () => {
     store.set(FIRST_RUN, 'done');
@@ -173,15 +180,15 @@ fontOn.onchange = () => { store.set('stratum.font', fontOn.checked ? 'on' : null
 // says what stops where STRATUM runs: no buzz where the phone cannot buzz, and on an iPhone what a tab and the Home
 // Screen app do (3iC.5). In a Safari tab on an iPhone the way forward is the Home Screen app.
 const notifyBtn = $<HTMLButtonElement>('#notifyBtn');
-if (!canVibrate()) $('#noticeWhy').textContent = t(isIphoneWeb() ? (iphoneTab ? 'shell.notice.tab' : 'shell.notice.app') : 'shell.notice.noBuzz');
+$('#noticeWhy').textContent = t(canVibrate() ? 'shell.notice.buzz' : isIphoneWeb() ? (iphoneTab ? 'shell.notice.tab' : 'shell.notice.app') : 'shell.notice.noBuzz');
 function showNotify() {
   const can = canNotify(), on = can && store.get(NOTIFY_KEY) === 'on' && Notification.permission === 'granted';
   notifyBtn.hidden = !can;
-  notifyBtn.textContent = on ? 'Turn off the notice' : 'Turn on the notice';
+  notifyBtn.textContent = t(on ? 'shell.notice.turnOff' : 'shell.notice.turnOn');
   const state = $('#notifyState');
-  state.textContent = !can ? (iphoneTab ? t('shell.noticeIphoneTab') : 'This browser cannot show notices.')
-    : on ? 'On: a notice appears when this phone stops listening.'
-    : Notification.permission === 'denied' ? 'Notices are blocked for this site. Allow them in the browser settings, then tap again.' : 'Off.';
+  state.textContent = t(!can ? (iphoneTab ? 'shell.noticeIphoneTab' : 'shell.notice.cannot')
+    : on ? 'shell.notice.on'
+    : Notification.permission === 'denied' ? 'shell.notice.blocked' : 'shell.notice.off');
   if (!can && iphoneTab) state.insertAdjacentHTML('beforeend', ` <button data-settings="set-install">${t('shell.install.open')}</button>`);
 }
 notifyBtn.onclick = async () => {
@@ -196,13 +203,14 @@ notifyBtn.onclick = async () => {
 if (isIphoneWeb() && isStandalone()) $('#updateWhen').textContent = t('family.aboutUpdateApp');
 async function about() {
   const copy = await offlineCopy();
-  $('#version').textContent = `Version ${VERSION}, build ${copy?.build ?? 'not saved on this phone yet'}. ${copy?.ready ? 'Every file is saved: it works with no network.' : 'Not every file is saved yet: keep this page open online once.'}${iphoneTab ? ` ${t('shell.install.why7days')}` : ''}`;
+  $('#version').textContent = [t('shell.about.version', { version: VERSION, build: copy?.build ?? t('shell.about.unsaved') }),
+    t(copy?.ready ? 'shell.about.ready' : 'shell.about.notReady'), ...(iphoneTab ? [t('shell.install.why7days')] : [])].join(' ');
   const kept = isIphoneWeb() ? await navigator.storage?.persisted?.().catch(() => undefined) : undefined; // as before elsewhere
   $('#persist').hidden = kept === undefined;
   $('#persist').textContent = kept === undefined ? '' : t(kept ? 'family.persistYes' : 'family.persistNo');
   // Resource Timing sees what this page loaded; not the browser's own requests, extensions, or past its buffer.
   const away = performance.getEntriesByType('resource').filter((r) => /^https?:/.test(r.name) && new URL(r.name).origin !== location.origin).length;
-  $('#egress').textContent = `${away} request${away === 1 ? '' : 's'} left this site since this page opened · LIVE. Counted by this page (Resource Timing): it cannot see the browser's own requests or those of extensions.`;
+  $('#egress').textContent = t(away === 1 ? 'shell.about.egress1' : 'shell.about.egress', { n: away });
 }
 performance.setResourceTimingBufferSize?.(1000);
 
@@ -213,7 +221,7 @@ $('#offlineChip').insertAdjacentHTML('afterbegin', icon('offline', 16));
 void onUpdate((apply) => {
   $('#updateBar').hidden = false;
   $('#updateBtn').onclick = apply;
-  $('#alertSoon').textContent = 'New version ready. Tap Update to switch.'; // the app's one polite voice
+  $('#alertSoon').textContent = t('shell.updateSay'); // the app's one polite voice
 });
 
 // The send status (Report) leaves its sticky spot a few seconds after each change (report.css), so at 200% zoom it stops

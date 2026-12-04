@@ -24,7 +24,7 @@ test.beforeAll(async () => {
       const text = () => new TextDecoder().decode(body as Uint8Array);
       // The second build: a new worker (its own cache) and a phone page that says which build it is.
       if (next && path === '/sw.js') body = text().replace(/const CACHE = 'stratum-[0-9a-f]+'/, "const CACHE = 'stratum-nextbuild000'");
-      if (next && path === '/src/phone/') body = text().replace('<title>STRATUM phone</title>', '<title>STRATUM phone, next build</title>');
+      if (next && path === '/src/phone/') body = text().replace(/<title[^>]*><\/title>/, '<title>STRATUM phone, next build</title>'); // a title with no data-t stays as served
       const type = path.endsWith('/') ? 'text/html' : TYPE[path.match(/\.[a-z0-9]+$/)?.[0] ?? ''] ?? 'application/octet-stream';
       const send = () => res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }).end(body);
       // A slow phone: the new build's precache takes seconds, so a page can load while it is still installing.

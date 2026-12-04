@@ -1,5 +1,54 @@
-// English strings for the app bar, the tabs, the first-run card and the Update prompt: name -> text, where {name} marks a value t() fills in (src/phone/i18n.ts).
+// English strings for the page around the screens (the app bar, the tabs, the Settings sheet, the first-run card and
+// the Update prompt): name -> text, where {name} marks a value t() fills in (src/phone/i18n.ts).
 export default {
+  // The page (src/phone/index.html, data-t and data-t-label, filled by phone.ts): its title, the app bar, the Update
+  // bar, the alert banner's name and Seen, the tab bar and the Settings sheet.
+  title: 'STRATUM phone',
+  offline: 'Ready offline',
+  settings: 'Settings',
+  close: 'Close settings',
+  updateReady: 'New version ready: it runs after you tap Update.',
+  update: 'Update',
+  updateSay: 'New version ready. Tap Update to switch.',
+  alert: 'Alert',
+  seen: 'Seen',
+  screens: 'Screens',
+  'tab.listen': 'Listen',
+  'tab.report': 'Report',
+  'tab.family': 'Family',
+  'tab.ledger': 'Odds',
+  'tab.care': 'Care',
+  'display.title': 'Display',
+  'display.night': 'Night colours',
+  'display.nightWhy': 'A black screen with dimmer text, for a dark room. The tier words and colours stay the same.',
+  'display.font': 'Readable font',
+  'display.fontWhy': 'Atkinson Hyperlegible, a typeface made for low vision. Latin letters only.',
+  'notice.title': 'When listening stops',
+  'notice.buzz': 'A phone browser stops the microphone when the screen turns off or another app is in front. STRATUM can then put a notice on this phone, with its own buzz, so you know it is not listening. Tap the notice to come back. Your browser asks for permission first.',
+  'notice.turnOn': 'Turn on the notice',
+  'notice.turnOff': 'Turn off the notice',
+  'notice.on': 'On: a notice appears when this phone stops listening.',
+  'notice.off': 'Off.',
+  'notice.blocked': 'Notices are blocked for this site. Allow them in the browser settings, then tap again.',
+  'notice.cannot': 'This browser cannot show notices.',
+  history: 'Alerts so far',
+  'about.title': 'About STRATUM',
+  'about.version': 'Version {version}, build {build}.',
+  'about.unsaved': 'not saved on this phone yet',
+  'about.ready': 'Every file is saved: it works with no network.',
+  'about.notReady': 'Not every file is saved yet: keep this page open online once.',
+  // Resource Timing: what this page loaded.
+  'about.egress': "{n} requests left this site since this page opened · LIVE. Counted by this page (Resource Timing): it cannot see the browser's own requests or those of extensions.",
+  'about.egress1': "1 request left this site since this page opened · LIVE. Counted by this page (Resource Timing): it cannot see the browser's own requests or those of extensions.",
+  'about.updates': 'Updates:',
+  'about.updateWhen': 'STRATUM keeps running the copy saved on this phone until you tap Update, or until every STRATUM tab has closed.',
+  'about.trust': 'The first visit and an update still trust whoever serves this site; signed releases and an installable app (planned) cover more.',
+  // The first-run card on Listen (its Hollow lines are in shell.hollow.ts).
+  'firstRun.title': 'New here?',
+  'firstRun.message': 'To message, two phones type the same six family words on the Family tab.',
+  'firstRun.alone': 'Alone? Try the Care tab.',
+  'firstRun.ok': 'Got it',
+
   // The Add to Home Screen guidance on an iPhone or iPad in a Safari tab: in the first-run card and a Settings row (3iC.1).
   'install.title': 'Add STRATUM to your Home Screen',
   'install.how': 'Tap Share, then Add to Home Screen, then open STRATUM from its icon.',

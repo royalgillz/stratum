@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>STRATUM phone</title>
+  <title data-t="shell.title"></title>
   <link rel="icon" href="/mark.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <meta name="theme-color" content="#1a4fa0" media="(prefers-color-scheme: light)" />
@@ -20,31 +20,31 @@
 <body>
   <!-- App bar (phone.ts): the tab's name, the offline chip once every file is saved, and Settings. -->
   <header class="appbar">
-    <h1><img src="/mark.svg" alt="" width="28" height="28" /><span class="sr-only">STRATUM: </span><span id="tabName">Listen</span></h1>
-    <span id="offlineChip" class="chip" hidden>Ready offline</span>
-    <button id="settingsBtn" class="iconbtn" aria-haspopup="dialog" aria-controls="settings"><span>Settings</span></button>
+    <h1><img src="/mark.svg" alt="" width="28" height="28" /><span class="sr-only">STRATUM: </span><span id="tabName"></span></h1>
+    <span id="offlineChip" class="chip" data-t="shell.offline" hidden></span>
+    <button id="settingsBtn" class="iconbtn" aria-haspopup="dialog" aria-controls="settings"><span data-t="shell.settings"></span></button>
   </header>
   <div id="updateBar" class="updatebar" hidden>
-    <p>New version ready: it runs after you tap Update.</p>
-    <button id="updateBtn">Update</button>
+    <p data-t="shell.updateReady"></p>
+    <button id="updateBtn" data-t="shell.update"></button>
   </div>
   <!-- One alert surface (src/phone/alerts.ts): AMBER, RED and a fan stop, kept until Seen; RED and a fan stop buzz and
        flash again every 30 s until then. An alert that ended unseen stays as a line of history until Seen. -->
-  <section id="alertBanner" class="banner" aria-label="Alert" hidden>
+  <section id="alertBanner" class="banner" data-t-label="shell.alert" hidden>
     <p id="alertBannerText"></p>
-    <button id="seenBtn">Seen</button>
+    <button id="seenBtn" data-t="shell.seen"></button>
     <p id="alertBannerWhen" class="muted"></p>
   </section>
   <div id="flash" aria-hidden="true"></div>
 
   <!-- One tab per screen, drawn at the bottom; before the screens in the page, so Tab goes from a tab into its
        screen (WAI-ARIA tabs). phone.ts puts each icon above its label. -->
-  <nav class="tabs" role="tablist" aria-label="Screens">
-    <button role="tab" id="tab-listen" aria-controls="screen-listen" data-screen="listen" data-icon="listen"><span class="tab-label">Listen</span></button>
-    <button role="tab" id="tab-report" aria-controls="screen-report" data-screen="report" data-icon="report"><span class="tab-label">Report</span></button>
-    <button role="tab" id="tab-family" aria-controls="screen-family" data-screen="family" data-icon="family"><span class="tab-label">Family</span><span id="familyBadge" class="badge" hidden></span></button>
-    <button role="tab" id="tab-ledger" aria-controls="screen-ledger" data-screen="ledger" data-icon="odds"><span class="tab-label">Odds</span></button>
-    <button role="tab" id="tab-care" aria-controls="screen-care" data-screen="care" data-icon="care"><span class="tab-label">Care</span></button>
+  <nav class="tabs" role="tablist" data-t-label="shell.screens">
+    <button role="tab" id="tab-listen" aria-controls="screen-listen" data-screen="listen" data-icon="listen"><span class="tab-label" data-t="shell.tab.listen"></span></button>
+    <button role="tab" id="tab-report" aria-controls="screen-report" data-screen="report" data-icon="report"><span class="tab-label" data-t="shell.tab.report"></span></button>
+    <button role="tab" id="tab-family" aria-controls="screen-family" data-screen="family" data-icon="family"><span class="tab-label" data-t="shell.tab.family"></span><span id="familyBadge" class="badge" hidden></span></button>
+    <button role="tab" id="tab-ledger" aria-controls="screen-ledger" data-screen="ledger" data-icon="odds"><span class="tab-label" data-t="shell.tab.ledger"></span></button>
+    <button role="tab" id="tab-care" aria-controls="screen-care" data-screen="care" data-icon="care"><span class="tab-label" data-t="shell.tab.care"></span></button>
   </nav>
 
   <main>
@@ -56,7 +56,7 @@
   </main>
 
   <dialog id="settings" class="sheet" aria-labelledby="settings-title">
-    <div class="sheet-head"><h2 id="settings-title">Settings</h2><button id="settingsClose" class="iconbtn" aria-label="Close settings"></button></div>
+    <div class="sheet-head"><h2 id="settings-title" data-t="shell.settings"></h2><button id="settingsClose" class="iconbtn" data-t-label="shell.close"></button></div>
     <!-- Add to Home Screen (phone.ts): first, on an iPhone or iPad in a Safari tab only. -->
     <section id="set-install" aria-labelledby="set-install-title" tabindex="-1" hidden></section>
     <!-- Slots, each filled and shown by the part of the app that owns it: the language, setup (the profile, run it
@@ -68,32 +68,32 @@
     <section id="set-send" hidden></section>
     <section id="set-protect" hidden></section>
     <section aria-labelledby="set-display-title">
-      <h3 id="set-display-title">Display</h3>
-      <label class="check"><input type="checkbox" id="nightOn" /> Night colours</label>
-      <p class="muted">A black screen with dimmer text, for a dark room. The tier words and colours stay the same.</p>
+      <h3 id="set-display-title" data-t="shell.display.title"></h3>
+      <label class="check"><input type="checkbox" id="nightOn" /> <span data-t="shell.display.night"></span></label>
+      <p class="muted" data-t="shell.display.nightWhy"></p>
       <div id="fontRow">
-        <label class="check"><input type="checkbox" id="fontOn" /> Readable font</label>
-        <p class="muted">Atkinson Hyperlegible, a typeface made for low vision. Latin letters only.</p>
+        <label class="check"><input type="checkbox" id="fontOn" /> <span data-t="shell.display.font"></span></label>
+        <p class="muted" data-t="shell.display.fontWhy"></p>
       </div>
     </section>
     <section aria-labelledby="set-notice-title">
-      <h3 id="set-notice-title">When listening stops</h3>
-      <p id="noticeWhy" class="instr">A phone browser stops the microphone when the screen turns off or another app is in front. STRATUM can then put a notice on this phone, with its own buzz, so you know it is not listening. Tap the notice to come back. Your browser asks for permission first.</p>
-      <button id="notifyBtn">Turn on the notice</button>
+      <h3 id="set-notice-title" data-t="shell.notice.title"></h3>
+      <p id="noticeWhy" class="instr"></p>
+      <button id="notifyBtn"></button>
       <p id="notifyState" class="muted"></p>
     </section>
     <section aria-labelledby="set-history-title">
-      <h3 id="set-history-title">Alerts so far</h3>
+      <h3 id="set-history-title" data-t="shell.history"></h3>
       <ul id="alertLog" class="list"></ul>
     </section>
     <section id="set-about" aria-labelledby="set-about-title">
-      <h3 id="set-about-title">About STRATUM</h3>
+      <h3 id="set-about-title" data-t="shell.about.title"></h3>
       <p id="version"></p>
       <p id="persist" hidden></p>
       <p id="egress"></p>
-      <p class="legend"><span class="chip live">LIVE</span> measured on this phone, <span class="chip replay">REPLAY</span> real recordings played back, <span class="chip sim">SIMULATED</span> from the model of the Hollow.</p>
-      <p class="muted">Updates: <span id="updateWhen">STRATUM keeps running the copy saved on this phone until you tap Update, or until every STRATUM tab has closed.</span> The first visit and an update still trust whoever serves this site; signed releases and an installable app (planned) cover more.</p>
-      <p><a class="home-link" href="/">STRATUM home: the story, District 7 and the evidence</a></p>
+      <p class="legend"></p>
+      <p class="muted"><span data-t="shell.about.updates"></span> <span id="updateWhen" data-t="shell.about.updateWhen"></span> <span data-t="shell.about.trust"></span></p>
+      <p><a class="home-link" href="/" data-t="shell.home"></a></p>
     </section>
     <!-- Remove everything (vault.ts, filled by the Family screen): last, so no one passes it on the way to a setting. -->
     <section id="set-wipe" hidden></section>
