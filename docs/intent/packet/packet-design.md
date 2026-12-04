@@ -30,7 +30,9 @@ The codec is pure. Randomness (nonce, key words) and the current time come in fr
 
 **M** is the full Unix minute as 4 bytes, big-endian. Only its low 16 bits travel. Because the full minute is bound into the tag, keystream and MAC, a packet replayed after the 16-bit counter wraps (about 45 days) resolves to a different minute and fails the MAC.
 
-The payload is 6 bytes: member (1), status or codebook code (1), level 1–6 in the high 4 bits and sector within the level 0–3 in the low 4 bits (1), flags with bit 0 = power on (1), and a big-endian value (2). Adapters map level and sector to the `World.sectors` index as (level − 1) × 4 + sector.
+The payload is 6 bytes: member (1), status or codebook code (1), the place: level in the high 4 bits and sector in the low 4 bits (1), flags with bit 0 = power on (1), and a big-endian value (2). Adapters map level and sector to the `World.sectors` index as (level − 1) × 4 + sector.
+
+**Places.** Place 0, level 0 with sector 0, means the sender gave no place: a reply sent with no place chosen, or a phone that does not use places (they are optional in shelter mode). Places 1 to 24 are level 1 to 6 by sector 0 to 3 within the level, place (level − 1) × 4 + sector + 1, so District 7's levels and sectors and a shelter's own list of up to 24 places (named on the staff board, or by a family) go on air in the same bits. The codec carries the 4-bit values as sent (0 to 15 each); a value outside these places (level 7 to 15, sector 4 to 15, or level 0 with a sector) is damaged or made up, and the caller shows it as no place at all.
 
 ### Packet types: the one registry
 

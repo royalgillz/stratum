@@ -29,6 +29,8 @@ Each row holds the number of packets and the **newest** packet minute (the sende
 
 **Age and STALE.** `age` is the current minute minus `newest`, at least 0 (a packet may be dated up to 2 minutes ahead). A row is **stale** once `age` reaches `STALE_AFTER` = 60 minutes: nobody has sent the claim again for an hour, so the place may have changed. A stale row stays listed; the page prints when it was last heard and its counts as "at least N", because whatever happened since was not heard.
 
+**Place not given.** A report packet at place 0 (level 0, sector 0: the sender gave no place, packet design) names no place, so it forms no row of its own. It still counts in its claim's **site total**: the claim's packets at every place together, so a staff board that lists places sees the reports that named none.
+
 Rows are ordered newest first; equal minutes by type, code, level, then sector, ascending, so the order never depends on arrival.
 
 ## Interface
