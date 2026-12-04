@@ -21,6 +21,9 @@ const PAGES: [string, (page: Page) => Promise<void>][] = [
     await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/, { timeout: 10_000 });
   }],
   ['/src/district/coverage.html', async (page) => { await expect(page.locator('#matrix > li')).toHaveCount(15, { timeout: 15_000 }); }],
+  // Placeholders until the staff board (4F.1) and the trainer demo (4F.3) replace them, with how each is used.
+  ['/src/board/', async (page) => { await expect(page.getByRole('heading', { name: 'STRATUM staff board' })).toBeVisible(); }],
+  ['/src/board/trainer.html', async (page) => { await expect(page.getByRole('heading', { name: 'STRATUM trainer demo' })).toBeVisible(); }],
 ];
 
 const LISTENS = '/src/phone/'; // taps Start listening

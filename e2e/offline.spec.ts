@@ -69,6 +69,13 @@ test('judge mode offline after one visit: the story plays', async ({ page }) => 
   await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/, { timeout: 10_000 });
 });
 
+test('the staff board and the trainer demo offline after one visit', async ({ page }) => {
+  await reloadOffline(page, '/src/board/');
+  await expect(page.getByRole('heading', { name: 'STRATUM staff board' })).toBeVisible();
+  await page.goto('/src/board/trainer.html', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'STRATUM trainer demo' })).toBeVisible();
+});
+
 test('a network that connects but never answers: the saved page opens at once, from the cache', async ({ page, context, browserName }) => {
   // Playwright's routing works through a service worker only in Chromium: in WebKit the unanswered route holds the reload.
   test.skip(browserName !== 'chromium', "Playwright's network routing past a service worker is Chromium only");
@@ -99,7 +106,7 @@ test('an update keeps only the newest older cache, and the new copy wins over th
 });
 
 test('the manifest is linked from every page and Chrome can install from it', async ({ page, request }) => {
-  for (const path of ['/', '/src/phone/', '/src/district/', '/src/district/judge.html', '/src/district/coverage.html']) {
+  for (const path of ['/', '/src/phone/', '/src/district/', '/src/district/judge.html', '/src/district/coverage.html', '/src/board/', '/src/board/trainer.html']) {
     await page.goto(path, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('link[rel=manifest]')).toHaveAttribute('href', '/manifest.webmanifest');
   }
