@@ -17,4 +17,4 @@ declare module 'node:path' {
 declare module 'node:util' {
   export function parseArgs<T>(config: { options: Record<string, { type: 'string' | 'boolean'; default?: string | boolean }> }): { values: T };
 }
-declare const process: { exit(code: number): never };
+declare const process: { exit(code: number): never; platform: string };

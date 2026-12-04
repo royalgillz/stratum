@@ -12,6 +12,15 @@ export type Api = 'mediaDevices' | 'AudioContext' | 'Notification';
 /** Playwright's `test` with `apis`: which of those this project's browser has, probed once per worker on a page of a
  *  secure origin with the project's mobile and touch settings (WebKit drops Notification on a mobile page). */
 export const test = base.extend<object, { apis: Record<Api, boolean> }>({
+  // WebKit on a Mac moves Tab only between text fields unless Option is held (or Full Keyboard Access is on), as Safari
+  // does there; a keyboard user on a Mac presses Option+Tab, so these tests do too.
+  page: async ({ page, browserName }, use) => {
+    if (browserName === 'webkit' && process.platform === 'darwin') {
+      const press = page.keyboard.press.bind(page.keyboard);
+      page.keyboard.press = (key, options) => press(/^(Shift\+)?Tab$/.test(key) ? `Alt+${key}` : key, options);
+    }
+    await use(page);
+  },
   apis: [async ({ browser }, use, info) => {
     const { isMobile, hasTouch } = info.project.use;
     // No permissions: a spec's test.use({ permissions }) reaches this context too, and WebKit refuses clipboard-write.

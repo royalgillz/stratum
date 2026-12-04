@@ -1,6 +1,6 @@
 // The home page (index.html) on every viewport.
-import { expect, test, type Page } from '@playwright/test';
-import { expectQr, expectSoundLayout } from './layout.ts';
+import { expect, type Page } from '@playwright/test';
+import { expectQr, expectSoundLayout, test } from './layout.ts';
 
 const tier = (page: Page) => page.locator('#hp .tiercard');
 /** Block links (not inline text links) must be 44 px tall too: the layout check exempts every link. */

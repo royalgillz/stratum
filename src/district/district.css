@@ -7,6 +7,7 @@ body { max-width: 110rem; }
 :is(a[href], button, input, select, summary, [tabindex]), #maps { scroll-margin-top: calc(var(--bar-h, 8rem) + 16px); }
 .bar :is(button, input, select) { scroll-margin-top: 0; }
 input, select { font: inherit; min-height: 44px; padding: 0 8px; color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; }
+select { height: max(44px, 2.2em); } /* Safari on a Mac resets a styled select's min-height to 15 px and keeps its height */
 #seed { width: 5.5em; }
 #words { display: block; width: 100%; max-width: 32rem; margin: 4px 0; }
 /* Pressed is a filled button (a mode switch, not focus); focus is an outline outside it, so a focused pressed button shows both. */

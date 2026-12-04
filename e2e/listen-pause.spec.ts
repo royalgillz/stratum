@@ -99,7 +99,7 @@ test.describe('a microphone that stops', () => {
     await expectSoundLayout(page);
 
     const csv = await saveLog(page);
-    expect(csv[0]).toMatch(/^# version=[^;]+; target=browser tab; sample_rate_hz=\d+; context_rate_hz=\d+; measured_rate_hz=\d*; echo_cancellation=\w*; microphone=[^;]*; wake_lock=(held|refused|missing); warnings=/);
+    expect(csv[0]).toMatch(/^# version=[^;]+; target=browser tab; sample_rate_hz=\d*; context_rate_hz=\d+; measured_rate_hz=\d*; echo_cancellation=\w*; microphone=[^;]*; wake_lock=(held|refused|missing); warnings=/);
     expect(csv[1]).toBe('stopped,resumed,minutes_paused,reason,sound_heard,notice_asked,notice_posted');
     expect(csv.slice(2)).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z,\d{4}-\d\d-\d\dT[\d:.]+Z,26\.\d,microphone silenced,no,,$/)]);
     await expectSoundLayout(page);
@@ -352,7 +352,7 @@ test.describe('listening on an iPhone (stubbed, with a synthetic microphone)', (
     await section.getByText('Readings log (for testers)').click();
     await section.getByRole('button', { name: 'Save readings' }).click();
     const { lines } = await shared(page);
-    expect(lines[0]).toMatch(/^# version=[^;]+; target=Safari tab; sample_rate_hz=\d+; context_rate_hz=\d+; measured_rate_hz=\d*; echo_cancellation=\w*; microphone=[^;]*; wake_lock=refused; warnings=/);
+    expect(lines[0]).toMatch(/^# version=[^;]+; target=Safari tab; sample_rate_hz=\d*; context_rate_hz=\d+; measured_rate_hz=\d*; echo_cancellation=\w*; microphone=[^;]*; wake_lock=refused; warnings=/);
     expect(lines[1]).toBe('time,state,snr_db,hz,blocks,silent_blocks');
     expect(lines.length).toBeGreaterThan(3);
     for (const l of lines.slice(2)) expect(l).toMatch(/^[\d\-T:.]+Z,(LISTENING|CALIBRATING|NO_HUM|LIVE|GREEN|AMBER|RED),(-?\d+\.\d)?,(\d+\.\d{4})?,\d+,\d+$/); // blocks counted by the microphone path

@@ -191,7 +191,7 @@ test.describe('phone page', () => {
   }
 
   for (const [name, setup, says, apis] of [
-    ['refused', () => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError')); }, 'Microphone permission was refused', ['mediaDevices']],
+    ['refused', () => { MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError')); }, 'Microphone permission was refused', ['mediaDevices']],
     ['not https', () => { Object.defineProperty(navigator, 'mediaDevices', { value: undefined }); }, 'must be opened over https', []],
     ['worklet gone after an update', () => { AudioWorklet.prototype.addModule = () => Promise.reject(new DOMException('Unable to load a worklet', 'AbortError')); }, 'STRATUM was updated: reload the page to listen.', ['mediaDevices', 'AudioContext']],
   ] as const satisfies readonly (readonly [string, () => void, string, readonly Api[]])[]) test.describe(() => {

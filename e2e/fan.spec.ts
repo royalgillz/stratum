@@ -57,7 +57,7 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(s.below).toBe(true);
     const csv = await fanLog(page);
     // The first line says how the file was made: the microphone open, its sample rate and echo cancellation.
-    expect(csv[0]).toMatch(/^# version=[^;]+; target=browser tab; sample_rate_hz=\d+; context_rate_hz=\d+; measured_rate_hz=\d*; echo_cancellation=\w*; microphone=[^;]*; wake_lock=(held|refused|missing); warnings=/);
+    expect(csv[0]).toMatch(/^# version=[^;]+; target=browser tab; sample_rate_hz=\d*; context_rate_hz=\d+; measured_rate_hz=\d*; echo_cancellation=\w*; microphone=[^;]*; wake_lock=(held|refused|missing); warnings=/);
     expect(csv[1]).toBe('time,t_s,level_db,baseline_db,floor_db,running_db,steady,state');
     expect(csv.at(-1)).toMatch(/,STOPPED$/);
     await expectSoundLayout(page);

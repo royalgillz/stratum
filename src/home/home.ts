@@ -23,7 +23,9 @@ hp.innerHTML = `<p class="hp-top"><span>Listening</span><span>Level 5</span></p>
 const card = hp.querySelector<HTMLElement>('.tiercard')!, word = card.querySelector('.tc-word')!, action = card.querySelector('.tc-action')!;
 const hand = hp.querySelector<SVGElement>('.g-needle')!, reading = hp.querySelector('.gauge-text')!, inbox = hp.querySelector('.hp-inbox')!;
 
+let shown = FRAMES[0]!;
 function draw(f: (typeof FRAMES)[number]) {
+  shown = f;
   card.dataset.tier = f.tier;
   word.innerHTML = `<span class="tc-glyph" aria-hidden="true">${GLYPH[f.tier]}</span> ${f.tier}`;
   action.textContent = f.action;
@@ -31,6 +33,21 @@ function draw(f: (typeof FRAMES)[number]) {
   reading.textContent = `${-f.mHz} mHz below normal · SIMULATED`;
   inbox.innerHTML = f.ok ? `<span class="arrive">${icon('ok', 20)} I am OK · Ana's mother, level 3</span>` : 'No messages yet';
 }
+
+/** The phone keeps the height of its tallest frame, so the page below never moves, however a system font wraps a line. */
+function hold() {
+  const was = shown;
+  hand.style.transition = 'none'; // measuring draws every frame: the needle must not swing for it
+  hp.style.minHeight = '';
+  let h = 0;
+  for (const f of FRAMES) { draw(f); h = Math.max(h, hp.offsetHeight); }
+  draw(was);
+  void hp.offsetHeight; // apply the current frame before the needle's transition returns
+  hand.style.transition = '';
+  hp.style.minHeight = `${h}px`;
+}
+hold();
+addEventListener('resize', hold);
 
 let at = 0, timer = 0, stopped = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const play = () => {

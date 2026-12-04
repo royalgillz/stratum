@@ -457,7 +457,7 @@ test.describe('District 7 page', () => {
     expect(cut).toEqual({ fill: 'rgb(238, 238, 238)', sump: 'rgb(238, 238, 238)', says: '0%' }); // light text, and the sump bar outlined to match
     await page.getByRole('button', { name: 'Pause' }).click();
     for (const el of [page.getByRole('heading', { name: 'District 7', level: 1 }), page.locator('#act'), page.locator('#clock'),
-      page.locator('#map-directorate .axis', { hasText: 'L6' }), page.locator('.legend'), page.locator('#map-directorate g.cell text').first(),
+      page.locator('#map-directorate .axis', { hasText: 'L6' }), page.locator('.legend'), page.locator('#map-directorate g.cell text:not(.w)').first(),
       page.locator('#metrics tr').first(), page.getByRole('button', { name: 'Directorate rule' })]) await expect(el).toBeVisible();
 
     await page.getByRole('button', { name: 'STRATUM rule' }).focus();

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { expectSoundLayout } from './layout.ts';
+import { expect, type Page } from '@playwright/test';
+import { expectSoundLayout, test } from './layout.ts';
 
 /** Keeps the app (whatever subscribes to 'reading') on window, so test readings and packets go through the real event
  *  path; `level`: the level chosen on the Report tab, as kept on the phone. */
