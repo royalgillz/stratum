@@ -47,8 +47,11 @@ export function setLang(code: string, root: { lang: string; dir: string } = docu
   if (code in PSEUDO) CATALOGUES[(code = PSEUDO[code])] ??= pseudoAll(CATALOGUES.en);
   lang = code in CATALOGUES ? code : 'en';
   root.lang = lang;
-  root.dir = RTL.has(new Intl.Locale(lang).maximize().script ?? '') ? 'rtl' : 'ltr';
+  root.dir = dirOf(lang);
 }
+
+/** Which way a language reads, from its script. */
+export const dirOf = (code: string): 'ltr' | 'rtl' => (RTL.has(new Intl.Locale(code).maximize().script ?? '') ? 'rtl' : 'ltr');
 
 /** The string for `key` ("namespace.name") in the UI language, each {name} filled from `vars`. A key missing there
  *  falls back to English, then to the key itself, so a gap shows on screen and in tests instead of a blank. */
