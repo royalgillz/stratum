@@ -254,6 +254,15 @@ function fire(c: Cue | null) {
   if (c.say) say(c.say, c.urgent);
 }
 
+/** Turns the "STRATUM is not listening" notice on, from a tap (Settings, and setup in 4A): the browser asks the user,
+ *  and "on" is kept once it allows. True when the notice is on; false where the browser cannot show notices or the user
+ *  said no. */
+export async function requestNotice() {
+  if (!canNotify() || (await Notification.requestPermission()) !== 'granted') return false;
+  store.set(NOTIFY_KEY, 'on');
+  return true;
+}
+
 /** The "STRATUM is not listening" notice: on while the page is hidden and not listening, if the user turned it on in
  *  Settings and the browser allows it; closed on listening again. A tap brings the app back (sw.js). */
 let notice: Notification | undefined, queue = Promise.resolve();

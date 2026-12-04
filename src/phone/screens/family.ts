@@ -157,6 +157,12 @@ function pinForm(box: HTMLElement, done: () => void) {
   };
 }
 
+/** Joins the family the six words name, as Join on this screen does (and setup, 4A): null once joined, else what is
+ *  wrong with the words, in the UI language. The words show on this screen only after its own Create or Join. */
+export const joinFamily = (words: string) => app.join(words);
+/** Starts a new family from six fresh random words, as Create on this screen does; then app.familyWords holds them. */
+export const createFamily = () => joinFamily(generateWords(random(9)).join(' '));
+
 export function mountFamily(root: HTMLElement) {
   root.innerHTML = `
     <h2>${t('family.title')}</h2>
@@ -210,7 +216,7 @@ export function mountFamily(root: HTMLElement) {
           <button id="join">${t('family.join')}</button><p class="err" role="alert"></p>
         </form>
       </section>`;
-      $<HTMLButtonElement>('#create', box).onclick = () => void join(generateWords(random(9)).join(' '));
+      $<HTMLButtonElement>('#create', box).onclick = () => void join();
       $<HTMLFormElement>('#joinForm', box).onsubmit = (ev) => {
         ev.preventDefault();
         void join($<HTMLInputElement>('#words', box).value);
@@ -246,9 +252,10 @@ export function mountFamily(root: HTMLElement) {
     if (had) ($('#showWords', box) ?? $('#boardTitle', root)).focus();
   }
 
-  async function join(words: string) {
+  /** Create (no words) or Join (the words typed). */
+  async function join(words?: string) {
     fresh = true;
-    const err = await app.join(words);
+    const err = await (words === undefined ? createFamily() : joinFamily(words));
     fresh = false;
     if (!err) return;
     // Only the message changes: the typed words stay, so one typo is fixed without retyping six words.

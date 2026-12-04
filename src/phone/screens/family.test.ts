@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { app, clock } from '../app.ts';
-import { time } from '../i18n.ts';
+import { t, time } from '../i18n.ts';
 import { digestPayload, TYPES, type Decoded } from '../../core/packet/codec.ts';
-import { boardRows, heardFrom, inboxLine, keepsFor, ledgerLine, power, replyLine, replyRef, says } from './family.ts';
+import { boardRows, createFamily, heardFrom, inboxLine, joinFamily, keepsFor, ledgerLine, power, replyLine, replyRef, says } from './family.ts';
 
 import { STORES } from '../vault.ts';
 
@@ -143,5 +143,21 @@ describe('what this phone keeps', () => {
     expect(keepsFor(app.stores.get('stratum.secret')!)).toMatch(/: until you remove everything$/); // nothing else changes it
     expect(keepsFor({ key: 'idb:x/y', holds: 'Plain words from another screen', maxAgeMs: 86_400_000 / 2, on: { hollow: true, shelter: false } })).toBe('Plain words from another screen: up to 12 hours');
     expect(app.stores.get('stratum.member')).toBeDefined();
+  });
+});
+
+// The setup seam (4A): setup creates or joins a family through the same calls as this screen's Create and Join.
+describe('createFamily and joinFamily', () => {
+  it('create joins a new family of six words; join takes six words, and says what is wrong with others', async () => {
+    expect(await createFamily()).toBeNull();
+    const words = app.familyWords!;
+    expect(words.split(' ')).toHaveLength(6);
+    app.leave();
+    expect(await joinFamily(` ${words.toUpperCase()} `)).toBeNull();
+    expect([app.family?.id, app.familyWords]).toEqual(['family', words]);
+    expect(await joinFamily('abandon ability')).toBe(t('family.wordCount'));
+    expect(await joinFamily('abandon ability able about above xyzzy')).toMatch(/xyzzy/);
+    expect(app.familyWords).toBe(words); // a wrong try keeps the family
+    app.leave();
   });
 });

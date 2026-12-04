@@ -3,7 +3,7 @@
 // (src/phone/app.ts). Outside src/core.
 import { icon, type IconName } from '../shared/icons.ts';
 import { canNotify, canVibrate, isIphoneWeb, isStandalone } from '../shared/platform.ts';
-import { familySeen, historyList, mountAlerts, NOTIFY_KEY } from './alerts.ts';
+import { familySeen, historyList, mountAlerts, NOTIFY_KEY, requestNotice } from './alerts.ts';
 import { $, app, offlineCopy, onUpdate, store, VERSION } from './app.ts';
 import { setLang, t } from './i18n.ts';
 import { mountCare } from './screens/care.ts';
@@ -187,7 +187,7 @@ function showNotify() {
 notifyBtn.onclick = async () => {
   // As the button reads: a stored "on" whose permission was taken back since shows, and acts, as off.
   if (store.get(NOTIFY_KEY) === 'on' && Notification.permission === 'granted') store.set(NOTIFY_KEY, null);
-  else if ((await Notification.requestPermission()) === 'granted') store.set(NOTIFY_KEY, 'on');
+  else await requestNotice();
   showNotify();
 };
 

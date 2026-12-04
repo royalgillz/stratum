@@ -3,9 +3,9 @@ import { decimator, fanBins } from '../audio/mic.ts';
 import { TYPES, type Decoded } from '../core/packet/codec.ts';
 import {
   AMBER_BUZZ, arrivalCue, COUNT_BUZZ, CUE_NAMES, CUES, FAN_BUZZ, fanCue, feel, heldLine, historyLine, holder, hopsLine, MESSAGE_BUZZ,
-  NOTICE_BUZZ, once, plain, publicCue, pause, RED_BUZZ, REPEAT_MS, repeatBuzz, SENT_BUZZ, shown, step, tierCue, TONE_CUES, type Episode,
+  NOTICE_BUZZ, NOTIFY_KEY, once, plain, publicCue, pause, RED_BUZZ, REPEAT_MS, repeatBuzz, requestNotice, SENT_BUZZ, shown, step, tierCue, TONE_CUES, type Episode,
 } from './alerts.ts';
-import { app, clock, CUE_HZ } from './app.ts';
+import { app, clock, CUE_HZ, store } from './app.ts';
 
 const pkt = (type: number, code: number, extra: Partial<Decoded> = {}): Decoded => ({
   type, hops: 3, minute: 29_000_000, keySet: 'family', public: false, duplicate: false, timesHeard: 1,
@@ -308,5 +308,21 @@ describe('holder', () => {
     hold('IDLE'); // Stop listening, 2 s into NO HUM
     vi.advanceTimersByTime(10_000);
     expect(said).toEqual([]);
+  });
+});
+
+// The setup seam (4A): setup turns the notice on through the same call as Settings.
+describe('requestNotice', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('keeps the notice on once the browser allows it, and leaves it off when the user says no or the browser cannot', async () => {
+    const ls = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => void ls.set(k, v), removeItem: (k: string) => void ls.delete(k) });
+    expect(await requestNotice()).toBe(false); // no Notification at all (Node here; an iPhone's Safari tab)
+    vi.stubGlobal('Notification', { requestPermission: async () => 'denied' });
+    expect(await requestNotice()).toBe(false);
+    expect(store.get(NOTIFY_KEY)).toBeNull();
+    vi.stubGlobal('Notification', { requestPermission: async () => 'granted' });
+    expect(await requestNotice()).toBe(true);
+    expect(store.get(NOTIFY_KEY)).toBe('on');
   });
 });
