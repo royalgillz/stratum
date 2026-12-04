@@ -1,5 +1,5 @@
 /* The Odds tab (screens/ledger.ts): a tier choice, six level rows with a bar (your level tinted), the reports heard
-   with their badges, and the shared empty state. Rows wrap, so they fit 195 px (200% zoom) without scrolling sideways. */
+   with their badges (the empty state is the shared .empty in shell.css). Rows wrap, so they fit 195 px (200% zoom) without scrolling sideways. */
 .tierseg { display: inline-flex; flex-wrap: wrap; margin: var(--space-2) 0; border: 1px solid var(--muted); border-radius: var(--radius); overflow: hidden; }
 .tierseg button { min-width: 96px; margin: 0; border: 0; border-radius: 0; background: var(--surface); }
 .tierseg button + button { border-left: 1px solid var(--muted); }
@@ -22,8 +22,3 @@
 .report-rows li { font-size: var(--step--1); }
 .rbadge { display: inline-block; padding: 0 6px; border: 1px solid; border-radius: 999px; font-weight: 700; white-space: nowrap; }
 .badge-worse { color: var(--red); } .badge-better, .badge-cleared { color: var(--green); }
-/* The empty state: an icon, one sentence, one action. */
-.empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); background: var(--surface); border-radius: var(--radius-lg); }
-.empty p { margin: 0; }
-.empty .icon { color: var(--muted); }
-.empty .primary { color: var(--bg); background: var(--accent); border: 2px solid transparent; font-weight: 700; }
