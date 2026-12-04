@@ -3,7 +3,7 @@
 import { expect, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
-import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
+import { expectSoundLayout, fakeMic, needs, NOT_WRITTEN_YET, test } from './layout.ts';
 
 needs('mediaDevices', 'AudioContext'); // useEverything listens
 
@@ -68,7 +68,8 @@ test('Remove everything leaves no STRATUM data but the offline copy, and the app
   await Promise.all([page.waitForEvent('load'), wipe.click()]);
   const after = await stored(page);
   expect(after.idb).toEqual([]);
-  expect(after.local).toEqual(['stratum.member']); // made afresh as the app opened again
+  // made afresh as the app opened again; the start state's keys the app does not write yet are the tests' own (layout.ts)
+  expect(after.local.filter((k) => !NOT_WRITTEN_YET.includes(k))).toEqual(['stratum.member']);
   expect(await page.evaluate(() => window.caches.keys())).toEqual(caches);
   await page.goto('/src/phone/#family', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: 'Create a family' })).toBeVisible(); // no family, no lock

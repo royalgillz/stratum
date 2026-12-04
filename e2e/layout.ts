@@ -1,24 +1,47 @@
 import { expect, test as base, type Page } from '@playwright/test';
 
-/** Storage with the phone's first-run card already dismissed, so specs start on the screen itself (playwright.config.ts). */
-export const seenFirstRun = (origin: string) => ({ cookies: [], origins: [{ origin, localStorage: [{ name: 'stratum.firstrun', value: 'done' }] }] });
+/** The phone's storage every spec starts with (playwright.config.ts), so it opens on the screen itself: the first-run
+ *  card dismissed, and the first open answered (setup done, the Hollow, English). Setup (4A.3), the stored profile
+ *  (4A.1) and the stored language (4B.1) read these names; FIRST_VISIT starts with none. */
+export const STARTED: Record<string, string> = { 'stratum.firstrun': 'done', 'stratum.setup': 'done', 'stratum.profile': 'hollow', 'stratum.lang': 'en' };
+/** Of those, the keys the app does not write yet, so the retention registry does not list them (retention.spec.ts and
+ *  wipe.spec.ts leave them out). The lane that first writes one registers it; vault.test.ts fails until it does. */
+export const NOT_WRITTEN_YET = ['stratum.setup', 'stratum.profile', 'stratum.lang'];
+/** Storage with STARTED in it, for `origin`. */
+export const started = (origin: string) => ({ cookies: [], origins: [{ origin, localStorage: Object.entries(STARTED).map(([name, value]) => ({ name, value })) }] });
 /** No storage at all: a first visit. */
 export const FIRST_VISIT = { cookies: [], origins: [] };
+
+/** Where a spec's phone pages start: a profile (`?profile=`, app.ts) and a language (`?lang=`, phone.ts; for now the
+ *  test seams `pseudo` and `pseudo-rtl`). Per spec with test.use({ start: { lang: 'pseudo-rtl' } }), or for a whole
+ *  run with PW_PROFILE and PW_LANG; every goto to a phone page then carries them, unless its URL sets its own. */
+export interface Start { profile?: 'hollow' | 'shelter'; lang?: string }
+const atStart = (url: string, start: Start) => {
+  const u = new URL(url, 'http://localhost');
+  if (!u.pathname.startsWith('/src/phone/')) return url;
+  for (const [k, v] of Object.entries(start)) if (v && !u.searchParams.has(k)) u.searchParams.set(k, v);
+  return /^https?:/.test(url) ? u.href : `${u.pathname}${u.search}${u.hash}`;
+};
+const env = process.env;
 
 /** Browser APIs a spec may need that a browser build can lack: Playwright's WebKit on Windows has no microphone and no
  *  Web Audio, and no Notification at phone sizes. */
 export type Api = 'mediaDevices' | 'AudioContext' | 'Notification';
 
-/** Playwright's `test` with `apis`: which of those this project's browser has, probed once per worker on a page of a
- *  secure origin with the project's mobile and touch settings (WebKit drops Notification on a mobile page). */
-export const test = base.extend<object, { apis: Record<Api, boolean> }>({
+/** Playwright's `test` with `start` (above) and `apis`: which of those this project's browser has, probed once per
+ *  worker on a page of a secure origin with the project's mobile and touch settings (WebKit drops Notification on a
+ *  mobile page). */
+export const test = base.extend<{ start: Start }, { apis: Record<Api, boolean> }>({
+  start: [{ profile: env.PW_PROFILE as Start['profile'], lang: env.PW_LANG }, { option: true }],
   // WebKit on a Mac moves Tab only between text fields unless Option is held (or Full Keyboard Access is on), as Safari
   // does there; a keyboard user on a Mac presses Option+Tab, so these tests do too.
-  page: async ({ page, browserName }, use) => {
+  page: async ({ page, browserName, start }, use) => {
     if (browserName === 'webkit' && process.platform === 'darwin') {
       const press = page.keyboard.press.bind(page.keyboard);
       page.keyboard.press = (key, options) => press(/^(Shift\+)?Tab$/.test(key) ? `Alt+${key}` : key, options);
     }
+    const goto = page.goto.bind(page);
+    page.goto = (url, options) => goto(atStart(url, start), options);
     await use(page);
   },
   apis: [async ({ browser }, use, info) => {

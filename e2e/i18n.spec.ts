@@ -24,8 +24,10 @@ const TABS = ['listen', 'report', 'family', 'ledger', 'care'];
 
 for (const [lang, tag, dir] of [['pseudo', 'en-XA', 'ltr'], ['pseudo-rtl', 'ar-XB', 'rtl']] as const) {
   test.describe(`${lang}`, () => {
+    test.use({ start: { lang } }); // every phone page opens with ?lang=<lang> (layout.ts)
+
     test('every tab, the Settings sheet and the Report sheet show no English', async ({ page }) => {
-      await page.goto(`/src/phone/?lang=${lang}`, { waitUntil: 'domcontentloaded' });
+      await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
       await expect(page.locator('html')).toHaveAttribute('lang', tag);
       await expect(page.locator('html')).toHaveAttribute('dir', dir);
       const left: string[] = [];
@@ -48,7 +50,7 @@ for (const [lang, tag, dir] of [['pseudo', 'en-XA', 'ltr'], ['pseudo-rtl', 'ar-X
     test.describe(() => {
       test.use({ storageState: FIRST_VISIT });
       test('the first-run card shows no English', async ({ page }) => {
-        await page.goto(`/src/phone/?lang=${lang}`, { waitUntil: 'domcontentloaded' });
+        await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
         await expect(page.locator('.firstrun')).toBeVisible();
         expect(await english(page)).toEqual([]);
       });

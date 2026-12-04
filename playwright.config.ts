@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { seenFirstRun } from './e2e/layout.ts';
+import { started } from './e2e/layout.ts';
 
 // Every UI test runs on every viewport below (project UI rule). Chromium emulates the first seven; the last three run
 // WebKit at iPhone and iPad sizes. Fold 6 sizes are approximate CSS viewports: cover 968 x 2376 px and inner
@@ -28,7 +28,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
     navigationTimeout: 20_000,
     serviceWorkers: 'block', // route mocks do not see requests a service worker answers; e2e/offline.spec.ts allows it
-    storageState: seenFirstRun(`http://localhost:${PORT}`), // the phone's first-run card is dismissed; e2e/phone.spec.ts shows it
+    storageState: started(`http://localhost:${PORT}`), // the first-run card dismissed, setup done, the Hollow, English (e2e/layout.ts); shell.spec.ts shows the card
   },
   projects: [
     { name: 'desktop', use: { ...chromium, viewport: { width: 1920, height: 1080 } } },
@@ -37,8 +37,8 @@ export default defineConfig({
     { name: 'phone', use: { ...chromium, viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, ...touch } },
     { name: 'fold6-cover', use: { ...chromium, viewport: { width: 369, height: 905 }, deviceScaleFactor: 2.625, ...touch } },
     { name: 'fold6-open', use: { ...chromium, viewport: { width: 714, height: 831 }, deviceScaleFactor: 2.6, ...touch } },
-    // 200% zoom (or 2x text) on a 390 px phone: the phone app's specs.
-    { name: 'zoom200', testMatch: /(phone|alerts|zoom|care|report|family-board|ledger|relay-phone|robustness|self-hear|wipe|retention|fan|listen-pause)\.spec\.ts$/, use: { ...chromium, viewport: { width: 195, height: 422 }, deviceScaleFactor: 5.25, ...touch } },
+    // 200% zoom (or 2x text) on a 390 px phone: the phone app's specs, by file name (each name ends at the slash).
+    { name: 'zoom200', testMatch: /[\\/](phone|shell|listen|setup|profile|i18n|mains|voice|iphone|alerts|zoom|care|report|family-board|ledger|relay-phone|robustness|self-hear|wipe|retention|fan|listen-pause)\.spec\.ts$/, use: { ...chromium, viewport: { width: 195, height: 422 }, deviceScaleFactor: 5.25, ...touch } },
     { name: 'iphone', timeout: 120_000, use: { ...devices['iPhone 17'], ...webkit } }, // 402 x 681
     { name: 'iphone-se', timeout: 120_000, use: { ...devices['iPhone SE (3rd gen)'], ...webkit } }, // 375 x 667, the shortest common screen
     { name: 'ipad', timeout: 120_000, use: { ...devices['iPad Mini'], ...webkit } }, // 768 x 1024
