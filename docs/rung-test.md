@@ -4,7 +4,8 @@ One Android phone and one laptop, in a quiet room. About 50 minutes. Each part s
 checks. Do them in order: later parts reuse the setup of earlier ones.
 
 Parts A to N were first run on the Nov 19 and 20 builds (results at the end); their steps follow today's screens.
-Part O is the wave 3 run sheet (founder task FT-09): sending, passing on, protection and TalkBack.
+Part O is the wave 3 run sheet (founder task FT-09): sending, passing on, protection and TalkBack. Part P is the
+iPhone run sheet (founder task FT-25): an iPhone beside the Fold 7, in a Safari tab and as the Home Screen app.
 
 Site: `https://stratum-nine-swart.vercel.app` (all links below start with it).
 
@@ -503,6 +504,157 @@ After the FT-26 crowd run on this build: each phone, **Settings**, **Sending and
 (CSV)**. Send the files with the run notes. They hold the time, type, key set, hops and reject reason of each packet
 heard, never another family's message contents.
 
+## Part P (wave 3i, founder task FT-25, about 3 hours over two days): STRATUM on an iPhone
+
+The iPhone (any model on iOS 17 or later; an iOS 18 one as well for session G, if there is one), the Galaxy Z Fold 7
+in Chrome as the reference phone, and the laptop in Chrome for judge mode. Results go in the "iPhone: not tested on a
+device yet" tables of `docs/device-results.md`. Every result comes from a saved CSV file or a yes or no on the answer
+sheet, never from a screenshot or a screen recording: handling the phone near its microphone spoils the measurement.
+
+**Before you start, write down:** the iPhone model and iOS version (Settings, General, About), Safari's tab layout
+(Settings, Apps, Safari, Tabs: Compact, Bottom or Top), the Fold 7's Chrome version, and whether Low Power Mode or a
+Focus is on.
+
+**The answer sheet.** A plain text file on the laptop, one line per step: the step (A1, B4 ...), the start and end time
+read from the iPhone's clock, and the answer. The CSV files are matched to the steps by these times, so note them as you
+go.
+
+**Saving a CSV.** On the iPhone each save opens the share sheet: choose **Save to Files** and keep the suggested name.
+On the Fold 7 it downloads as before. The files:
+
+- the listening log: **Listen**, **Listening log** (at the bottom), **Save listening log**;
+- the readings log (the last 10 minutes, one row a second, kept in memory only): **Settings**, **Listen and alerts**,
+  **Save readings**;
+- the fan log: **Settings**, **Listen and alerts**, **Save fan log**;
+- the heard-packet log: **Settings**, **Sending and passing on**, **Download the log (CSV)**.
+
+The first line of the listening, readings and fan logs starts with `#` and says how the file was made: where STRATUM
+ran (Safari tab or Home Screen app), the sample rates, echo cancellation, the kind of microphone, the wake lock state
+and any microphone warning. Do not edit it.
+
+**Timeline.**
+
+| Day | Sessions | Time |
+| --- | --- | --- |
+| 1 | P0 (setup), A (Safari tab), B (sounds) | about 105 min |
+| 2 | C (Home Screen app), D (VoiceOver), E (layout), F (Control Center) | about 90 min |
+| Later | C10 (at the next deploy); G (an older iPhone) and H (a Mac gateway), if available | 15 to 30 min each |
+
+### P0: setup (5 minutes)
+
+1. Both phones: volume up to the maximum with nothing playing. Do Not Disturb on, so notification sounds stay out of
+   the microphones.
+2. iPhone, Safari: open `/src/phone/`. If the first-run card shows, read it (it offers **Add STRATUM to your Home
+   Screen**: do not add it yet), then close it. **Family**, **Create a family**: write the six words on the answer
+   sheet.
+3. Fold 7, Chrome: `/src/phone/`, **Family**, **Join with six words**, type the words, **Join family**.
+4. Both phones: **Report**, choose level 3 and sector A. **Settings**, **Sending and passing on**: turn on **Keep a log
+   of packets heard (7 days)**; **Pass on messages for others** stays **Off**.
+5. Both phones: **Listen**, **Start listening**, and **Allow** the microphone.
+
+### Session A: the Safari tab (about 35 minutes)
+
+| Step | Do this | Record |
+| --- | --- | --- |
+| A1 | iPhone, Safari, `/src/phone/`: **Listen**, **Start listening**, **Allow** if asked. Read the lines under the button | Did the microphone prompt appear? The text of the lines under **Start listening** (expected: "Safari may keep listening with the screen locked; not yet tested on an iPhone.") and of the microphone line under the gauge |
+| A2 | Quiet room, the iPhone flat on the table, listening, 2 minutes. Then save the readings log and the fan log | Both CSV files (the quiet level near 800 Hz and in the fan band) |
+| A3 | Laptop: `/src/district/judge.html`, **Calibrate** with **Sound** pressed, laptop speaker 30 cm from the iPhone's bottom edge (as in Part A, so the result compares with the Fold 7's). Watch 2 minutes, then save the readings log | The tiers seen and their times; the readings CSV (pass: LIVE readings with an SNR of at least 13 dB); `measured_rate_hz` in its first line, and any rate warning under the gauge |
+| A4 | The iPhone 30 cm from a running fridge or a phone charger, 5 minutes, listening; save the readings log. If the power line monitor has not shipped yet, record 5 minutes in Voice Memos instead and share the file | The readings CSV or the Voice Memos file |
+| A5 | iPhone Settings, Display and Brightness, Auto-Lock: 30 seconds. Back in Safari, **Listen**, listening, the phone untouched for 2 minutes | Did the screen stay on? Did Listen show "set Auto-Lock to Never"? |
+| A6 | Press the side button to lock the iPhone. Fold 7: **Report**, **I am OK**, **Send now** at 30 s and again at 90 s. Unlock the iPhone after 2 minutes and open **Listen**. Save the listening log and the readings log on the iPhone, then its heard-packet log | Gap line on Listen (yes or no, its text)? Both OKs in the iPhone's heard-packet log? In the readings CSV, the locked minutes: did rows keep arriving, and were their blocks all silent? |
+| A7 | While listening, call the iPhone from another phone and decline. Tap **Resume listening** if shown. Then hold the side button for Siri, ask the time, let Siri close; tap **Resume listening** if shown. Save the listening log | After each: did listening come back on its own, after Resume, or not at all? What did Listen say? |
+| A8 | **Settings**: the section **When listening stops**, then **About STRATUM** (the line about keeping storage) | The text of each (expected: the notice needs Add to Home Screen; "Kept" or "Not kept for sure") |
+
+### Session B: sounds (about 65 minutes)
+
+The family from P0, both phones listening, the Fold 7 on the table. Volume: on the iPhone, while it is listening, press
+volume up to the maximum once more (with the microphone open iOS uses a separate call volume). Silent mode is the side
+switch or the Action button, whichever the iPhone has.
+
+For each of B1 to B6: on the iPhone, **Report**, **I am OK**, **Send now**, 10 times, waiting each time for "Played
+your OK out loud", first with the iPhone 1 m from the Fold 7, then 3 m (B6: 1 m only). After each step, save the Fold
+7's heard-packet log. By ear, note for each step: loudspeaker or earpiece, loud or quiet. Start each step by opening the
+address shown (the phone app address plus what the table adds), then **Listen**, **Start listening** (except B5).
+
+| Step | Add to the address | Silent | Microphone | Record |
+| --- | --- | --- | --- | --- |
+| B1 | `?sendmode=open` (the microphone stays open, as before wave 3i) | off | listening | OKs decoded by the Fold 7, of 10 at 1 m and of 10 at 3 m; loudspeaker or earpiece |
+| B2 | nothing (the iPhone default: the microphone closes for each send) | off | listening | The same; did a microphone prompt appear during the step? Did Listen show PAUSED or a gap line? (Expected: no and no; Listen stays on "Listening"). Save the iPhone's listening log: a row "playing a message (microphone closed on purpose)" for each send (it keeps the last 20) |
+| B3 | `?sendmode=closed-auto` (closed, without asking for playback) | on | listening | The same (expected: nothing heard, or quiet at the call level: WebKit may keep its play-and-record mode for about 2 s after the microphone closes) |
+| B4 | nothing | on | listening | The same as B2 |
+| B5 | nothing; reload the page and do not start listening (go to **Report** first) | on | not open | The same |
+| B6 | nothing; AirPods or other Bluetooth earbuds connected, 1 m only | off | listening | The same; did the tones come from the earbuds? Did Listen show "A Bluetooth microphone is in use"? Save the iPhone's readings log (its first line names the microphone's kind) |
+| B7 | iPhone receives: the Fold 7 sends 10 OKs at 1 m and 10 at 3 m; then save the iPhone's heard-packet log | n/a | listening | OKs decoded by the iPhone, of 10 at each distance |
+| B8 | iPhone: **Settings**, **Listen and alerts**: the Vibrate row is replaced by "This phone cannot buzz for STRATUM in the browser" and **Alert sound**; turn **Alert sound** on. Laptop: judge mode, **Calibrate** with **Sound** pressed, 30 cm from the iPhone (AMBER at about 63 s, RED at about 75 s), Silent off; then again with Silent on | both | listening | At AMBER and RED, each time: flash seen? Tones heard? Banner shown? With RED left unseen, did the flash and the tones come again after 30 s? (VoiceOver is session D) |
+| B9 | iPhone, Alert sound still on: **Care**, **Start 60-second count**, tap the breath button at each breath of yours; at the end note the flash and the tones. Then **Try Ana's count (fictional)**, **Request medicine**, Silent on | on | n/a | Flash and two short tones at the end? Did the Fold 7 decode the request (its heard-packet log)? Any tick felt under the finger while tapping? |
+| B10 | Relay: iPhone **Settings**, **Sending and passing on**, **Pass on messages for others**: **On**. The Fold 7 sends 5 OKs at 1 m. Then set Pass on back to **Off** | off | listening | Did the Fold 7 show "Heard relayed, 1 hop (not verified)" for each? iPhone listening log: each relay a "playing a message" row, no gap line on Listen? |
+| B11 | Judge mode on the iPhone: Safari, `/src/district/judge.html`, **Calibrate** with **Sound** pressed, Silent on. The Fold 7 on **Listen** 30 cm from the iPhone's loudspeaker, for 80 s | on | n/a (the iPhone is not listening) | Did the Fold 7 show a tier (GREEN at about 34 s), not NO HUM? Did the iPhone's own meter move? |
+| B12 | A neighbour ignores the alert tones: judge mode off, the iPhone listening with **Alert sound** on, the Fold 7 listening 30 cm from the iPhone's loudspeaker. Fold 7: **Report**, **Medicine**, **Send now**; the iPhone shows the family need and plays two quick tones. Repeat 3 times, then save the Fold 7's fan log and heard-packet log | off | listening | Did the Fold 7's fan line stay on "listening" and its tier on NO HUM while the tones played? Any reject in its heard-packet log at those times (expected: none)? |
+
+### Session C: the Home Screen app (about 45 minutes)
+
+| Step | Do this | Record |
+| --- | --- | --- |
+| C1 | In Safari on `/src/phone/`: **Settings**, **Add STRATUM to your Home Screen**, read it. Then Safari's **Share**, **Add to Home Screen**, **Add**. Open STRATUM from its new icon. Optional: in Safari, add the home page (`/`) too, note which page its icon opens, then delete that icon | Is the family there? (Expected: no, the Home Screen app keeps its own copy.) Is the Add to Home Screen card gone? Optional: the page the `/` icon opened |
+| C2 | **Family**, **Join with six words** (the words from P0), **Join family**. **Report**: level 3, sector A; **Settings**, **Sending and passing on**: **Keep a log of packets heard (7 days)** on. **Listen**, **Start listening**. Switch to **Report** and back. Swipe STRATUM away in the app switcher, open it from the icon, **Start listening** | Microphone prompt: at the first start, after the tab switch, after reopening? |
+| C3 | **Settings**, **When listening stops**, **Turn on the notice**, **Allow**; then **About STRATUM**, the storage line | Did the prompt appear? The storage line's text |
+| C4 | While listening, lock the iPhone for 10 s, then 60 s, then 5 minutes; the Fold 7 sends one OK inside each window. After each, look at the lock screen before unlocking; after the 5-minute window, tap the notice if it is there. Then save the listening log, the readings log and the heard-packet log | Notice on the lock screen (yes or no, each window)? Did a tap open STRATUM? In the listening log: `notice_asked` and `notice_posted` for each gap |
+| C5 | Auto-Lock still 30 seconds. **Listen** open and listening, untouched for 2 minutes | Did the screen stay on? Which line did Listen show about Auto-Lock? |
+| C6 | Swipe STRATUM away. Airplane mode on. Open STRATUM from the icon; visit all five tabs and Settings | Did it open? Did every tab work? |
+| C7 | Still offline: the Fold 7 1 m away and listening. iPhone: **Report**, **I am OK**, **Send now** | Did the Fold 7 decode it (the family keys survived the restart)? |
+| C8 | Airplane mode off. **Listen**, **Listening log**, **Save listening log** | Did the share sheet open (yes or no)? Save the file with **Save to Files** |
+| C9 | **Settings**, **Remove everything STRATUM keeps on this phone**, confirm (the confirm names both copies). Then open the Safari tab from session A | Is the family still in the Safari tab (expected: yes)? |
+| C10 | Later, after the next deploy: open the Home Screen app from the app switcher (it was in memory), wait 1 minute; then swipe it away and open it again | Did **Update** appear the first time, the second time, or never? |
+
+### Session D: VoiceOver (about 25 minutes, in the Home Screen app)
+
+Turn VoiceOver on (Settings, Accessibility, VoiceOver). Write the answers down; do not record the screen.
+
+| Step | Do this | Record |
+| --- | --- | --- |
+| D1 | Swipe through **Listen**; double-tap **Start listening**. Laptop: judge mode, **Calibrate** with **Sound** pressed, until RED. Then double-tap **Seen** on the banner | Was RED read at once, cutting in? Where is the VoiceOver cursor after Seen? |
+| D2 | **Family**: after C9 there is no family. Double-tap **Create a family** | Where is the cursor: on the new words? |
+| D3 | Double-tap **Leave family**, confirm | Where is the cursor? |
+| D4 | Join the family again (the words from P0). **Report**, **I am OK**, **Send now**, the Fold 7 at 1 m | Heard "Sending" before the tones and the played line after, nothing in between? Did the Fold 7 decode it (its heard-packet log)? |
+| D5 | Swipe along the tab bar. **Care**, **Start 60-second count**, double-tap the breath button 5 times, then double-tap **Stop** | Tab names read, and which is selected? Each tap counted? Where is the cursor after Stop? |
+| D6 | Open **Settings**, swipe to the last item, then once more | Does the cursor stay inside Settings? |
+| D7 | Safari tab: judge mode, double-tap **Play**, then **Pause**; District 7, open and close the **Glossary** | Where is the cursor after each? |
+| D8 | Home Screen app, listening: the Fold 7 sends one OK; then lock the iPhone 30 s and unlock | Was the arrival read once, not twice? Was the gap line read on return? |
+
+### Session E: layout in the Safari tab (about 10 minutes)
+
+For each of Safari's tab layouts (Compact, Bottom, Top: Settings, Apps, Safari, Tabs), open each of the five tabs and
+Settings. Record for each layout: is the bottom tab bar fully above Safari's toolbar; after typing in Family's word field
+and closing the keyboard, does the bar jump; can the last row of Settings be reached; on **Report** after a send,
+scrolling up and down, does the send status stay just above the tab bar. Then District 7 on the iPhone (`/src/district/`):
+**Pause**, then **Jump to the cut**: are both maps in view?
+
+### Session F: Control Center (2 minutes)
+
+While listening in the Safari tab, open Control Center. Record: is "Mic Mode" offered? If it is, choose Voice Isolation
+and repeat A3.
+
+### Session G (optional): an older iPhone on iOS 18
+
+Repeat A1 to A3, B2 and B4; then add it to the Home Screen and repeat C5 (before iOS 18.4 the screen is expected to lock
+and Listen to show the Auto-Lock line).
+
+### Session H (optional): the District 7 gateway on a Mac
+
+A physical Mac (a cloud Mac hears no room). Safari on the Mac: `/src/district/`, **Pause**, the family words in the
+gateway box, **Listen for phones**; the iPhone sends 10 OKs at 1 m. Then the same in Chrome on the Mac. Record the
+authenticated count on the board for each browser.
+
+### What to send back
+
+- The CSV files: A2 (readings and fan logs), A3 (readings), A4 (readings, or the Voice Memos file), A6 (the iPhone's
+  listening log, readings log and heard-packet log), A7 (listening log), the Fold 7's heard-packet logs for B1 to B6 and
+  D4, the iPhone's listening log for B2, the iPhone's readings log for B6, the iPhone's heard-packet log for B7, the Fold 7's heard-packet log for B9, the
+  iPhone's listening log for B10, the Fold 7's fan log and heard-packet log for B12, C4 (listening, readings and heard-packet logs), and the C8 file.
+- The answer sheet with its times.
+- The iPhone model and iOS version, Safari's tab layout, the Fold 7's Chrome version, and whether Low Power Mode or a
+  Focus was on.
+
 ## Results
 
 Fill in this table, then copy it into docs/device-results.md with the laptop's gateway log text under it. Filled in below from the runs of Nov 19 and Nov 20; details in docs/device-results.md.
@@ -568,3 +720,9 @@ Fill in this table, then copy it into docs/device-results.md with the laptop's g
 | O7 | TalkBack over every tab; sent and count-end buzzes told apart from alerts | | Not run yet | Wave 3 |
 | O8 | Listen tier card, Do now, Why, strip, Your level | 30 cm | Not run yet | Wave 3 |
 | O9 | Heard-packet log CSV after the FT-26 run | | Not run yet | Wave 3 |
+| P: A | iPhone, Safari tab: microphone, hum at 30 cm, quiet levels, screen on, locked, a call and Siri, Settings lines | 30 cm | Not run yet | Wave 3i |
+| P: B | iPhone sounds: send modes with Silent on and off, Bluetooth, the iPhone receiving, Alert sound, Care, Pass on, judge mode's hum, a neighbour ignoring the tones | 1 m, 3 m | Not run yet | Wave 3i |
+| P: C | iPhone, Home Screen app: separate copy, microphone prompts, the notice, screen on, offline, share sheet, Remove everything, Update | | Not run yet | Wave 3i |
+| P: D | VoiceOver in the Home Screen app | | Not run yet | Wave 3i |
+| P: E, F | Layout in each Safari tab layout, District 7's jump; Mic Mode in Control Center | | Not run yet | Wave 3i |
+| P: G, H | Optional: an iPhone on iOS 18; the District 7 gateway on a Mac | | Not run yet | Wave 3i |

@@ -26,7 +26,7 @@ A free phone app for shelters, metro stations and basements in a long blackout. 
 
 When the network is cut, STRATUM turns "I am OK" or a request for help into 2 to 3 seconds of sound, sealed with the family's key, that phones in earshot can pass on. It also hears the mains hum sag and shares supply by a checkable rule. The demo is the Hollow, a fictional city: every number is LIVE (a real phone), REPLAY (real recordings) or SIMULATED (District 7).
 
-**Who it helps.** Designed for a deaf resident (a buzz per alert, a screen flash, repeated until Seen), a blind resident (each arrival said person first), someone who cannot move alone (the NEED "Help moving someone") and anyone whose screen goes off (a "not listening" notice). Not yet tested with deaf, blind or non-reading users.
+**Who it helps.** Designed for a deaf resident (a buzz and flash per alert, repeated until Seen), a blind resident (each arrival said person first), someone who cannot move alone (the NEED "Help moving someone") and anyone whose screen goes off (a "not listening" notice). Not yet tested with deaf, blind or non-reading users.
 
 <table><tr>
 <td width="33%"><img src="docs/screenshots/phone-red.png" alt="Judge mode at RED: the drawn phone's tier card, the hum gauge 199.9 mHz below normal, the grid fed in beside the phone's reading, and the story's chapter bar. SIMULATED."><br><sub>Judge mode (SIMULATED)</sub></td>
@@ -89,12 +89,14 @@ No language model, no network call while it runs.
 
 - District 7 is simulated; ten of the fifteen problems are scored only there.
 - Sound carries a few metres; more than one relay hop is simulated.
-- The power warning is research: false warnings on real grids, and nothing during a cut.
-- Public alerts are unverified: anyone can send them ([threat model](docs/threat-model.md)). One test phone, Android Chrome, English.
-- A phone with its screen off stops listening (and says so). The Dec 2 screens are not tested on a device.
+- The power warning is research: false warnings on real grids, nothing during a cut.
+- Public alerts are unverified: anyone can send them ([threat model](docs/threat-model.md)).
+- One test phone (Android Chrome), English. Screens since Dec 2: not tested on a device.
+- iPhone (Safari or Home Screen app, iOS 16.4 or later): not yet tested on an iPhone.
+- A phone with its screen off stops listening (and says so).
 - A seized phone: keys no script can read back, words not kept, a screen-lock PIN, **Remove everything** ([privacy](docs/privacy.md)).
 
-All of them: [docs/limits.md](docs/limits.md).
+Every limit: [docs/limits.md](docs/limits.md).
 
 ## Quick start for developers
 
@@ -128,7 +130,7 @@ Each file holds every seed's final value, the mean with a 95% interval (Student 
 <details>
 <summary><b>Tests</b>: what runs, and how long</summary>
 
-On one Windows laptop (Dec 2 2026): `npm test` 2 min 20 s (554 tests); `npm run test:slow` (the wall-clock budgets and checked multi-week runs) 5 min (31 tests); `npm run e2e`, 1,065 tests on desktop, laptop, tablet, phone, Galaxy Z Fold 6 cover and open, plus the phone app's specs on `zoom200` (195 x 422, a phone at 200% zoom), 35 min with two browsers (`--workers=2`). CI runs the unit tests, the checks and the build in one job, `evidence:check` in another, and the e2e suite in three shards.
+On one Windows laptop (Dec 3 2026): `npm test` 2 min 25 s (719 tests); `npm run test:slow` (the wall-clock budgets and checked multi-week runs) 5 min (28 tests); `npm run e2e`, 2,257 tests on ten projects: desktop, laptop, tablet, phone, Galaxy Z Fold 6 cover and open and the phone app's specs on `zoom200` (195 x 422, a phone at 200% zoom) in Chromium, and `iphone` (402 x 681), `iphone-se` (375 x 667) and `ipad` (768 x 1024) in WebKit, 1 h 41 min with two browsers (`--workers=2`). WebKit on Windows has no microphone or Web Audio, so the specs that need them (or notices, or offline) are skipped there: 157 of the 165 skips. The WebKit projects are a browser result, not an iPhone. CI runs the unit tests, the checks and the build in one job, `evidence:check` in another, the Chromium e2e projects in three shards and the WebKit projects in three shards on macOS.
 
 </details>
 
@@ -142,7 +144,7 @@ On one Windows laptop (Dec 2 2026): `npm test` 2 min 20 s (554 tests); `npm run 
 | A phone's battery dies | Every other phone; those with Pass on turned on keep relaying for others. Its family sees its last OK and how long ago it was heard | That phone hears and sends nothing, and misses what is sent meanwhile: relays forget a packet within seconds (catch-up by sound is on the [roadmap](ROADMAP.md)) |
 | No power anywhere | Phones on their own batteries: sending, relaying, the family board, Breath Count | The hum warning: with no hum the phone shows NO HUM. A phone will not last a multi-day blackout alone; battery use while listening is not yet measured |
 | Screen locked or off | Other phones nearby. While the page is on screen, the app keeps the screen awake | Listening on that phone: Android silences the microphone of a background page and Chrome freezes it. The Listen tab shows PAUSED with the time and the reason, a line says what was missed when it resumes, and an optional notice says "STRATUM is not listening" (the notice is not tested on a device) |
-| iPhone | Judge mode, District 7 and the evidence page are ordinary web pages | Nothing was tested on an iPhone. iPhone browsers have no web vibration |
+| iPhone | The phone app in Safari or as the Home Screen app (iOS 16.4 or later), with the screen on: each send closes the microphone and plays as playback, meant to play through the Silent switch from iOS 17; alerts flash and show the banner, and **Alert sound** plays tones in place of the buzz if turned on. Judge mode, District 7 and the evidence page are ordinary web pages. Not yet tested on an iPhone | Buzzing: no iPhone browser can vibrate. Listening with the screen locked in the Home Screen app (it says PAUSED on return). A Safari tab loses the family after 7 days of Safari use without a tap in STRATUM, so add it to the Home Screen first and join the family there |
 
 </details>
 
@@ -154,9 +156,9 @@ On one Windows laptop (Dec 2 2026): `npm test` 2 min 20 s (554 tests); `npm run 
 | **Start listening** does nothing | Allow the microphone: tap the icon left of the address, then Permissions, Microphone, Allow, and reload. The page needs https (the live site) or localhost |
 | Listen shows NO HUM beside the laptop | Laptop volume up, judge mode's **Sound** pressed (its meter shows bars), phone about 30 cm from the speaker, and press **Calibrate** on the story's control bar so the phone hears the full 30 s calibration |
 | A message does not arrive | Receiver on **Listen** with **Start listening**; sender volume up; 30 cm to 3 m in a quiet room; family messages need the same six words; both clocks within 2 minutes of each other |
-| "Not sent: sound is blocked" | Browsers allow sound only after a tap. Tap **Send now** again |
-| No buzz | Turn on **Vibrate on alerts** in Settings, **Listen and alerts**. The phone buzzes only while the page is on screen, as strongly as its own vibration settings allow |
-| Another browser | Use Chrome on Android. Firefox for Android has no web vibration, and other browsers were not tested |
+| "Not sent: sound is blocked" | Browsers allow sound only after a tap. Try again: on **Report**, the card, then **Send now**; on **Care**, **Request medicine** |
+| No buzz | Turn on **Vibrate on alerts** in Settings, **Listen and alerts**. The phone buzzes only while the page is on screen, as strongly as its own vibration settings allow. A phone that cannot buzz (every iPhone browser) offers **Alert sound** there instead: tones in place of the buzz, off by default |
+| Another browser | Use Chrome on Android, or Safari on an iPhone (iOS 16.4 or later; Share, then Add to Home Screen; not yet tested on an iPhone). Firefox for Android has no web vibration, and other browsers were not tested |
 | Nothing opens in Airplane mode | Open the site once with network first, and wait for **Ready offline** in the app bar |
 | "New version ready" | Tap **Update**. The app never switches version on its own |
 
@@ -168,7 +170,7 @@ On one Windows laptop (Dec 2 2026): `npm test` 2 min 20 s (554 tests); `npm run 
 ```text
 src/core/        pure TypeScript shared by the phone, the District 7 worker and the harness:
                  tracker, packet, relay, queue, tally, shed, witness, fairshare, care, air, kernel, world, scenario, adapters p01 to p15
-src/shared/      the design tokens, icons, site bar, tier card and hum gauge every page uses
+src/shared/      the design tokens, icons, site bar, tier card and hum gauge every page uses, and the browser checks (platform.ts)
 src/audio/       microphone, audio worklet, ggwave modem
 src/phone/       the phone app: Listen, Report, Family, Odds, Care
 src/home/        the home page
@@ -176,7 +178,7 @@ src/district/    District 7, judge mode, the evidence page, the gateway
 harness/         Node runners that write public/evidence/*.json
 public/evidence/ the evidence files the pages read
 docs/            write-up, coverage, limits, device results, run sheet, threat model, design and specs (docs/intent)
-e2e/             Playwright tests on seven viewport projects
+e2e/             Playwright tests on ten projects: seven in Chromium, three in WebKit at iPhone and iPad sizes
 data/            ENF-WHU fetch steps and licence, GECCO 2018 data
 spikes/          early test pages, served by npm run dev only
 scripts/         repo checks, the release guard, the evidence check, the word check

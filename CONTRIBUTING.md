@@ -8,7 +8,7 @@ Security problems go through [SECURITY.md](SECURITY.md), not a public issue.
 ## Setup
 
 - Node 24 (the exact version for regenerating evidence is in `.nvmrc`: 24.16.0).
-- `npm ci`, then `npx playwright install chromium` for the browser tests.
+- `npm ci`, then `npx playwright install chromium webkit` for the browser tests.
 - `npm run hooks` once: it installs the pre-push word check (below).
 - `npm run dev` serves every page, the spike pages included, with no service worker. For the offline copy, the update
   prompt and the Content-Security-Policy, build and serve the build: `npm run build`, then `npm run preview`.
@@ -23,24 +23,47 @@ Security problems go through [SECURITY.md](SECURITY.md), not a public issue.
 | `npm run test:slow` | wall-clock budgets and the checked multi-week runs (`speed.test.ts`, `adapters/index.test.ts`, `district.test.ts`) | about 4 to 7 min |
 | `npm run check` | spec links, `[x]` specs cited by a test, `src/core` rules, no em-dash in any tracked text file | seconds |
 | `npm run build`, then `npm run guard:dist` | the build, then the release guard: no key material, `.env` files, spike pages or locally excluded paths in `dist/` | under a minute |
-| `npm run e2e` | Playwright on seven projects (below), 1,301 tests | about an hour with `--workers=2` |
+| `npm run e2e` | Playwright on ten projects (below), 2,257 tests (165 skipped, 157 of them in WebKit on Windows) | about 1 h 40 min with two workers |
 | `npm run evidence:check` | regenerates every file in `public/evidence/` and fails on any byte difference | about 26 min with two jobs |
 
-CI runs typecheck, both unit tiers, `check`, the build and the guard in one job, `evidence:check` in its own job, and
-the e2e suite in three shards.
+CI runs typecheck, both unit tiers, `check`, the build and the guard in one job, `evidence:check` in its own job, the
+seven Chromium e2e projects in three shards on Linux, and the three WebKit projects in three shards on macOS
+(`e2e-webkit`, a 60-minute limit; Playwright calls its macOS WebKit the closest to Safari). The WebKit job time is
+recorded at its first run; if it takes over 30 minutes it moves to pushes on `main` and `wave*/all` only. Run CI by
+hand on any branch (`workflow_dispatch`) to get the WebKit job before a merge.
 
 **Claims are tests.** `claims.test.ts` reads the README, the home page, judge mode's script and `docs/coverage.md` and
 checks each headline number against `public/evidence/*.json`. When it fails, a stated number no longer matches the
 evidence: change the wording to follow the evidence, never the other way round.
 
-**e2e projects.** Every UI test runs on desktop (1920 x 1080), laptop (1366 x 768), tablet (820 x 1180), phone
-(412 x 915), fold6-cover (369 x 905) and fold6-open (714 x 831). The phone app's specs also run on `zoom200`
-(195 x 422, a 390 px phone at 200% zoom). Useful forms:
+**e2e projects.** Every UI test runs in Chromium on desktop (1920 x 1080), laptop (1366 x 768), tablet (820 x 1180),
+phone (412 x 915), fold6-cover (369 x 905) and fold6-open (714 x 831), and in WebKit on `iphone` (iPhone 17,
+402 x 681), `iphone-se` (375 x 667) and `ipad` (iPad Mini, 768 x 1024), with 120 s a test and 60 s a page load. The
+phone app's specs also run on `zoom200` (195 x 422, a 390 px phone at 200% zoom). The WebKit projects are Safari's
+engine on Windows or macOS, not an iPhone: no Silent switch, no audio route, no vibration, no Home Screen storage, no
+VoiceOver, so a pass there is never a device result. Useful forms:
 
 ```sh
 npx playwright test e2e/judge.spec.ts --project=phone      # one spec, one project
 PW_PORT=8650 npx playwright test --workers=1               # a second worktree on its own port, one browser at a time
 ```
+
+**WebKit helpers** (`e2e/layout.ts`; a spec that uses them imports `test` from `./layout.ts`):
+
+- `needs('mediaDevices', 'AudioContext', 'Notification')` skips a file or block where the browser lacks the API,
+  checked by feature, never by project name, so a WebKit run that has the API keeps the spec.
+- `fakeMic(page)` is one synthetic microphone for every spec that listens (room, fan and hum switches on `window.mic`).
+  Chromium's fake-device flags are set on the Chromium projects only.
+- `stubPlatform(page, IPHONE_TAB)` (or `IPHONE_APP`) sets, before the page loads, every feature
+  `src/shared/platform.ts` reads: no `vibrate`, no `Notification`, an audio session, touch points, the display mode,
+  file sharing. What the page then did (buzzes, notices, audio session types, wake lock requests, files
+  shared) is on `window.platformStub`. This is
+  how a spec drives the iPhone lines on any project; it is never a claim that the iPhone behaves that way.
+- Safari does not focus a clicked button: a test where keyboard focus is the point presses the control by keyboard, and
+  the app moves focus itself after a tap where it matters (Family, Seen, judge mode, District 7).
+- Playwright's routing cannot hold a WebKit reload, so the never-answering network test in `offline.spec.ts` runs in
+  Chromium only. District 7 is a judge page built for a laptop: under 700 px tall the fold rule is "the first map
+  starts above the fold".
 
 **Fonts differ by system.** The web pages use the system font. CI runs on Linux, where that font is DejaVu Sans, a good
 deal wider than Segoe UI on Windows or SF on a Mac, so a row that just fits on your machine can wrap or scroll sideways
@@ -52,7 +75,9 @@ keeps the object that gets the app's `reading` or `packet` listener, and the tes
 (`e2e/phone.spec.ts`, `e2e/family-board.spec.ts`). With `?test` in the address the phone also exposes
 `window.phoneTest.hear(bytes)`, which feeds 25 bytes into the path the modem feeds (`e2e/self-hear.spec.ts`,
 `e2e/report.spec.ts`). The newest specs: `self-hear.spec.ts` (the self-hear line), `wipe.spec.ts` (Remove everything)
-and `retention.spec.ts` (every stored key is registered and listed in About); all three also run on `zoom200`.
+and `retention.spec.ts` (every stored key is registered and listed in About); all three also run on `zoom200`. From
+wave 3i: `iphone.spec.ts` (what a stubbed iPhone shows in a Safari tab and in the Home Screen app) and
+`platform.spec.ts` (the stub itself, on every project).
 
 **Known load flakes.** Under parallel load (several workers, or another worktree's suite running), the p10 harness test
 in `src/core/adapters` and SCEN-009's speed budget can time out. Run the file alone before chasing either.
@@ -73,10 +98,18 @@ seven-day,gecco` (any of seven-day, stress-week, 30-day, ablations, sweeps, gecc
   a registered store the notice does not list, and `e2e/retention.spec.ts` fails on a stored key that is not
   registered. The sweep, Remove everything and Settings, About all read the same registry.
 - **Sending.** Every sound the phone plays, its own sends and relays, goes through `src/phone/send.ts` and the core
-  send queue (`src/core/queue`). Screens talk through app events (`app.on`, `app.emit`: `reading`, `packet`,
+  send queue (`src/core/queue`), then the app's one sound chain (`take` and `aired` in `src/phone/app.ts`); alert tones
+  (`app.playCue`) use the same chain. Nothing plays straight to the audio context. `sendMode()` in `send.ts` picks the
+  path: on an iPhone or iPad the microphone closes for each sound, which plays as `playback`, then reopens; elsewhere it
+  stays open. On that path `SelfHeard` is `closed`, and `listen()` and `resume()` can throw `NotAllowedAfterOpen`.
+  The `mic` event carries `app.micReport()` (the microphone's settings, rates and warnings). Screens talk through app events (`app.on`, `app.emit`: `reading`, `packet`,
   `arrival`, `sent`, `echo`, `reply`, `relaying`, `noise`, `selfheard` and more, typed in `AppEvents`); what each send
   event does to the alert surface is the `CUES` table in `src/phone/alerts.ts`. Settings has one slot per section
   (`#set-listen`, `#set-send`, `#set-protect`, `#set-about`, `#set-wipe`) that each screen fills.
+
+- **What the browser can do.** `src/shared/platform.ts` asks the browser (`canVibrate`, `canNotify`, `hasAudioSession`,
+  `isStandalone`, `isIphoneWeb` and more), never the user agent, and holds `setAudioType` and `saveCsv` (the share
+  sheet on an iPhone, a download elsewhere). The phone app, District 7 and judge mode all use it.
 
 ## `src/core` follows the specs
 

@@ -37,7 +37,10 @@ Notes:
 The e2e specs never play real sound. `playwright.config.ts` starts Chromium with `--use-fake-ui-for-media-stream` and
 `--use-fake-device-for-media-stream`: the microphone is granted without a prompt and plays Chromium's test beep, not a
 grid hum. So a spec that presses **Start listening** checks the honest answer (CALIBRATING or NO HUM, never a tier
-the beep did not earn).
+the beep did not earn). WebKit has no such flags: on the `iphone`, `iphone-se` and `ipad` projects, specs that listen
+use `fakeMic` from `e2e/layout.ts`, a synthetic microphone with room, fan and hum switches, and `stubPlatform` stands
+in for what an iPhone's browser offers. Neither is an iPhone; the iPhone run sheet is Part P of
+[rung-test.md](rung-test.md).
 
 To check what the screens do with a tier, a packet or an alert, the specs feed the app through its real event path:
 

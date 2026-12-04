@@ -17,8 +17,8 @@ labelled fictional.
   side by side and jumps to the moments that matter; a Content-Security-Policy, a release guard, and no silent
   updates. Still to run on a phone: the new shell, the banner's repeat and the notice (run sheet Parts N and N3).
 - **A screen-off test for a native shell.** A time-boxed test of a thin Android app around the same web code, with a
-  microphone service, to see whether it keeps listening with the screen off on three phones. Built further only if
-  that test passes.
+  microphone service, to see whether it keeps listening with the screen off on three phones, and the same for an
+  iPhone app (listening with the screen locked, overnight). Each is built further only if its test passes.
 - **Safe to hand out.** Done (2026-12-02): the phone says only what happened ("Played your OK out loud", then "Heard
   relayed" or "Heard by N family phones"); Pass on is off until turned on; public alerts are marked "anyone can send
   this" and never buzz; family words shown once, then only on purpose; a one-tap wipe and an optional PIN; a list of
@@ -26,6 +26,13 @@ labelled fictional.
   counter that counts without advising; one send queue and a relay rate limit, which lower District 7's simulated
   delivery figure. Packet version 4 is designed, not built. Still to run on a phone: run sheet Part O (sending, self-hear,
   passing on, TalkBack, wipe and PIN on the Fold 7), then the crowd test with the heard-packet log.
+- **iPhone.** Done (2026-12-03): the phone app is meant to work in Safari and as the Home Screen app, iOS 16.4 or
+  later. Each sound closes the microphone and is meant to play through the Silent switch (iOS 17 and later); an
+  optional alert sound stands in for the buzz no iPhone browser has; Listen says what stops with the screen locked; a
+  Safari tab shows how to add STRATUM to the Home Screen and why; logs save through the share sheet; judge mode and
+  District 7 are meant to play their hum in Silent mode. The browser tests also run in WebKit at iPhone and iPad
+  sizes. Still to run on an iPhone: run sheet Part P (Safari, the Home Screen app, sounds in Silent mode, VoiceOver).
+  Not yet tested on an iPhone.
 - **Shelter mode and the staff board.** A neutral mode for real places, set up before the next cut and ending with a
   test message heard by a second phone; places the site names; a power line monitor that reports what it hears on
   50 or 60 Hz mains, with no warnings until a field test shows they hold; languages, Ukrainian first, shipped only
@@ -40,13 +47,14 @@ labelled fictional.
 - **When the phone is off.** A black pocket mode that keeps listening with the screen on, with a battery log, so a
   phone gets its first measured battery figure. Catch-up by sound: a phone that was off asks once when it is back,
   and phones that held its family's messages play them again, labelled late. An old plugged-in phone or the staff
-  laptop as a sentinel that listens all night. Sends that work on an iPhone.
+  laptop as a sentinel that listens all night.
 - **Packet version 4 and staff notices.** Standard cryptography, less on air for a listener to learn, forward secrecy
   within about two days, and a slower guess for a stolen recording; phones decode both versions before any phone
   sends the new one. Notices from shelter staff that a phone can check. Any packet as a short code or a QR, and
   joining a family by scanning a screen.
 - **An Android app**, only if the screen-off test passes: listening and alerts with the screen off, an installable app
   that says when it is listening and has Stop, and a build that can be passed from phone to phone with no network.
+  An iPhone app the same way, only if its test passes and the App Store accepts listening with the screen locked.
 
 ## Later
 

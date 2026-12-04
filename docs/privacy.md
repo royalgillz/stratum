@@ -49,20 +49,33 @@ profile will use once it exists. "Off" means kept only if you turn the feature o
 | `stratum.selfhear` | Whether this phone checks that it heard its own send | until you change it | on | on |
 | `stratum.secret` | A random device secret that makes the daily member number for public messages | until you remove everything | on | on |
 | `stratum.firstrun` | That you closed the first-run card | until you change it | on | on |
-| `stratum.gaps` | Listening log: when listening stopped and started (the latest 20) | up to 7 days | on | off (only the latest gap, in memory) |
+| `stratum.gaps` | Listening log: when listening stopped and started, why, when the not-listening notice was asked for and posted, and on an iPhone each planned close of the microphone while the phone played a sound (the latest 20) | up to 7 days | on | off (only the latest gap, in memory) |
 | `stratum.heardlog` | Heard-packet log for device reports: time, type, key set, hops and why a packet was turned away; no message contents (at most 5,000 rows) | up to 7 days | on | off |
 | `stratum.heardlog.keep` | Whether the heard-packet log is kept | until you change it | on | on |
 | `stratum.vibrate`, `stratum.notify` | The vibrate and not-listening notice settings | until you change them | on | on |
+| `stratum.alertsound` | The Alert sound setting (phones that cannot buzz; off unless turned on) | until you change it | on | on |
 | `stratum.night`, `stratum.font` | Night colours and the readable font | until you change them | on | on |
 | `stratum.pin` | A check value made from the PIN (not the PIN) | until you remove the PIN | off | off |
 | `stratum.pintries` | Wrong PIN tries and the wait before the next | until the right PIN | off | off |
 
 A sweep when the app opens, and every hour while it is open, deletes anything older than its age. Kept only in memory,
 and gone when the page closes: the messages heard (the inbox, at most 100), the family board, the alert history, the
-send queue and whether the app is unlocked.
+send queue, whether the app is unlocked, and the readings log (the last 10 minutes of the hum state, signal to noise,
+frequency and how many sound blocks arrived, one row a second; no sound).
 
-The heard-packet log is for device tests: Settings, Sending and passing on, **Download the log (CSV)** saves it as a
-file on this phone. It holds no message contents, and nothing is uploaded.
+The logs are for device tests and leave the phone only when you save them: the heard-packet log (Settings, Sending and
+passing on, **Download the log (CSV)**), the listening log (Listen, **Save listening log**), the fan log and the
+readings log (Settings, Listen and alerts). On Android and a computer each saves as a file on the device; on an iPhone
+or iPad it opens the share sheet, and the file goes wherever you send it. The heard-packet log holds no message
+contents, and nothing is uploaded. The first line of the listening, readings and fan logs says how the file was made:
+the app's version, where STRATUM runs (a browser tab, an installed app, a Safari tab or the Home Screen app), the microphone's sample rates
+and echo cancellation, its kind (Bluetooth, or built-in or other; never its name, which can carry a person's name), the
+screen wake lock state and any microphone warning.
+
+**On an iPhone.** Safari and the Home Screen app keep two separate copies of everything above: a family joined in one
+is not in the other, and Remove everything clears only the copy it runs in. Safari deletes a tab's copy after 7 days of
+Safari use without a tap in STRATUM. After you join a family, STRATUM asks the browser to keep its storage when the
+phone runs short of space (`navigator.storage.persist()`), and About shows the answer. Not yet tested on an iPhone.
 
 Copy (on the family words) puts the words on this phone's clipboard, which keeps them until something else is copied.
 
@@ -81,4 +94,4 @@ Copy (on the family words) puts the words on this phone's clipboard, which keeps
 - **Remove everything** (Settings, Protect this phone) deletes every store in the table above, and anything else the
   app saved under its name. It removes data from this app only: it is not a forensic wipe, the browser or the phone
   may keep copies the app cannot reach (backups, the browser's own files), and the offline copy of the app stays so
-  it still opens.
+  it still opens. On an iPhone it removes only the copy it runs in: remove it in Safari and in the Home Screen app.

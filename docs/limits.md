@@ -170,7 +170,7 @@ Stated plainly, so nobody finds them for us.
 - A packet takes about 2 to 3 seconds. This is for status and short codes, not chat.
 - Relaying (**Pass on**, Settings, Sending and passing on) is off on a new phone, with a receive-only choice. A phone with it on relays other families' messages without being able to check them, so well-formed junk can cost air time. Each phone relays any one message at most once and at most 4 hops, and passes on at most 5 public or unknown-tag packets in any 60 s, but an attacker can make endless new messages, and phones carry each one up to 4 hops of rooms beyond the attacker's speaker.
 - The rate limit slows honest family packets too: to a stranger's phone they are unknown-tag. In District 7 every relay is a stranger's phone, so the limit lowers STRATUM's messages delivered within 60 min from 0.48 to 0.36 and raises the mean hours until status known from 2.2 to 2.6 (seven-day week, 20 seeds, SIMULATED).
-- Every packet a phone plays, its own or one it passes on, waits in one queue: alerts and NEED, then OK, then reports, codebook and ledger digests. It holds 8 and drops the least urgent, newest one past that (the phone says "Not sent: more urgent messages filled the queue. Tap Send again."); an OK waiting over 30 s, or anything else over 60 s, plays with the alerts and needs. The queue and the inbox live in memory: a reload loses what waits.
+- Every packet a phone plays, its own or one it passes on, waits in one queue: alerts and NEED, then OK, then reports, codebook and ledger digests. It holds 8 and drops the least urgent, newest one past that (the phone says "Not sent: more urgent messages filled the queue. Try again."); an OK waiting over 30 s, or anything else over 60 s, plays with the alerts and needs. The queue and the inbox live in memory: a reload loses what waits.
 - Anyone who hears a message can replay it marked "no hops left", so phones that hear the replay first never pass the real message on.
 - Delivery is never claimed. "Your phone heard its own send" works only while listening, with the microphone open through the send, and says only that this phone heard itself, never that another phone did. "Heard relayed" needs a neighbour with Pass on turned on, now off by default, and anyone can set the hop byte, so it reads "(not verified)". "Heard by N family phones" needs family members to tap **Heard you** or **On my way**: there are no automatic receipts. The self-hear line is not tested on a device; if device runs show false "did not hear" lines, a flag in `src/phone/app.ts` (`SELF_HEAR_CHECK`) removes it.
 - Stop listening also stops hearing messages until **Start listening** is tapped again.
@@ -184,6 +184,54 @@ Stated plainly, so nobody finds them for us.
 - Messages older than 24 hours are rejected.
 - Packet v4 is designed, not built (`docs/intent/codec4/codec4-design.md`). Its keys roll forward each day; a packet up to 2 minutes in the future across midnight uses tomorrow's key, but a sender whose clock is further ahead than that across midnight is not decoded.
 - The hum and fan sensors trust any loudspeaker: a speaker playing a steady 400 and 800 Hz tone hides real stress, a falling one gives a false AMBER or RED, and loud noise above 1.875 kHz blocks messages in earshot. Nothing detects either (`docs/threat-model.md`).
+
+## iPhone
+
+The phone app is meant to run on an iPhone in a Safari tab and as the Home Screen app, iOS 16.4 or later. Nothing below
+has been tested on an iPhone: it comes from Apple's and WebKit's documentation, WebKit bug reports and the code, and the
+founder's iPhone run (run sheet Part P) checks it. The WebKit e2e projects are Safari's engine on Windows and macOS, not
+an iPhone: no Silent switch, no audio route, no Home Screen storage, no VoiceOver. There is no native iPhone app.
+
+- **Below the floor.** On iOS 16.0 to 16.3 there is no audio session, so the app behaves as on Android (the microphone
+  stays open while it plays, and Silent mode can mute a send). Below iOS 16 the page may not run the sound modem, and
+  sending and hearing messages say the software is too old.
+- **No buzz.** No iPhone browser can vibrate. Alerts flash the screen, show the banner and are read by a screen reader.
+  **Alert sound** (Settings, **Listen and alerts**, off by default) plays each buzz rhythm as a 1,780 Hz tone, never in
+  Receive only and never for a public alert; a tone already playing finishes after **Seen** or **Stop listening**. A
+  hidden or locked page plays no tone.
+- **Sends.** Each sound the iPhone plays (a send, a relay, an alert tone) closes the microphone, plays as `playback`,
+  then opens the microphone again: WebKit opens no microphone under `playback`, and with the microphone open an iPhone
+  plays at the lower call level. This is meant to play through the Silent switch from iOS 17; on iOS 16.4 to 16.x the
+  microphone still closes, and whether Silent mode mutes the sound is not verified. Nothing is heard while the phone
+  plays, so the self-hear check cannot run there and says "not checked". Each close is a "sending" row in the listening
+  log, which keeps 20 rows shared with real gaps (the oldest sending row goes first). A microphone that has not opened
+  again after 5 s leaves Listen on PAUSED with its reason.
+- **Listening needs the screen on.** The Home Screen app stops listening when the screen locks or another app is in
+  front, and says PAUSED on return. Whether a Safari tab keeps listening with the screen locked is not tested. The
+  Home Screen app can keep the screen on only from iOS 18.4, so Listen there always says to set Auto-Lock to Never; a
+  refused wake lock (Low Power Mode) lets the screen lock in a tab too. Listening with the screen locked would need a
+  native app, built only if a native iPhone test passes.
+- **Two copies, and Safari's 7 days.** Safari deletes everything STRATUM keeps in a tab (the family keys, settings,
+  logs and the offline copy) after 7 days of Safari use without a tap in STRATUM. The Home Screen app is exempt, but it
+  keeps its own copy, separate from Safari's: a family joined in a Safari tab is not in the app, and **Remove
+  everything** in one leaves the other. After a join the app asks the browser to keep its storage when space runs low,
+  and About shows the answer; this does not stop the 7-day deletion.
+- **Install and update.** iOS has no install prompt: Share, then Add to Home Screen, which needs one visit with network.
+  There is no offline install from a neighbour's phone. The iPhone may ask for the microphone each time STRATUM opens.
+  A Home Screen app that comes back from memory loads no page, so it checks for a new version each time it comes back
+  on screen; it runs its saved copy until **Update** is tapped or it is closed fully and opened again.
+- **Notices.** A Safari tab cannot show the "STRATUM is not listening" notice. The Home Screen app can, with no buzz;
+  whether it is posted in time and whether a tap on it opens STRATUM are not tested (the listening log records when it
+  was posted).
+- **Microphone checks.** The Bluetooth warning matches only English and brand words in the microphone's label, so a
+  route labelled otherwise is not warned about. The rate check compares the samples that arrive over 30 s (from 1 s in)
+  with the rate the audio context reports and warns past 1%. At 44.1 kHz, the rate iPhones report, ggwave decodes only
+  from 4,096-sample frames, so the modem uses those there (checked in unit tests only).
+- **Exports.** On an iPhone every CSV goes through the share sheet (Save to Files, or another app), not a download.
+- **The web pages.** Judge mode and District 7 play their hum as `playback`, so Silent mode should not mute it. An
+  iPhone or iPad used as the District 7 gateway plays the hum and the ledger digest quietly while it listens (the
+  microphone needs the `auto` session): use a laptop. District 7 is a judge page built for a laptop: below 700 px tall
+  (iPhone SE, iPhone 17) only the top of the first map is above the fold.
 
 ## Fair sharing
 
@@ -222,7 +270,8 @@ Stated plainly, so nobody finds them for us.
   carries every alert on every tab: the banner and its repeat are not tested on a device. At 200% zoom on a small
   phone, an active banner plus the two-row tab bar leave about half the screen for the tab. A screen reader announces
   the same events on any tab, a public alert as unverified with "heard from N phones (can be faked)"
-  (`src/phone/alerts.ts`). iPhone browsers and Firefox for Android have no web vibration. The app was not tested with
+  (`src/phone/alerts.ts`). iPhone browsers and Firefox for Android have no web vibration; where a phone cannot buzz,
+  Settings offers **Alert sound**, tones in place of the buzz, off by default (see iPhone above). The app was not tested with
   deaf, blind or non-reading users.
 - Listen's **Do now** line at NO HUM points to judge mode, not to "a fridge or charger": the tracker follows the
   Hollow's 400 Hz hum, which mains appliances do not make.

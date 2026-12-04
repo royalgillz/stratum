@@ -7,7 +7,8 @@ import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
 
 needs('mediaDevices', 'AudioContext'); // useEverything listens
 
-test.use({ serviceWorkers: 'allow', permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
+// WebKit has no clipboard-write permission (a tap allows the write there).
+test.use({ serviceWorkers: 'allow', permissions: async ({ browserName }, use) => use(['microphone', 'clipboard-read', ...(browserName === 'chromium' ? ['clipboard-write'] : [])]) });
 
 /** Every STRATUM key in localStorage, and every IndexedDB database with its stores. */
 const stored = (page: Page) => page.evaluate(async () => ({

@@ -14,7 +14,8 @@ export type Api = 'mediaDevices' | 'AudioContext' | 'Notification';
 export const test = base.extend<object, { apis: Record<Api, boolean> }>({
   apis: [async ({ browser }, use, info) => {
     const { isMobile, hasTouch } = info.project.use;
-    const context = await browser.newContext({ isMobile, hasTouch });
+    // No permissions: a spec's test.use({ permissions }) reaches this context too, and WebKit refuses clipboard-write.
+    const context = await browser.newContext({ isMobile, hasTouch, permissions: [] });
     const page = await context.newPage();
     await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>probe</title>' }));
     await page.goto('http://localhost/'); // answered above: no server needed, and localhost is a secure context

@@ -19,7 +19,8 @@ const fire = (page: Page, type: string, detail: object) =>
 
 test.describe(() => {
   needs('mediaDevices', 'AudioContext', 'Notification'); // listens, and turns on the notice
-  test.use({ permissions: ['microphone', 'clipboard-read', 'clipboard-write', 'notifications'] });
+  // WebKit has no clipboard-write permission (a tap allows the write there).
+  test.use({ permissions: async ({ browserName }, use) => use(['microphone', 'clipboard-read', 'notifications', ...(browserName === 'chromium' ? ['clipboard-write'] : [])]) });
 
   test('after a run through every screen and setting, every stored key and IndexedDB store is in the registry', async ({ page }) => {
     await fakeMic(page);

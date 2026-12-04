@@ -118,6 +118,83 @@ tested on a device".
 | Breath Count's counter-only card on a live count | L1 | Not tested on a device |
 | The heard-packet log CSV after the K4 run | O9 (FT-26) | Not tested on a device |
 
+## iPhone: not tested on a device yet (wave 3i, Dec 3 2026)
+
+Since wave 3i the phone app is meant to run on an iPhone in two ways: in a Safari tab, and as the Home Screen app
+(Safari, Share, Add to Home Screen), on iOS 16.4 or later. No iPhone has run STRATUM. Each cell below says what we
+expect on that target, from Apple's and WebKit's documentation, WebKit bug reports and the code; none of it has been
+seen on a device. Every cell stays "Not tested on a device" until the founder's iPhone run (FT-25, run sheet Part P) is
+recorded here. There is no native iPhone app yet: its column waits for the native iOS spike (FT-42) and is not part of
+FT-25.
+
+The WebKit e2e projects (`iphone`, `iphone-se`, `ipad`) run Playwright's WebKit on Windows and, in CI, on macOS. That is
+Safari's engine at iPhone and iPad sizes, not an iPhone: it has no Silent switch, no audio route, no Home Screen
+storage and no VoiceOver, so a pass there is a browser result, never a device result.
+
+Wave 3i also changed three things on every browser, Android included; each is not tested on a device either: the
+Settings sheet keeps keyboard focus inside where Tab skips links, the Update prompt waits for the offline worker and
+checks again when the app comes back on screen, and District 7's **Jump to the cut** lands with both maps in view on
+a phone.
+
+**Listen**
+
+| Feature | Safari tab | Home Screen app | Native app | Run sheet |
+| --- | --- | --- | --- | --- |
+| The microphone opens with the screen on | Not tested on a device. Expected to open after Allow | Not tested on a device. Expected to open; iOS may ask again at each launch | Not tested on a device (no app yet) | P: A1, C2 |
+| The Hollow's hum heard and tracked | Not tested on a device. Unknown: a web page's microphone on an iPhone stays in a mode tuned for voice | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: A3, F |
+| Fan watch quiet level | Not tested on a device. Unknown: the quiet level was set on an Android phone | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: A2 |
+| The measured sample rate and the rate warning | Not tested on a device. Expected near 44,100 or 48,000 samples a second, with no warning | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: A3 (the CSV's first line) |
+| PAUSED, the listening log and the readings log | Not tested on a device. Expected: PAUSED and a log line when the microphone stops; open whether a muted microphone sends silent blocks or none | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: A6, A7, C4 |
+| Listening with the screen locked | Not tested on a device. Unknown: a tab may keep listening; Listen says so | Not tested on a device. Expected to stop, with PAUSED and a log line on return | Not tested on a device (no app yet; the native spike decides) | P: A6, C4 |
+| The screen kept on while listening | Not tested on a device. Expected to stay on | Not tested on a device. Listen says to set Auto-Lock to Never; the wake lock exists from iOS 18.4 only | Not tested on a device (no app yet) | P: A5, C5, G |
+| CSV exports through the share sheet (listening, fan, readings and heard-packet logs) | Not tested on a device. Expected to open the share sheet | Not tested on a device. Expected to open the share sheet | Not tested on a device (no app yet) | P: C8 |
+
+**Messages**
+
+| Feature | Safari tab | Home Screen app | Native app | Run sheet |
+| --- | --- | --- | --- | --- |
+| A send while listening: the microphone closes, the message plays as playback from the loudspeaker, the microphone reopens | Not tested on a device. Expected at full level with no new microphone prompt and no PAUSED | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: B1, B2 |
+| A send with Silent mode on | Not tested on a device. Expected to play from iOS 17; unknown on iOS 16.4 to 16.x | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: B3, B4, B5 |
+| A packet heard and decoded by the iPhone | Not tested on a device. Unknown (ggwave reads 4,096-sample frames at 44.1 kHz; unit tests only) | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: B7 |
+| Pass on: each relay closes the microphone and is logged as sending, never as a gap | Not tested on a device | Not tested on a device | Not tested on a device (no app yet) | P: B10 |
+| The self-hear line | Not tested on a device. Expected to say "not checked": the microphone is closed while the phone plays | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: B2 |
+| Bluetooth earbuds connected | Not tested on a device. Expected: sound and microphone move to the earbuds and Listen warns | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: B6 |
+
+**Family and protection**
+
+| Feature | Safari tab | Home Screen app | Native app | Run sheet |
+| --- | --- | --- | --- | --- |
+| Create and join a family | Not tested on a device. Expected to work, but Safari deletes the family after 7 days of use without a tap in STRATUM | Not tested on a device. Expected to keep the family, in a copy separate from the tab's | Not tested on a device (no app yet) | P: S0, C1, C2 |
+| Family keys after a restart, offline | Not tested on a device. Expected to be lost with the 7-day deletion | Not tested on a device. Expected to survive | Not tested on a device (no app yet) | P: C7 |
+| "Kept" or "Not kept for sure" in About after a join | Not tested on a device | Not tested on a device | Not tested on a device (no app yet) | P: A8, C3 |
+| Remove everything | Not tested on a device. Expected to clear the tab's copy only | Not tested on a device. Expected to clear the app's copy only | Not tested on a device (no app yet) | P: C9 |
+| PIN and Copy of the family words | Not tested on a device. Expected to work | Not tested on a device. As the tab | Not tested on a device (no app yet) | none |
+
+**Alerts, the notice and the app shell**
+
+| Feature | Safari tab | Home Screen app | Native app | Run sheet |
+| --- | --- | --- | --- | --- |
+| Alerts with no buzz: flash, banner and spoken line; Settings offers Alert sound (off by default) | Not tested on a device. Expected: no buzz on any iPhone browser | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: B8 |
+| Alert sound tones, Silent mode on and off; a neighbour's phone ignores them | Not tested on a device. Expected to play from iOS 17 | Not tested on a device. As the tab | Not tested on a device (no app yet) | P: B8, B9, B12 |
+| The "STRATUM is not listening" notice, and a tap on it | Not tested on a device. None in a tab: Settings says it needs the Home Screen app | Not tested on a device. Expected with no buzz; open whether it is posted in time and whether a tap opens STRATUM (the log records when it was posted) | Not tested on a device (no app yet) | P: A8, C3, C4 |
+| The Update prompt | Not tested on a device. Expected on the first visit after a deploy | Not tested on a device. Expected when the app comes back on screen | Not tested on a device (no app yet) | P: C10 |
+| Offline (Airplane mode) | Not tested on a device. Expected until the 7-day deletion | Not tested on a device. Expected to open and work | Not tested on a device (no app yet) | P: C6, C7 |
+| The Add to Home Screen card and Settings row | Not tested on a device. Expected in a tab only | Not tested on a device. Expected to be gone | n/a | P: C1 |
+| Layout: the tab bar above Safari's toolbar, the last Settings row, the send status after a send | Not tested on a device. Unknown with each of Safari's tab layouts | Not tested on a device. Expected to fit | Not tested on a device (no app yet) | P: E |
+| VoiceOver: RED interrupting, focus after a tap, the Settings sheet, arrivals read once | Not tested on a device | Not tested on a device | Not tested on a device (no app yet) | P: D1 to D8 |
+| Breath Count with Alert sound: two short tones at the end; the medicine request in Silent mode | Not tested on a device | Not tested on a device | Not tested on a device (no app yet) | P: B9, D5 |
+
+**Web pages on an iPhone** (none of them is in the native app)
+
+| Feature | Safari tab | Home Screen app | Native app | Run sheet |
+| --- | --- | --- | --- | --- |
+| Judge mode's hum with Silent mode on, heard by a listening Fold 7 | Not tested on a device. Expected to play as playback | n/a | n/a | P: B11 |
+| Judge mode Pause and District 7 Glossary: where focus lands after a tap | Not tested on a device | n/a | n/a | P: D7 |
+| District 7, **Jump to the cut**: both maps in view | Not tested on a device | n/a | n/a | P: E |
+| District 7 gateway on an iPhone or iPad | Not tested on a device. It says to use a laptop: an iPhone plays the digest quietly while it listens | n/a | n/a | none |
+| District 7 gateway on a Mac, in Safari and in Chrome | Not tested on a device (optional) | n/a | n/a | P: H |
+| Home, evidence and coverage pages | Not tested on a device. Expected to work (they pass in WebKit at iPhone sizes) | n/a | n/a | none |
+
 ## Not run on a device
 
 - A third device hearing a relayed copy (wave 3: Part O3).

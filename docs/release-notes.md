@@ -2,6 +2,59 @@
 
 What changed in STRATUM, newest first. Live site: https://stratum-nine-swart.vercel.app
 
+## 2026-12-03: iPhone
+
+The phone app is now meant to work on an iPhone or iPad: in Safari, and as the Home Screen app (Safari, Share, Add to
+Home Screen), on iOS 16.4 or later. None of it has run on an iPhone yet; the iPhone run sheet is
+[Part P](rung-test.md), and every iPhone line in the app says "not yet tested on an iPhone" until it is done. Android
+and computers work as before, apart from three fixes that help every browser (the last item).
+
+- **The iPhone as a web target** (D-27, default, reversible). The Home Screen app is the way to use STRATUM on an
+  iPhone, and a Safari tab is for trying it. The floor is iOS 16.4; sound through the Silent switch needs iOS 17. A
+  native iPhone app comes only if a test of one shows it can listen with the screen locked.
+- **Sends you can hear.** On an iPhone the microphone closes for each sound the phone plays (a send, a message passed
+  on, an alert tone), the sound plays as playback, meant to come from the loudspeaker at full level and through the
+  Silent switch on iOS 17 and later, and the microphone opens again. Listen stays on "Listening", and the listening
+  log notes "playing a message (microphone closed on purpose)", never a gap. A RED held through a send stays RED. The
+  first tap is enough to start sound. The self-hear line says "not checked" there, since the microphone is closed.
+- **Alerts without a buzz.** No iPhone browser can vibrate. Settings, **Listen and alerts** says so and offers **Alert
+  sound**: each buzz rhythm played as a short tone at 1,780 Hz, where a neighbour's phone reads no hum, fan or message
+  from it. It is off by default, and RED and a fan stop sound again every 30 s until **Seen**, as their buzz does
+  (default, reversible). Never in Receive only, never for a public alert. "What will I feel?" says what an iPhone does
+  instead: the flash, the banner, a screen reader's line, and the tone if chosen. Care's end-of-count tones follow the
+  same setting.
+- **Listen says what an iPhone does.** In the Home Screen app: listening stops when you lock the screen or leave
+  STRATUM, and says PAUSED when you come back. In a Safari tab: Safari may keep listening with the screen locked. Where
+  the screen may lock, a line says to set Auto-Lock to Never while listening. Lines also come up for Bluetooth
+  earbuds, a microphone whose real rate is more than 1% off what it reports, a browser that does not give the page the
+  microphone ("open this page in Safari"), a microphone refused after it had opened ("close STRATUM fully and open it
+  again"), and software too old to send or hear messages.
+- **Add to Home Screen.** In a Safari tab the first-run card and a Settings row say how (Share, then Add to Home
+  Screen) and why: Safari deletes what STRATUM keeps after 7 days of Safari use without a tap in it; only the Home
+  Screen app can show a notice when listening stops; and the Home Screen app keeps its own copy, so join your family
+  there. Family's Create and Join say "Add to Home Screen first, so the family is kept", the Ready offline chip adds
+  "while you open STRATUM and tap in it at least once a week", and the not-listening notice says it needs the Home
+  Screen app. After a join the app asks the browser to keep its storage, and About shows the answer. Remove
+  everything says that Safari and the Home Screen app keep separate copies.
+- **Logs for device tests.** The listening log, the fan log and a new readings log (Settings, **Listen and alerts**,
+  **Save readings**: the last 10 minutes, one row a second, kept in memory only) each start with a line saying how
+  the file was made. On an iPhone every log, the heard-packet log too, opens the share sheet (Save to Files); on
+  Android and computers they download as before. The listening log also notes when the not-listening notice was
+  posted.
+- **The web pages.** The home page and judge mode name the iPhone (Safari, iOS 16.4 or later; not yet tested on an
+  iPhone) beside Android in Chrome. Judge mode's hum starts inside the tap and plays as playback, so Silent mode
+  should no longer mute it while its meter moves. District 7's hum and ledger digest do the same unless the gateway is
+  listening; **Listen for phones** starts sound inside the tap; on an iPhone or iPad the gateway tile says to use a
+  laptop, since an iPhone plays the digest quietly while it listens. Judge mode and District 7 focus the button you
+  tap, as they do with a key.
+- **Fixes for every browser.** The Settings sheet keeps keyboard focus inside where Tab skips links; the Update
+  prompt waits for the offline copy's worker (a first visit could miss it) and checks for a new version each time the
+  app comes back on screen; District 7's **Jump to the cut** lands with both maps in view on a phone. A tap on a
+  Family button or on **Seen** moves focus as a key does. "Not sent" reasons now end "Try again.".
+- **For contributors.** The browser tests also run in WebKit, Safari's engine, at iPhone 17, iPhone SE and iPad Mini
+  sizes (on Windows locally, on macOS in CI): WebKit, not an iPhone, so no device result. A new
+  `src/shared/platform.ts` asks the browser what it can do, never the user agent.
+
 ## 2026-12-02: Safe to hand out
 
 None of this is tested on a device yet; the run sheet for it is [Part O](rung-test.md).

@@ -67,7 +67,7 @@ There is no forward secrecy in v3. Anyone who later learns a family's six words 
 
 Malformed input never crashes the decoder: every bad length, version, age, tag, MAC or type returns a reason instead of throwing (`codec.test.ts`, PKT-006), and the relay rejects bad lengths and clocks (`relay.test.ts`, RELAY-009). The District 7 gateway shows each reject with its reason ("Rejected: not this family (another family's packet, or damaged in the air)", too old, off the map) and counts them by group.
 
-**Sending can be located.** Every send and every pass-on is played out loud; Settings, Sending and passing on says so beside Pass on: anyone nearby can hear it, and the sound can be traced to where the phone is. Listen says "Listening makes no sound; sending does." and Care "Counting makes no sound and sends nothing." STRATUM is not for protest use: a phone that sends gives away that someone is there.
+**Sending can be located.** Every send and every pass-on is played out loud; Settings, Sending and passing on says so beside Pass on: anyone nearby can hear it, and the sound can be traced to where the phone is. Listen says "Listening makes no sound; sending does." and Care "Counting makes no sound and sends nothing." On a phone that cannot buzz (every iPhone browser), **Alert sound** plays a tone for each alert once turned on (off by default, never in Receive only); Listen and Care then say so in the same line. A tone carries nothing, but it is heard like a send. STRATUM is not for protest use: a phone that sends gives away that someone is there.
 
 ## A seized phone
 
@@ -76,14 +76,14 @@ Every store the app keeps is in its retention registry with a maximum age, swept
 - the family keys: two Web Crypto keys marked non-extractable, in the browser's IndexedDB. No script, the app's own included, can read them back, and the phone still decodes after a reload. A copy of the browser's files off the phone recovers them, and they hold the words;
 - the six words only if the user turns on "Keep the words on this phone" (off by default). Otherwise they show once after Create or Join, then only behind Show family words while the app stays open. **Copy** puts them on the clipboard, which keeps them until something else is copied;
 - its member number, its chosen level and sector, the nicknames given to family members, and the device secret behind the daily public member number (so a seized phone links its own public packets across days);
-- the settings (Pass on, self-hear, vibration, the notice, night colours, readable font, the first-run card);
+- the settings (Pass on, self-hear, vibration, Alert sound, the notice, night colours, readable font, the first-run card);
 - the listening log (the last 20 stops and starts, at most 7 days) and the heard-packet log (time, type, key set, hops and why a packet was turned away, at most 7 days and 5,000 rows; no message contents).
 
 The inbox, the family board, the alert history, the send queue, the relay counts and the seen-set are kept in memory only and are gone when the page reloads or closes.
 
 **The PIN** (optional, Settings, Protect this phone) is a lock on the screen only. It hides the words, the board, messages and the alert history, and locks the settings and Leave family; it never blocks alerts, the banner or sending. It encrypts nothing: the phone keeps a PBKDF2 check value (100,000 iterations, a random salt), and with a copy of the files a short PIN falls to an offline search at once. The growing wait after three wrong tries in a row (5 s, doubling up to 15 minutes) is in the app only, and clearing the site's data removes the PIN.
 
-**Leave family** forgets the keys, the words, the member number and the nicknames. **Remove everything** (Settings, Protect this phone) walks the registry and deletes every store, and anything else saved under the app's name, even while the PIN is locked. It removes data from this app only: it is not a forensic wipe, the browser or the phone may keep copies it cannot reach (backups, the browser's own files), and the offline copy of the app stays so it still opens.
+**Leave family** forgets the keys, the words, the member number and the nicknames. **Remove everything** (Settings, Protect this phone) walks the registry and deletes every store, and anything else saved under the app's name, even while the PIN is locked. It removes data from this app only: it is not a forensic wipe, the browser or the phone may keep copies it cannot reach (backups, the browser's own files), and the offline copy of the app stays so it still opens. On an iPhone, Safari and the Home Screen app keep separate copies (WebKit gives the Home Screen app its own storage), so a wipe in one leaves the other: the family keys, settings and logs of the copy not wiped stay on the phone (not yet tested on an iPhone). The wipe's confirm says so.
 
 So anyone holding the phone unlocked can send as the family while its keys are there, and anyone with a copy of its browser data can recover the words, read every recorded packet of that family and send as it. A locked phone is protected only as far as the phone's own lock protects browser data.
 
@@ -100,7 +100,7 @@ The demo family's words in judge mode, District 7 and the run sheet (`abandon ab
 ## What a user can do today
 
 - Agree the six words in person, and never send them by sound.
-- Lock the phone, leave "Keep the words on this phone" off, and set a PIN if others use it. Tap **Remove everything** (Settings, Protect this phone) before a phone may be taken.
+- Lock the phone, leave "Keep the words on this phone" off, and set a PIN if others use it. Tap **Remove everything** (Settings, Protect this phone) before a phone may be taken; on an iPhone, in Safari and in the Home Screen app.
 - If a phone with the words is lost, make a new family (**Create a family**) and share the new words in person.
 - Treat a public alert as a hint, however many phones it was heard from, and check it with your own eyes or a neighbour.
 - Keep Pass on off where being heard sending is a risk.
