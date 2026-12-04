@@ -1,6 +1,12 @@
 // English strings for the Report screen, the send status and the Settings slot "Sending and passing on": name -> text,
 // where {name} marks a value t() fills in (src/phone/i18n.ts).
+import { CODEBOOK } from '../../codebook.ts';
+
 export default {
+  // Each message's words, code.<code byte>: the English is the codebook's own label (District 7 shows it as is);
+  // screens say it through codeLabel (i18n.ts).
+  ...Object.fromEntries(CODEBOOK.map((e) => [`code.${e.code}`, e.label])),
+
   title: 'Report',
   intro: 'Tell your family and people nearby what is happening here, by sound.',
   where: 'Where you are',

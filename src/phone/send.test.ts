@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TYPES } from '../core/packet/codec.ts';
-import { HEARD_YOU, ON_MY_WAY } from './codebook.ts';
+import { HEARD_YOU, MEDICINE, ON_MY_WAY } from './codebook.ts';
 import { CAP, MAX_WAIT_MS } from '../core/queue/queue.ts';
 import { createSendQueue, sendMode, statusText, type Queued, type SendStatus } from './send.ts';
 
@@ -48,13 +48,13 @@ describe('send queue', () => {
 
 describe('send status line', () => {
   const at = Date.UTC(2026, 11, 2, 12, 43);
-  const base: SendStatus = { label: 'I am OK', type: TYPES.OK, keys: 'family', at, replies: [] };
+  const base: SendStatus = { code: 0, type: TYPES.OK, keys: 'family', at, replies: [] };
 
   it('says the sound was played and who could get it, never that a family got it', () => {
     const ok = statusText(base);
     expect(ok).toMatch(/^Played your OK out loud at .+\. Family phones within a few metres that are listening will get it\.$/);
-    expect(statusText({ ...base, label: 'Medicine', type: TYPES.NEED })).toMatch(/^Played "Medicine" out loud at .+\. Family phones within/);
-    expect(statusText({ ...base, label: 'Power cut here', type: TYPES.REPORT, keys: 'public' })).toMatch(/^Played "Power cut here" out loud at .+\. Phones within a few metres/);
+    expect(statusText({ ...base, code: MEDICINE, type: TYPES.NEED })).toMatch(/^Played "Medicine" out loud at .+\. Family phones within/);
+    expect(statusText({ ...base, code: 0x10, type: TYPES.REPORT, keys: 'public' })).toMatch(/^Played "Power cut here" out loud at .+\. Phones within a few metres/);
     for (const s of [ok, statusText({ ...base, self: 'heard', echo: { hops: 1, at }, replies: [{ member: 4, code: HEARD_YOU }] })]) {
       expect(s).not.toMatch(/sent to your family|delivered|received/i);
     }
@@ -70,7 +70,7 @@ describe('send status line', () => {
     const replies = [{ member: 4, code: HEARD_YOU }, { member: 5, code: ON_MY_WAY }, { member: 4, code: ON_MY_WAY }];
     expect(statusText({ ...base, replies: replies.slice(0, 1) })).toMatch(/Heard by 1 family phone · LIVE\.$/);
     expect(statusText({ ...base, replies })).toMatch(/Heard by 2 family phones · LIVE\.$/);
-    expect(statusText({ ...base, type: TYPES.NEED, label: 'Medicine', replies })).toMatch(/Heard by 2 family phones, 2 on the way · LIVE\.$/);
+    expect(statusText({ ...base, type: TYPES.NEED, code: MEDICINE, replies })).toMatch(/Heard by 2 family phones, 2 on the way · LIVE\.$/);
   });
 });
 

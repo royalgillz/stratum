@@ -6,7 +6,7 @@ import { saveCsv } from '../../shared/platform.ts';
 import { esc } from '../../shared/tiercard.ts';
 import { $, app, packetId, SELF_HEAR_CHECK, store, type RelayMode } from '../app.ts';
 import { CODEBOOK, message, refOf, type Entry, type KeyChoice } from '../codebook.ts';
-import { t } from '../i18n.ts';
+import { codeLabel, t } from '../i18n.ts';
 import { send as play, sendMode, statusText, type SendStatus } from '../send.ts';
 
 /** Text for markup: a catalogue string, escaped. */
@@ -14,7 +14,7 @@ const h = (key: string, vars?: Record<string, string | number>) => esc(t(key, va
 const GROUPS = [['need', ['NEED']], ['problem', ['REPORT']], ['public', ['HOLD_WATER', 'ROUTE']]] as const;
 const LETTER = 'ABCD';
 const OK = CODEBOOK[0];
-const button = (e: Entry, cls = '') => `<button data-code="${e.code}"${cls && ` class="${cls}"`}>${icon(e.icon)}<span>${esc(e.label)}</span></button>`;
+const button = (e: Entry, cls = '') => `<button data-code="${e.code}"${cls && ` class="${cls}"`}>${icon(e.icon)}<span>${esc(codeLabel(e))}</span></button>`;
 const segment = (name: string, values: [string, string][]) =>
   `<fieldset class="seg"><legend>${h(`report.${name}`)}</legend><div class="seg-opts">${values
     .map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}" /><span>${text}</span></label>`).join('')}</div></fieldset>`;
@@ -82,7 +82,7 @@ export function mountReport(root: HTMLElement) {
     radio('public').disabled = !e.keys.includes('public');
     if (k) radio(k).checked = true;
     $('#to', dlg).hidden = e.keys.length < 2;
-    title.innerHTML = `${icon(e.icon)}<span>${esc(e.label)}</span>`;
+    title.innerHTML = `${icon(e.icon)}<span>${esc(codeLabel(e))}</span>`;
     const { level, sector } = app.place, placed = level !== '' && sector !== '';
     // Power is a field of OK and REPORT only; a need or an alert does not carry it.
     const vars = { level, sector: LETTER[Number(sector)], power: t(powerOn(e) ? 'report.on' : 'report.off') };
@@ -124,7 +124,7 @@ export function mountReport(root: HTMLElement) {
 
   async function send(e: Entry, to: KeyChoice) {
     const m = message(e, { member: app.member, level: Number(app.place.level), sector: Number(app.place.sector), power: power.checked, count: count.value, to });
-    const vars = { what: e.label };
+    const vars = { what: codeLabel(e) };
     setBusy(true);
     last = null;
     line('');
@@ -136,7 +136,7 @@ export function mountReport(root: HTMLElement) {
         playing: () => line(t(m.keys === 'family' ? 'report.sendingFamily' : 'report.sendingPublic', vars)),
       });
       if (e.power !== undefined) power.checked = e.power; // the box shows what this phone last reported
-      last = { label: e.label, type: m.type, keys: m.keys, at: Date.now(), replies: [], id: packetId(bytes), ref: refOf(m.payload.member, bytes) };
+      last = { code: e.code, type: m.type, keys: m.keys, at: Date.now(), replies: [], id: packetId(bytes), ref: refOf(m.payload.member, bytes) };
       show();
     } catch (err) {
       line(t('report.notSent', { why: (err as Error).message }), true);
@@ -165,7 +165,7 @@ export function mountReport(root: HTMLElement) {
     const e = CODEBOOK.find((x) => x.code === p.code && !x.reply);
     if (!e) return;
     suggested = { e, value: p.value };
-    $('#prefillText', root).textContent = t('report.prefill', { what: e.label, why: p.why });
+    $('#prefillText', root).textContent = t('report.prefill', { what: codeLabel(e), why: p.why });
     pre.hidden = false;
   });
   const done = () => { pre.hidden = true; $<HTMLButtonElement>('.okbtn', root).focus(); };

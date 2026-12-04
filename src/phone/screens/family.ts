@@ -8,7 +8,7 @@ import { isIphoneWeb, isStandalone } from '../../shared/platform.ts';
 import { chip, esc } from '../../shared/tiercard.ts';
 import { $, app, clock, random, store, type Heard, type StoreSpec } from '../app.ts';
 import { CODEBOOK, ON_MY_WAY, refOf, type Entry } from '../codebook.ts';
-import { t, time } from '../i18n.ts';
+import { codeLabel, t, time } from '../i18n.ts';
 import { reply as sendReply } from '../send.ts';
 import { clearPin, hasPin, isLocked, KEEP_WORDS, lockNow, onLock, setKeepWords, setPin, UNTIL_LEAVE, unlock } from '../vault.ts';
 
@@ -32,9 +32,9 @@ export function says(d: Decoded) {
   const e = CODEBOOK.find((x) => TYPES[x.type] === d.type && x.code === d.payload.code);
   const n = e?.count ? d.payload.value : 0; // 0 = count not given
   const people = n ? ` (${t(n === 1 ? 'family.people1' : 'family.peopleN', { n })})` : '';
-  if (e && (d.type === TYPES.HOLD_WATER || d.type === TYPES.ROUTE)) return `⚠ ${e.label}`; // a public alert: its own words say what to do
-  if (d.type === TYPES.OK) return e && e.code !== 0 ? e.label : kind(d.type); // a tapped reply says its own words
-  return careAlert(d)?.text ?? (e ? `${kind(d.type)}: ${e.label}${people}` : kind(d.type));
+  if (e && (d.type === TYPES.HOLD_WATER || d.type === TYPES.ROUTE)) return `⚠ ${codeLabel(e)}`; // a public alert: its own words say what to do
+  if (d.type === TYPES.OK) return e && e.code !== 0 ? codeLabel(e) : kind(d.type); // a tapped reply says its own words
+  return careAlert(d)?.text ?? (e ? `${kind(d.type)}: ${codeLabel(e)}${people}` : kind(d.type));
 }
 
 /** A ledger digest's inbox line: its six bytes as hex, to compare with the District 7 screen. Anyone can forge a public packet,
@@ -272,7 +272,7 @@ export function mountFamily(root: HTMLElement) {
   };
   async function reply(e: Entry, h: Heard) {
     if (replying) return;
-    const vars = { reply: e.label, member: h.decoded.payload.member };
+    const vars = { reply: codeLabel(e), member: h.decoded.payload.member };
     const unlock = app.audio(); // sound starts inside the tap (iOS Safari allows it only there)
     unlock.catch(() => {});
     setReplying(true);
@@ -280,7 +280,7 @@ export function mountFamily(root: HTMLElement) {
       // With no place chosen on Report the reply gives none (level 0), never a guessed one.
       await sendReply(h, e.code, {
         unlock,
-        waiting: (n) => (status.textContent = t(n === 1 ? 'report.waiting1' : 'report.waitingN', { what: e.label, n })),
+        waiting: (n) => (status.textContent = t(n === 1 ? 'report.waiting1' : 'report.waitingN', { what: codeLabel(e), n })),
         playing: () => (status.textContent = t('family.replySending', vars)),
       });
       status.textContent = t('family.replyPlayed', { ...vars, time: time(Date.now()) });
@@ -317,8 +317,8 @@ export function mountFamily(root: HTMLElement) {
       if (!you) {
         const row = el('div', '', 'row');
         if (REPLIES.length && (d.type === TYPES.NEED || p.code === 0)) for (const e of REPLIES) {
-          const b = el('button', e.label) as HTMLButtonElement;
-          b.setAttribute('aria-label', t('family.replyTo', { reply: e.label, member: p.member }));
+          const b = el('button', codeLabel(e)) as HTMLButtonElement;
+          b.setAttribute('aria-label', t('family.replyTo', { reply: codeLabel(e), member: p.member }));
           b.dataset.reply = '';
           if (replying) b.setAttribute('aria-disabled', 'true');
           b.onclick = () => void reply(e, h);

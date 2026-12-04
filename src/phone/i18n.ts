@@ -39,6 +39,10 @@ export function t(key: string, vars: Record<string, string | number> = {}) {
   return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
+/** A codebook entry's words ("I am OK", "Medicine") in the UI language: the report catalogue's `code.<code>` keys,
+ *  whose English comes from the codebook itself (src/phone/i18n/en/report.ts). A send keeps the code, not the words. */
+export const codeLabel = (e: { code: number }) => t(`report.code.${e.code}`);
+
 /** Hours and minutes of a Unix ms time as the UI language writes them; the browser's own region when it speaks the UI
  *  language (en-GB keeps its 24-hour clock). */
 export function time(ms: number) {

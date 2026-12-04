@@ -7,7 +7,7 @@ import { classOf, createQueue, MAX_WAIT_MS, type QueueItem } from '../core/queue
 import { hasIosAudio } from '../shared/platform.ts';
 import { app, type Heard, type SelfHeard } from './app.ts';
 import { refOf, replyMessage, replyTally, type KeyChoice, type message } from './codebook.ts';
-import { t, time } from './i18n.ts';
+import { codeLabel, t, time } from './i18n.ts';
 
 /** What goes on air: the key set and the packet fields (codebook.ts `message`). */
 export type Outgoing = ReturnType<typeof message>;
@@ -96,9 +96,9 @@ export function reply(to: Heard, code: number, opts?: SendOptions) {
   return send(replyMessage(code, refOf(to.decoded.payload.member, to.bytes), app.member, placed ? Number(level) : 0, placed ? Number(sector) : 0), opts);
 }
 
-/** What the status line knows about the last own send. */
+/** What the status line knows about the last own send; `code`: its codebook entry, said in the UI language when shown. */
 export interface SendStatus {
-  label: string; type: number; keys: KeyChoice; at: number;
+  code: number; type: number; keys: KeyChoice; at: number;
   self?: SelfHeard['result'];
   echo?: { hops: number; at: number };
   replies: { member: number; code: number }[];
@@ -109,7 +109,7 @@ const SELF = { heard: 'report.selfHeard', 'not-heard': 'report.selfNotHeard', 'n
 /** The status line after a send: only what happened. The sound was played, who could get it, then whether this phone
  *  heard itself, a relay and family replies as they come. Never "sent to your family": nothing confirms delivery. */
 export function statusText(s: SendStatus) {
-  const vars = { what: s.label, time: time(s.at) };
+  const vars = { what: codeLabel(s), time: time(s.at) };
   const out = [t(s.type === TYPES.OK ? 'report.playedOk' : s.keys === 'family' ? 'report.playedFamily' : 'report.playedPublic', vars)];
   if (s.self) out.push(t(SELF[s.self]));
   const label = app.heardLabel;

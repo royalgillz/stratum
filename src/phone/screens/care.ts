@@ -7,8 +7,8 @@ import { TYPES } from '../../core/packet/codec.ts';
 import { esc, tierCard, type CardTier } from '../../shared/tiercard.ts';
 import { COUNT_BUZZ, rhythm, tonesOn } from '../alerts.ts';
 import { $, app } from '../app.ts';
-import { CODEBOOK, MEDICINE } from '../codebook.ts';
-import { t, time } from '../i18n.ts';
+import { MEDICINE } from '../codebook.ts';
+import { codeLabel, t, time } from '../i18n.ts';
 import { send } from '../send.ts';
 
 const MINUTE = 60000;
@@ -200,7 +200,7 @@ export function mountCare(root: HTMLElement) {
     unlock.catch(() => {});
     btn.setAttribute('aria-disabled', 'true'); // not disabled: focus stays on the button while it sends
     sent.className = '';
-    const what = CODEBOOK.find((x) => x.code === MEDICINE)!.label;
+    const what = codeLabel({ code: MEDICINE });
     try {
       // The plain "Medicine" need: no tier and no rate from the scripted count goes on air (D-16).
       await send({

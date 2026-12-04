@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { bdi, CATALOGUES, setLang, t, time, uiLang } from './i18n.ts';
+import { CODEBOOK, MEDICINE } from './codebook.ts';
+import { bdi, CATALOGUES, codeLabel, setLang, t, time, uiLang } from './i18n.ts';
 import HOLLOW from './i18n/hollow.ts';
 
 const root = { lang: '', dir: '' };
@@ -28,6 +29,17 @@ describe('string layer', () => {
         expect(own[`./i18n/${lang}/${ns}.ts`], `${ns}.${k} in both files`).not.toHaveProperty(k);
       }
     }
+  });
+
+  it('says each codebook entry through a code.<code> key whose English is the codebook label', () => {
+    for (const e of CODEBOOK) {
+      expect(CATALOGUES.en.report[`code.${e.code}`]).toBe(e.label);
+      expect(codeLabel(e)).toBe(e.label);
+    }
+    CATALOGUES.xx = { report: { 'code.32': 'Liky' } };
+    setLang('xx', root);
+    expect(codeLabel({ code: MEDICINE })).toBe('Liky');
+    expect(codeLabel({ code: 0 })).toBe('I am OK'); // not translated yet: English
   });
 
   it('fills {name} from vars, leaves an unknown one as written, and fills a name used twice both times', () => {

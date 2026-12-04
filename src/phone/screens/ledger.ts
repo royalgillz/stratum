@@ -9,7 +9,7 @@ import { icon } from '../../shared/icons.ts';
 import { esc, GLYPH } from '../../shared/tiercard.ts';
 import { $, app, type Heard } from '../app.ts';
 import { CODEBOOK } from '../codebook.ts';
-import { t } from '../i18n.ts';
+import { codeLabel, t } from '../i18n.ts';
 
 const LEVELS = [1, 2, 3, 4, 5, 6];
 const HEAD = (s: StressTier) => `${GLYPH[s]} ${s}`;
@@ -57,7 +57,7 @@ export function reportRows(heard: { d: Decoded; at: number }[]): ReportRow[] {
 
 /** One report row's line: "Level 5, sector A: Power cut here · from 3 phones · public, unverified · not re-heard for 4 min". */
 export function reportLine(r: ReportRow, now: number) {
-  const what = CODEBOOK.find((e) => e.code === r.code)?.label ?? `${r.code}`;
+  const what = CODEBOOK.some((e) => e.code === r.code) ? codeLabel(r) : `${r.code}`;
   const min = Math.floor((now - r.lastAt) / 60000);
   return [t('odds.reports.row', { level: r.level, sector: String.fromCharCode(65 + r.sector), what }),
     r.phones === 1 ? t('odds.reports.fromOne') : t('odds.reports.from', { n: r.phones }),
