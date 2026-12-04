@@ -1,9 +1,9 @@
 // District 7 page (docs/plan.md "Architecture"): the SIMULATED week from the worker drawn under both rules side by side,
 // a timeline with jumps, the hum emitter, and the gateway that turns a real phone's OK, heard by the microphone, into a
 // LIVE board entry. Outside src/core.
-import { createDecoder, digestPayload, encode, TYPES, type Decoded, type Payload } from '../core/packet/codec.ts';
+import { digestPayload, encode, TYPES } from '../core/packet/codec.ts';
 import { STALE_AFTER, tally } from '../core/tally/tally.ts';
-import { deriveKeys, publicKeys } from '../core/packet/keys.ts';
+import { publicKeys } from '../core/packet/keys.ts';
 import { sevenDay } from '../core/scenario/seven-day.ts';
 import { stressWeek } from '../core/scenario/stress-week.ts';
 import { openMic } from '../audio/mic.ts';
@@ -11,7 +11,7 @@ import { createModem } from '../audio/modem.ts';
 import { icon } from '../shared/icons.ts';
 import { isIphoneWeb, setAudioType } from '../shared/platform.ts';
 import { GLYPH } from '../shared/tiercard.ts';
-import { changeLine, heardAt, needText, offMap, rankNeeds, REJECTED, reportText, toMessage, type Need } from './gateway.ts';
+import { createGateway, heardAt, needText, rankNeeds, reportText } from './gateway.ts';
 import { DEMO, levelRows, mapSvg, RULE, VIEWBOX, type Rule } from './map.ts';
 import { LEVEL_NAMES, SECTOR_NOTES } from './names.ts';
 import { badges, NOISE, PROBLEMS, show, ZERO_BY_RULE } from './problems.ts';
@@ -343,14 +343,10 @@ $('sound').onclick = () => {
   if (snap) render(snap);
 };
 
-// Gateway: the demo family's keys, the real codec, and both runs.
-let decode: ReturnType<typeof createDecoder> | null = null;
-const needs = new Map<number, Need>(); // latest request per member
-const last = new Map<number, { type: number; payload: Payload }>(), changes = new Map<number, string>(); // per member: latest family message, what it changed
+// Gateway (gateway.ts): the demo family's keys, the real codec, and both runs.
+const gateway = createGateway(), { counts, why, reports, needs, changes } = gateway;
 async function useWords() {
-  const k = await deriveKeys($<HTMLInputElement>('words').value, DEMO_ID); // the key set id is the household id, so an OK lands on its board
-  decode = 'error' in k ? null : createDecoder([k], await publicKeys());
-  put($('wordsErr'), 'error' in k ? (k.error === 'word-count' ? 'Type exactly six words.' : `"${k.word}" is not one of the family words.`) : '');
+  put($('wordsErr'), await gateway.useWords($<HTMLInputElement>('words').value, DEMO_ID));
 }
 const ready = useWords();
 $('words').onchange = () => void useWords();
@@ -364,7 +360,6 @@ function log(text: string) {
 
 // The LIVE tile: what this page has heard by sound. "Packets rejected", never "forgeries": a rejected packet may be
 // another family's, damaged in the air, or too old; the tile says which.
-const counts = { heard: 0, unverified: 0, rejected: 0, repeats: 0 }, why = new Map<string, number>();
 let listening = false;
 const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
 const renderLive = () => put($('kpi-live'), counts.heard + counts.unverified + counts.rejected + counts.repeats === 0 && !listening
@@ -373,7 +368,6 @@ const renderLive = () => put($('kpi-live'), counts.heard + counts.unverified + c
 renderLive();
 
 // Heard by sound: every report and public alert, tallied by src/core/tally; this page only renders the rows.
-const reports: Decoded[] = [];
 const hm = (minute: number) => new Date(minute * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const nowMinute = () => Math.floor(Date.now() / 60000);
 const el = (tag: string, text: string, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
@@ -404,26 +398,14 @@ setInterval(() => {
   if (snap) render(snap);
 }, 30_000);
 
-/** The one path every heard packet takes, from the microphone or the test seam. */
+/** The one path every heard packet takes, from the microphone or the test seam: the gateway hears it, the page draws. */
 async function heard(bytes: Uint8Array) {
   await ready;
-  if (!decode) return log('Rejected: set six family words first');
-  const d = await decode(bytes, Date.now()), r = toMessage(d, bytes);
-  if ('reject' in d) why.set(REJECTED[d.reject], (why.get(REJECTED[d.reject]) ?? 0) + 1);
-  counts['reject' in d ? 'rejected' : d.duplicate ? 'repeats' : d.public ? 'unverified' : 'heard']++;
-  renderLive();
-  if (!('reject' in d) && !d.duplicate && (d.type === TYPES.LEDGER_HEAD || !offMap(d.payload))) { // no row for a place off the map
-    reports.push(d);
-    if (reports.length > 2000) reports.shift(); // shortcut: a long session forgets its oldest packets, raise if a drill hears more
-    renderReports();
-  }
-  if (r.message) send({ type: 'inject', message: r.message });
-  const h = r.message?.heard;
-  if (h) {
-    const m = h.payload.member;
-    changes.set(m, changeLine(last.get(m), h));
-    last.set(m, h);
-    if (h.type === TYPES.NEED) needs.set(m, { ...h.payload, minute: h.minute });
+  const r = await gateway.hear(bytes, Date.now());
+  if (r.counted) renderLive();
+  if (r.reported) renderReports();
+  if (r.message) {
+    send({ type: 'inject', message: r.message });
     if (snap) render(snap);
     else renderNeeds();
   }

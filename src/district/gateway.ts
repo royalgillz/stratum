@@ -1,8 +1,9 @@
-// The district gateway's pure steps: a decoded packet heard in the room becomes a LIVE MeshMessage for the runs, and
-// the words the page prints for it. The microphone, the modem and the codec run on the page.
+// The district gateway: a packet heard in the room is decoded, counted and tallied, and a family's becomes a LIVE
+// MeshMessage for the runs, with the words the page prints for it. The page owns the microphone, the modem and the DOM.
 import type { MeshMessage } from '../core/contracts.ts';
 import { NEED_CODES } from '../core/care/breath.ts';
-import { payloadDigest, TYPES, type Decoded, type Payload, type Reject } from '../core/packet/codec.ts';
+import { createDecoder, payloadDigest, TYPES, type Decoded, type Payload, type Reject } from '../core/packet/codec.ts';
+import { deriveKeys, publicKeys } from '../core/packet/keys.ts';
 import { CONFIRM, type TallyRow } from '../core/tally/tally.ts';
 import { CODEBOOK, HEARD_YOU, ON_MY_WAY } from '../phone/codebook.ts';
 
@@ -46,13 +47,16 @@ export function reportText(t: TallyRow, sent: string): { what: string; detail: s
   const status = t.confirmed
     ? `confirmed (${CONFIRM} or more senders)${t.oneSource ? ', one source: with one sender fewer it is unconfirmed' : ''}`
     : `unconfirmed, ${t.senders} of ${CONFIRM} senders`;
-  const detail = `level ${t.level}, sector ${letter(t.sector)}: ${plural(t.packets, 'report')} from ${from}, ${status}, ${t.stale ? heardAt(sent, true) : `newest sent ${sent}`}`;
+  const detail = `${placeGiven(t) ? `level ${t.level}, sector ${letter(t.sector)}` : 'place not given'}: ${plural(t.packets, 'report')} from ${from}, ${status}, ${t.stale ? heardAt(sent, true) : `newest sent ${sent}`}`;
   if (!e?.count || t.type !== TYPES.REPORT) return { what, detail };
   return { what, detail, cases: `Cases heard by sound: ${t.people ? plural(t.people, 'person', 'people') : 'no count given'} from ${plural(t.senders, 'sender')}. An outbreak estimate (Chapman) needs a clinic list for this sector and who is on both lists; none is live here, so this is the count only.` };
 }
 
-/** A place off District 7's map (levels 1 to 6, sectors A to D): a damaged or made-up packet, never shown as a place. */
+/** A place off District 7's map (levels 1 to 6, sectors A to D): a damaged or made-up packet, never shown as a place.
+ *  Place 0 (level 0, sector 0: no place given, PKT-012) is off the map too: it never moves a member on the board. */
 export const offMap = (p: Payload) => p.level < 1 || p.level > 6 || p.sector > 3;
+/** Whether the sender gave a place: false for place 0 only (level 0, sector 0, PKT-012). */
+export const placeGiven = (p: { level: number; sector: number }) => p.level !== 0 || p.sector !== 0;
 
 /** The message to inject (family packets heard for the first time only) and a log line that never shows the bytes. */
 export function toMessage(r: Decoded | Reject, bytes: Uint8Array): { message?: MeshMessage; note: string } {
@@ -99,4 +103,51 @@ export function changeLine(prev: { type: number; payload: Payload } | undefined,
     ...(place(prev) !== place(cur) ? [`moved from ${place(prev)} to ${place(cur)}`] : []),
   ];
   return parts.join('; ') || 'no change';
+}
+
+/** One heard packet, as the page shows it: the log line; whether it was decoded and counted on the LIVE tile; whether it
+ *  joined the tallied reports; and the message for the runs, for a family packet heard for the first time. */
+export interface Hearing { note: string; counted: boolean; reported: boolean; message?: MeshMessage }
+
+/** The gateway's listening loop, kept apart from the page: the family's keys from its six words, then every heard packet
+ *  through the real codec into the LIVE tile's counts (and why each rejected packet was), the reports tallied by
+ *  src/core/tally (on District 7's map, or with no place given), each member's latest request, and what changed for
+ *  each member since last heard. */
+export function createGateway() {
+  let decode: ReturnType<typeof createDecoder> | null = null;
+  const counts = { heard: 0, unverified: 0, rejected: 0, repeats: 0 }, why = new Map<string, number>();
+  const reports: Decoded[] = [];
+  const needs = new Map<number, Need>(); // latest request per member
+  const last = new Map<number, { type: number; payload: Payload }>(), changes = new Map<number, string>(); // per member: latest family message, what it changed
+  return {
+    counts, why, reports, needs, changes,
+    /** Listens for the family the six words name, its key set id the household id (so an OK lands on its board): the
+     *  error to show, or '' once set. */
+    async useWords(words: string, id: string) {
+      const k = await deriveKeys(words, id);
+      decode = 'error' in k ? null : createDecoder([k], await publicKeys());
+      return 'error' in k ? (k.error === 'word-count' ? 'Type exactly six words.' : `"${k.word}" is not one of the family words.`) : '';
+    },
+    /** The one path every heard packet takes, from the microphone or the page's test seam. */
+    async hear(bytes: Uint8Array, now: number): Promise<Hearing> {
+      if (!decode) return { note: 'Rejected: set six family words first', counted: false, reported: false };
+      const d = await decode(bytes, now), r = toMessage(d, bytes);
+      if ('reject' in d) why.set(REJECTED[d.reject], (why.get(REJECTED[d.reject]) ?? 0) + 1);
+      counts['reject' in d ? 'rejected' : d.duplicate ? 'repeats' : d.public ? 'unverified' : 'heard']++;
+      // A row for a place on the map or no place given; none for a damaged or made-up place.
+      const reported = !('reject' in d) && !d.duplicate && (d.type === TYPES.LEDGER_HEAD || !offMap(d.payload) || !placeGiven(d.payload));
+      if (reported) {
+        reports.push(d);
+        if (reports.length > 2000) reports.shift(); // shortcut: a long session forgets its oldest packets, raise if a drill hears more
+      }
+      const h = r.message?.heard;
+      if (h) {
+        const m = h.payload.member;
+        changes.set(m, changeLine(last.get(m), h));
+        last.set(m, h);
+        if (h.type === TYPES.NEED) needs.set(m, { ...h.payload, minute: h.minute });
+      }
+      return { note: r.note, counted: true, reported, ...(r.message && { message: r.message }) };
+    },
+  };
 }

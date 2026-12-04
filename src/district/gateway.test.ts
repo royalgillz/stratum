@@ -1,9 +1,9 @@
-// The gateway's pure steps: packet to message, the log and board words, the tally rows, the ranked NEED list.
+// The gateway: packet to message, the log and board words, the tally rows, the ranked NEED list, and its listening loop.
 import { describe, expect, it } from 'vitest';
 import { createDecoder, digestPayload, encode, TYPES } from '../core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import type { TallyRow } from '../core/tally/tally.ts';
-import { changeLine, heardAt, needText, offMap, rankNeeds, REJECTED, reportText, toMessage } from './gateway.ts';
+import { changeLine, createGateway, heardAt, needText, offMap, placeGiven, rankNeeds, REJECTED, reportText, toMessage } from './gateway.ts';
 
 const WORDS = 'abandon ability able about above absent';
 const now = Date.UTC(2026, 10, 16, 12, 0);
@@ -96,6 +96,9 @@ describe('gateway reportText', () => {
     expect(reportText(row({}), '1').cases).toBeUndefined();
     expect(heardAt('09:15', false)).toBe('sent 09:15');
   });
+  it('says place 0 as place not given, never as a level and sector', () => {
+    expect(reportText(row({ level: 0, sector: 0 }), '12:40').detail).toMatch(/^place not given: 4 reports from 3 senders/);
+  });
 });
 
 describe('gateway rankNeeds', () => {
@@ -118,5 +121,46 @@ describe('gateway changeLine', () => {
     expect(changeLine(said(TYPES.OK, 0, 5, 1), said(TYPES.NEED, 0x22, 5, 1))).toBe('was OK, now needs help: Food');
     expect(changeLine(said(TYPES.NEED, 0x10, 5, 1), said(TYPES.OK, 0, 4, 0))).toBe(
       'was medicine request: Breath Count RED (danger sign), now OK; moved from level 5, sector B to level 4, sector A');
+  });
+});
+
+describe('gateway listening loop (createGateway)', () => {
+  const minute = Math.floor(now / 60000);
+  const pkt = async (k: KeySet, nonce: number, type: number, p: Partial<typeof payload>) => encode(k, { type, minute, nonce, hops: 3, payload: { ...payload, ...p } });
+
+  it('needs the family words first, then counts, tallies, injects and tracks each member as the page did', async () => {
+    const gw = createGateway(), family = (await deriveKeys(WORDS, 'house')) as KeySet, pub = await publicKeys();
+    expect(await gw.hear(await ok(family), now)).toEqual({ note: 'Rejected: set six family words first', counted: false, reported: false });
+    expect(await gw.useWords('abandon ability', 'house')).toBe('Type exactly six words.');
+    expect(await gw.useWords('abandon ability able about above xyzzy', 'house')).toBe('"xyzzy" is not one of the family words.');
+    expect(await gw.useWords(WORDS, 'house')).toBe('');
+    const first = await gw.hear(await ok(family), now);
+    expect(first).toMatchObject({ note: 'Authenticated OK from member 42', counted: true, reported: true, message: { heard: { keySet: 'house', label: 'LIVE' } } });
+    expect(await gw.hear(await ok(family), now)).toMatchObject({ note: 'Repeat of OK from member 42, heard 2 times: already on the board', reported: false });
+    expect((await gw.hear(await pkt(family, 8, TYPES.NEED, { code: 0x20, level: 4, value: 2 }), now)).message).toBeDefined();
+    expect(await gw.hear(await pkt(pub, 9, TYPES.REPORT, { member: 7, code: 0x14 }), now)).toMatchObject({ reported: true, counted: true });
+    const bad = await ok(family, 10);
+    bad[20] ^= 1;
+    expect(await gw.hear(bad, now)).toMatchObject({ note: expect.stringMatching(/^Rejected: /), counted: true, reported: false });
+    expect(gw.counts).toEqual({ heard: 2, unverified: 1, rejected: 1, repeats: 1 });
+    expect([...gw.why.values()]).toEqual([1]);
+    expect(gw.reports.map((d) => d.type)).toEqual([TYPES.OK, TYPES.NEED, TYPES.REPORT]); // tally picks the reports
+    expect([...gw.needs.values()]).toEqual([{ member: 42, code: 0x20, level: 4, sector: 1, flags: 1, value: 2, minute }]);
+    expect(gw.changes.get(42)).toBe('was OK, now needs help: Medicine (2 people); moved from level 5, sector B to level 4, sector B');
+  });
+
+  // @spec PKT-012
+  it('keeps a report with no place given (place 0) as a row, and drops one at a damaged or made-up place', async () => {
+    const gw = createGateway(), pub = await publicKeys();
+    await gw.useWords(WORDS, 'house');
+    expect([placeGiven({ level: 0, sector: 0 }), placeGiven({ level: 0, sector: 2 }), placeGiven({ level: 3, sector: 0 })]).toEqual([false, true, true]);
+    const at = async (nonce: number, level: number, sector: number) => (await gw.hear(await pkt(pub, nonce, TYPES.REPORT, { level, sector }), now)).reported;
+    expect(await at(40, 0, 0)).toBe(true); // place 0: place not given
+    expect(await at(41, 6, 3)).toBe(true); // place 24
+    expect(await Promise.all([at(42, 7, 0), at(43, 15, 1), at(44, 0, 2), at(45, 3, 9)])).toEqual([false, false, false, false]);
+    expect(gw.reports.map((d) => [d.payload.level, d.payload.sector])).toEqual([[0, 0], [6, 3]]);
+    // A family message with no place never moves a member: still off the map for the board.
+    const family = (await deriveKeys(WORDS, 'house')) as KeySet;
+    expect((await gw.hear(await pkt(family, 46, TYPES.NEED, { code: 0x20, level: 0, sector: 0 }), now)).message).toBeUndefined();
   });
 });
