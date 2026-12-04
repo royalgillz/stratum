@@ -152,6 +152,8 @@ test.describe('alert surface', () => {
     await expectSoundLayout(page);
     await banner.getByRole('button', { name: 'Seen' }).click();
     await expect(banner).toBeHidden();
+    // A tap on Seen moves focus to the tab in use, as Enter does, in every browser (Safari focuses no tapped button).
+    await expect(page.getByRole('tab', { selected: true })).toBeFocused();
     await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.locator('#alertLog li')).toHaveText([new RegExp(`^■ RED ${TIME} to ${TIME}, seen$`), new RegExp(`^▲ AMBER ${TIME} to ${TIME}, seen$`)]);
   });
@@ -437,10 +439,11 @@ test.describe(() => {
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Save listening log' }).click();
     const csv = readFileSync(await (await download).path(), 'utf8').split('\n');
-    expect(csv[1]).toBe('stopped,resumed,minutes_paused,reason,sound_heard,notice_posted');
-    expect(csv[2]).toMatch(/,screen off or app in background,(yes|no),$/); // the first hide, with the notice off
-    const [stopped, resumed, , , , posted] = csv[3].split(',');
-    expect(posted).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+    expect(csv[1]).toBe('stopped,resumed,minutes_paused,reason,sound_heard,notice_asked,notice_posted');
+    expect(csv[2]).toMatch(/,screen off or app in background,(yes|no),,$/); // the first hide, with the notice off
+    const [stopped, resumed, , , , asked, posted] = csv[3].split(',');
+    for (const at of [asked, posted]) expect(at).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+    expect(Date.parse(asked)).toBeLessThanOrEqual(Date.parse(posted)); // asked for, then posted: a gap shows a frozen page
     expect(Date.parse(posted)).toBeGreaterThanOrEqual(Date.parse(stopped));
     expect(Date.parse(posted)).toBeLessThanOrEqual(Date.parse(resumed));
   });

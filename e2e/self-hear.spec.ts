@@ -100,6 +100,11 @@ test('where the phone has an audio session (an iPhone; not yet tested on one), i
   await expect(page.getByText('Paused', { exact: true })).toBeHidden();
   await expectSoundLayout(page);
   await page.getByRole('button', { name: 'Settings' }).click();
-  await expect(page.locator('#selfHearClosed')).toHaveText('This phone closes the microphone while it plays a message (as an iPhone must; not yet tested on an iPhone), so the check cannot run here.');
+  await expect(page.locator('#selfHearClosed')).toHaveText('This phone closes the microphone while it plays a message (the iPhone send path; not yet tested on an iPhone), so the check cannot run here.');
+  // The switch that cannot act here is off and disabled, its reason read with it, never a checked box that does nothing.
+  const check = page.getByLabel('Check that this phone hears its own send');
+  await expect(check).toBeDisabled();
+  await expect(check).not.toBeChecked();
+  await expect(check).toHaveAccessibleDescription(/so the check cannot run here/);
   await expectSoundLayout(page);
 });

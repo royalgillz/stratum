@@ -53,7 +53,7 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 .appbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-height: 48px; margin: 0 calc(-1 * var(--space-2)); padding: env(safe-area-inset-top) 0 0; border-bottom: 1px solid var(--line); }
 .appbar h1 { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 auto; min-width: 0; margin: 0; padding-left: var(--space-2); font-size: var(--step-1); overflow-wrap: anywhere; }
 .appbar h1 img { flex: none; }
-.appbar .chip { display: inline-flex; align-items: center; gap: var(--space-1); border-color: transparent; background: var(--surface); font-weight: 600; letter-spacing: 0; } /* a status, not a source label: no outlined pill */
+.appbar .chip { display: inline-flex; align-items: center; gap: var(--space-1); border-color: transparent; background: var(--surface); font-weight: 600; letter-spacing: 0; white-space: normal; } /* a status, not a source label: no outlined pill; its longer iPhone text wraps */
 .appbar .chip .icon { width: 16px; height: 16px; }
 .iconbtn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 48px; min-height: 48px; margin: 0; padding: 0 var(--space-3); border-color: transparent; background: none; }
 @media (max-width: 419px) { .appbar .iconbtn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
@@ -100,7 +100,7 @@ body:has(#screen-listen:not([hidden])) .banner:is([data-kind=RED], [data-kind=AM
 @media (forced-colors: active) { .tabs [role=tab][aria-selected=true] .icon { outline: 2px solid Highlight; } .badge { border: 1px solid CanvasText; } }
 
 /* Settings: a bottom sheet over the page. */
-.sheet { width: min(100%, 34rem); max-width: 100%; max-height: 88vh; margin: auto auto 0; padding: 0 var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom)); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; overflow-y: auto; }
+.sheet { width: min(100%, 34rem); max-width: 100%; max-height: 88vh; max-height: 88dvh; margin: auto auto 0; padding: 0 var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom)); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; overflow-y: auto; }
 .sheet::backdrop { background: rgb(0 0 0 / 0.6); }
 /* The sticky head is one 48 px row at every zoom: a control scrolled into view (Shift+Tab) lands below it. */
 .sheet { scroll-padding-top: 4rem; }
@@ -121,4 +121,9 @@ body:has(#screen-listen:not([hidden])) .banner:is([data-kind=RED], [data-kind=AM
 .firstrun ul { margin: var(--space-2) 0; padding-left: 1.2rem; }
 .firstrun li { margin: var(--space-1) 0; }
 .firstrun .wide { display: none; } /* the laptop hint */
+/* Add to Home Screen (phone.ts), in the card and in Settings, on an iPhone or iPad in a Safari tab. */
+.firstrun .install { margin: var(--space-2) 0; padding-top: var(--space-1); border-top: 1px solid var(--line); }
+.firstrun h4 { margin: var(--space-2) 0 var(--space-1); }
+.why { margin: var(--space-1) 0; padding-left: 1.2rem; }
+.check:has(input:disabled) { color: var(--muted); } /* a switch that cannot act here: its reason is read with it */
 @media (min-width: 900px) { .firstrun .wide { display: block; } }

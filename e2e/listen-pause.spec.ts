@@ -100,8 +100,8 @@ test.describe('a microphone that stops', () => {
 
     const csv = await saveLog(page);
     expect(csv[0]).toMatch(/^# version=[^;]+; target=browser tab; sample_rate_hz=\d+; context_rate_hz=\d+; measured_rate_hz=\d*; echo_cancellation=\w*; microphone=[^;]*; wake_lock=(held|refused|missing); warnings=/);
-    expect(csv[1]).toBe('stopped,resumed,minutes_paused,reason,sound_heard,notice_posted');
-    expect(csv.slice(2)).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z,\d{4}-\d\d-\d\dT[\d:.]+Z,26\.\d,microphone silenced,no,$/)]);
+    expect(csv[1]).toBe('stopped,resumed,minutes_paused,reason,sound_heard,notice_asked,notice_posted');
+    expect(csv.slice(2)).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z,\d{4}-\d\d-\d\dT[\d:.]+Z,26\.\d,microphone silenced,no,,$/)]);
     await expectSoundLayout(page);
   });
 
@@ -147,8 +147,8 @@ test.describe('a microphone that stops', () => {
     const csv = await saveLog(page);
     expect(csv).toHaveLength(4); // the # line, the header and two gaps
     expect(csv[0]).toMatch(/; microphone=none; wake_lock=not asked; /); // after a reload, before listening
-    expect(csv[2]).toMatch(/,26\.\d,screen off or app in background,yes,$/);
-    expect(csv[3]).toMatch(/,0\.\d,screen off or app in background,(yes|no),$/);
+    expect(csv[2]).toMatch(/,26\.\d,screen off or app in background,yes,,$/);
+    expect(csv[3]).toMatch(/,0\.\d,screen off or app in background,(yes|no),,$/);
     await expectSoundLayout(page);
   });
 
@@ -211,8 +211,6 @@ const keepApp = (page: Page) => page.addInitScript(() => {
     return add.call(this, type, ...rest);
   };
 });
-const emit = (page: Page, type: string, detail: unknown) =>
-  page.evaluate(([type, detail]) => (window as unknown as W).testApp.dispatchEvent(new CustomEvent(type as string, { detail })), [type, detail] as const);
 /** The `i`th file sent to the share sheet (an iPhone saves through it), as lines. */
 const shared = async (page: Page, i = 0) => {
   await expect.poll(async () => (await stubbed(page)).shared.length).toBeGreaterThan(i);
@@ -220,29 +218,14 @@ const shared = async (page: Page, i = 0) => {
   return { name: files[0].name, type: files[0].type, lines: files[0].text.split('\n') };
 };
 
-test('a planned close while this phone plays a message is never a gap: no PAUSED, no gap line, no notice; the log keeps it as sending', async ({ page }) => {
-  await keepApp(page);
-  await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
-  const tier = page.locator('#tier');
-  await expect(tier).toHaveText('Not listening yet');
-  const at = await page.evaluate(() => Date.now());
-  await emit(page, 'paused', { at, why: 'sending', cause: 'sending' });
-  await emit(page, 'resumed', { from: at, to: at + 2700, why: 'sending', heard: false });
-  await page.waitForTimeout(500);
-  await expect(tier).toHaveText('Not listening yet');
-  await expect(page.locator('#gap')).toBeHidden();
-  await expect(page.getByRole('region', { name: 'Alert' })).toBeHidden();
-  const csv = await saveLog(page);
-  expect(csv.slice(1)).toEqual([
-    'stopped,resumed,minutes_paused,reason,sound_heard,notice_posted',
-    expect.stringMatching(/^[\d\-T:.]+Z,[\d\-T:.]+Z,0\.0,playing a message \(microphone closed on purpose\),no,$/),
-  ]);
-});
+// A planned close while this phone plays a message (never PAUSED, a gap or a notice; logged as sending) runs the real
+// send path in self-hear.spec.ts.
 
-for (const [where, stub, lock, chip, target] of [
-  ['a Safari tab', IPHONE_TAB, 'Safari may keep listening with the screen locked; not yet tested on an iPhone.', 'Ready offline while you visit at least once a week', 'Safari tab'],
-  ['the Home Screen app', IPHONE_APP, 'Listening stops when you lock the screen or leave STRATUM; it says PAUSED when you come back. Not yet tested on an iPhone.', 'Ready offline', 'Home Screen app'],
-] as const satisfies readonly (readonly [string, PlatformStub, string, string, string])[]) {
+for (const [where, stub, lock, chip, target, screenOn] of [
+  ['a Safari tab', IPHONE_TAB, 'Safari may keep listening with the screen locked; not yet tested on an iPhone.', 'Ready offline while you open STRATUM and tap in it at least once a week', 'Safari tab', true],
+  // A granted wake lock may not hold in the Home Screen app before iOS 18.4: Settings does not promise it.
+  ['the Home Screen app', IPHONE_APP, 'Listening stops when you lock the screen or leave STRATUM; it says PAUSED when you come back. Not yet tested on an iPhone.', 'Ready offline', 'Home Screen app', false],
+] as const satisfies readonly (readonly [string, PlatformStub, string, string, string, boolean])[]) {
   test(`on an iPhone, in ${where}: what stops with the screen locked, the offline chip, and each CSV through the share sheet with its # line`, async ({ page }) => {
     await stubPlatform(page, stub);
     await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
@@ -258,15 +241,17 @@ for (const [where, stub, lock, chip, target] of [
     expect(log.name).toMatch(/^stratum-listening-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/);
     expect(log.type).toBe('text/csv');
     expect(log.lines[0]).toMatch(new RegExp(`^# version=[^;]+; target=${target}; sample_rate_hz=; context_rate_hz=; measured_rate_hz=; echo_cancellation=; microphone=none; wake_lock=not asked; warnings=$`));
-    expect(log.lines[1]).toBe('stopped,resumed,minutes_paused,reason,sound_heard,notice_posted');
+    expect(log.lines[1]).toBe('stopped,resumed,minutes_paused,reason,sound_heard,notice_asked,notice_posted');
 
     // Settings, Listen: no Vibrate row, what an iPhone does instead, and the readings log for device runs.
     await page.getByRole('button', { name: 'Settings' }).click();
     const section = page.getByRole('region', { name: 'Listen and alerts' });
     await expect(section).toContainText('This phone cannot buzz for STRATUM in the browser.');
     await section.getByText('What will I feel?').click();
-    await expect(section.locator('#feelMore')).toContainText('On an iPhone the screen flashes, the banner shows and a screen reader reads the alert out; with Alert sound on, a tone plays in place of the buzz. Not yet tested on an iPhone.');
-    await expect(section.locator('#screenOn')).toBeVisible(); // the wake lock is there and not refused
+    await expect(section.locator('#feelMore')).toContainText('On an iPhone or iPad the screen flashes, the banner shows and a screen reader reads the alert out; with Alert sound on, a tone plays in place of the buzz. Not yet tested on an iPhone.');
+    await expect(section).toContainText('On an iPhone or iPad the tone is meant to play through Silent mode from iOS 17. Not yet tested on an iPhone.'); // under Alert sound
+    if (screenOn) await expect(section.locator('#screenOn')).toHaveText('The screen stays on while listening. Not yet tested on an iPhone.');
+    else await expect(section.locator('#screenOn')).toBeHidden();
     await section.getByText('Readings log (for testers)').click();
     await expect(section).toContainText('Held in memory only, gone when the page closes.');
     await expectSoundLayout(page);
@@ -285,15 +270,26 @@ test('on other phones Listen says nothing about a locked screen, and the offline
   await expect(page.locator('#chipOffline')).toHaveText('Ready offline');
 });
 
-test('the micinfo line shows the warnings in the microphone report', async ({ page }) => {
-  await keepApp(page);
-  await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => {
-    const app = (window as unknown as { testApp: { micReport(): { warnings: string[] } } }).testApp, own = app.micReport.bind(app);
-    app.micReport = () => ({ ...own(), warnings: ['Bluetooth earbuds are connected: their microphone may not hear the hum.'] });
+test.describe('the microphone warnings', () => {
+  needs('mediaDevices', 'AudioContext');
+  test('show in the card under Start while listening, not under the processing line, and go when listening stops', async ({ page }) => {
+    await keepApp(page);
+    await fakeMic(page);
+    await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => {
+      const app = (window as unknown as { testApp: { micReport(): { warnings: string[] } } }).testApp, own = app.micReport.bind(app);
+      app.micReport = () => ({ ...own(), warnings: ['A Bluetooth microphone is in use (earbuds or a headset).'] });
+    });
+    const warn = page.locator('#micWarn');
+    await expect(warn).toBeHidden(); // not listening: the report is not shown
+    await page.getByRole('button', { name: 'Start listening' }).click();
+    await expect(warn).toHaveText('A Bluetooth microphone is in use (earbuds or a headset).');
+    await expect(warn).toBeVisible();
+    await expect(page.locator('#micinfo')).not.toContainText('Bluetooth');
+    await expectSoundLayout(page);
+    await page.getByRole('button', { name: 'Stop listening' }).click();
+    await expect(warn).toBeHidden();
   });
-  await expect(page.locator('#micinfo')).toHaveText('Bluetooth earbuds are connected: their microphone may not hear the hum.');
-  await expectSoundLayout(page);
 });
 
 test('a browser that gives no microphone on an https page: on an iPhone, open this page in Safari', async ({ page }) => {
@@ -301,7 +297,7 @@ test('a browser that gives no microphone on an https page: on an iPhone, open th
   await page.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { value: undefined }));
   await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Start listening' }).click();
-  await expect(page.locator('#tier')).toHaveText('Not listening. This browser does not give STRATUM the microphone: open this page in Safari.');
+  await expect(page.locator('#tier')).toHaveText('Not listening. This browser does not give STRATUM the microphone: open this page in Safari. Not yet tested on an iPhone.');
   await expect(page.getByRole('button', { name: 'Start listening' })).toBeEnabled();
   await expectSoundLayout(page);
 });
@@ -314,7 +310,25 @@ test.describe('listening on an iPhone (stubbed, with a synthetic microphone)', (
     await page.addInitScript(() => { MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException('refused', 'NotAllowedAfterOpen')); });
     await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Start listening' }).click();
-    await expect(page.locator('#tier')).toHaveText('Not listening. This phone refused the microphone after it had opened. Close STRATUM fully and open it again.');
+    await expect(page.locator('#tier')).toHaveText('Not listening. This phone refused the microphone after it had opened. Close STRATUM fully and open it again. Not yet tested on an iPhone.');
+  });
+
+  test('in the Home Screen app a granted wake lock is not trusted: Listen says to set Auto-Lock to Never, the CSV says held-unconfirmed', async ({ page }) => {
+    await stubPlatform(page, IPHONE_APP);
+    await fakeMic(page);
+    await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
+    const awake = page.locator('#awakeLine');
+    await expect(awake).toBeHidden(); // not listening yet
+    await page.getByRole('button', { name: 'Start listening' }).click();
+    await expect(awake).toHaveText('Before iOS 18.4 the Home Screen app cannot keep the screen on: set Auto-Lock to Never while listening. Not yet tested on an iPhone.');
+    expect((await stubbed(page)).wakeLocks).toBe(1); // asked for all the same: from iOS 18.4 it holds
+    await expectSoundLayout(page);
+    await page.getByText('Listening log', { exact: true }).click();
+    await page.getByRole('button', { name: 'Save listening log' }).click();
+    const { lines } = await shared(page);
+    expect(lines[0]).toMatch(/; target=Home Screen app; .*; wake_lock=held-unconfirmed; /);
+    await page.getByRole('button', { name: 'Stop listening' }).click();
+    await expect(awake).toBeHidden();
   });
 
   test('a refused wake lock: Listen says the screen may lock and to set Auto-Lock to Never; the readings log saves it with the readings', async ({ page }) => {
@@ -324,7 +338,7 @@ test.describe('listening on an iPhone (stubbed, with a synthetic microphone)', (
     await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Start listening' }).click();
     const awake = page.locator('#awakeLine');
-    await expect(awake).toHaveText('This iPhone may lock its screen and stop listening: set Auto-Lock to Never while listening. Not yet tested on an iPhone.');
+    await expect(awake).toHaveText('This iPhone or iPad may lock its screen and stop listening: set Auto-Lock to Never while listening. Not yet tested on an iPhone.');
     await expect(awake).toBeVisible();
     expect((await stubbed(page)).wakeLocks).toBe(1);
     await expect(page.locator('#tier')).toHaveText('Calibrating…', { timeout: 15_000 });

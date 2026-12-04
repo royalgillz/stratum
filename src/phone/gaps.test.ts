@@ -51,26 +51,27 @@ describe('listening log', () => {
     expect(gapLine({ ...gap(0), heard: true })).toBe(`Hum not checked ${at(T)} to ${at(T + 26 * 60_000)} (26\u00a0min) · LIVE`);
   });
 
-  it('saves the log as CSV: times, minutes paused, the reason, whether sound was still heard and when the notice was posted', () => {
-    expect(gapCsv([gap(0), gap(1, 0.5, 'silent'), { ...gap(2, 3, 'audio'), heard: true }, { ...gap(3, 1, 'ended'), notice: T + 3 * 3_600_000 + 2000 }]).split('\n')).toEqual([
-      'stopped,resumed,minutes_paused,reason,sound_heard,notice_posted',
-      '2026-12-02T21:04:00.000Z,2026-12-02T21:30:00.000Z,26.0,screen off or app in background,no,',
-      '2026-12-02T22:04:00.000Z,2026-12-02T22:04:30.000Z,0.5,microphone silenced,no,',
-      '2026-12-02T23:04:00.000Z,2026-12-02T23:07:00.000Z,3.0,sound interrupted (a call or the browser),yes,',
-      '2026-12-03T00:04:00.000Z,2026-12-03T00:05:00.000Z,1.0,microphone stopped,no,2026-12-03T00:04:02.000Z',
+  it('saves the log as CSV: times, minutes paused, the reason, whether sound was still heard, when the notice was asked for and posted', () => {
+    const asked = T + 3 * 3_600_000 + 1000, posted = asked + 1000;
+    expect(gapCsv([gap(0), gap(1, 0.5, 'silent'), { ...gap(2, 3, 'audio'), heard: true }, { ...gap(3, 1, 'ended'), asked, notice: posted }]).split('\n')).toEqual([
+      'stopped,resumed,minutes_paused,reason,sound_heard,notice_asked,notice_posted',
+      '2026-12-02T21:04:00.000Z,2026-12-02T21:30:00.000Z,26.0,screen off or app in background,no,,',
+      '2026-12-02T22:04:00.000Z,2026-12-02T22:04:30.000Z,0.5,microphone silenced,no,,',
+      '2026-12-02T23:04:00.000Z,2026-12-02T23:07:00.000Z,3.0,sound interrupted (a call or the browser),yes,,',
+      '2026-12-03T00:04:00.000Z,2026-12-03T00:05:00.000Z,1.0,microphone stopped,no,2026-12-03T00:04:01.000Z,2026-12-03T00:04:02.000Z',
     ]);
-    expect(gapCsv([])).toBe('stopped,resumed,minutes_paused,reason,sound_heard,notice_posted');
+    expect(gapCsv([])).toBe('stopped,resumed,minutes_paused,reason,sound_heard,notice_asked,notice_posted');
   });
 
-  it('records when the not-listening notice was posted on the gap it was posted in, so a late notice shows as late', () => {
+  it('records when the not-listening notice was asked for and posted on the gap it was posted in, so a late or frozen one shows', () => {
     fakeStorage();
-    noticePosted(T + 90_000);
-    addGap(gap(0)); // 21:04 to 21:30: posted 90 s in
+    noticePosted(T + 90_000, T + 2_000); // asked 2 s in, posted 90 s in: the page was frozen while it was hidden
+    addGap(gap(0)); // 21:04 to 21:30
     noticePosted(T - 60_000); // posted before the next gap began (a stale post): not its notice
     addGap(gap(1));
     addGap(gap(2)); // no notice at all (a missing one)
-    expect(gaps().map((g) => g.notice)).toEqual([T + 90_000, undefined, undefined]);
-    expect(gapCsv(gaps()).split('\n')[1]).toMatch(/,no,2026-12-02T21:05:30\.000Z$/);
+    expect(gaps().map((g) => [g.asked, g.notice])).toEqual([[T + 2_000, T + 90_000], [undefined, undefined], [undefined, undefined]]);
+    expect(gapCsv(gaps()).split('\n')[1]).toMatch(/,no,2026-12-02T21:04:02\.000Z,2026-12-02T21:05:30\.000Z$/);
   });
 
   it('keeps a planned close while this phone played (sending) as a CSV row with its reason, never as a gap, and never lets sends push gaps out', () => {
@@ -78,7 +79,7 @@ describe('listening log', () => {
     const send: Gap = { from: T, to: T + 2700, why: 'sending' };
     expect(planned(send)).toBe(true);
     expect(planned(gap(0))).toBe(false);
-    expect(gapCsv([send]).split('\n')[1]).toBe('2026-12-02T21:04:00.000Z,2026-12-02T21:04:02.700Z,0.0,playing a message (microphone closed on purpose),no,');
+    expect(gapCsv([send]).split('\n')[1]).toBe('2026-12-02T21:04:00.000Z,2026-12-02T21:04:02.700Z,0.0,playing a message (microphone closed on purpose),no,,');
     noticePosted(T + 1000);
     addGap(send); // a send never takes a notice
     addGap(gap(1));
@@ -98,12 +99,16 @@ describe('the head line of each saved CSV', () => {
   };
   it('says how the file was made: the version, where STRATUM runs, the sample rates, echo cancellation, the microphone and the wake lock', () => {
     expect(csvHead(mic, { target: 'Safari tab', wakeLock: 'held', version: '0.0.0' })).toBe(
-      '# version=0.0.0; target=Safari tab; sample_rate_hz=48000; context_rate_hz=48000; measured_rate_hz=; echo_cancellation=false; microphone=iPhone Microphone; wake_lock=held; warnings=');
+      '# version=0.0.0; target=Safari tab; sample_rate_hz=48000; context_rate_hz=48000; measured_rate_hz=; echo_cancellation=false; microphone=built-in or other; wake_lock=held; warnings=');
   });
-  it('keeps to one line whatever the label or warnings hold, and says when no microphone is open', () => {
-    const head = csvHead({ ...mic, label: 'Ear;buds=\nPro #2', measuredRate: 44_099.6, warnings: ['Bluetooth earbuds are connected.', 'Rate off.'] }, { target: 'Home Screen app', wakeLock: 'refused', version: '1' });
+  it('names the kind of microphone, never its label, which can carry the name its owner gave it', () => {
+    expect(csvHead({ ...mic, label: "Ana's AirPods Pro" }, { target: 'Safari tab', wakeLock: 'held', version: '1' })).toContain('microphone=bluetooth;');
+    expect(csvHead({ ...mic, label: "Ana's AirPods Pro" }, { target: 'Safari tab', wakeLock: 'held', version: '1' })).not.toContain('Ana');
+  });
+  it('keeps to one line whatever the warnings hold, and says when no microphone is open', () => {
+    const head = csvHead({ ...mic, measuredRate: 44_099.6, warnings: ['A Bluetooth microphone;\nis in use.', 'Rate off.'] }, { target: 'Home Screen app', wakeLock: 'refused', version: '1' });
     expect(head.split('\n')).toHaveLength(1);
-    expect(head).toContain('measured_rate_hz=44100; echo_cancellation=false; microphone=Ear buds  Pro  2; wake_lock=refused; warnings=Bluetooth earbuds are connected. / Rate off.');
+    expect(head).toContain('measured_rate_hz=44100; echo_cancellation=false; microphone=built-in or other; wake_lock=refused; warnings=A Bluetooth microphone  is in use. / Rate off.');
     expect(csvHead({ ...mic, settings: null, label: '' }, { target: 'browser tab', wakeLock: 'not asked', version: '1' })).toContain('sample_rate_hz=; context_rate_hz=48000; measured_rate_hz=; echo_cancellation=; microphone=none;');
   });
 });

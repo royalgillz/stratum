@@ -46,7 +46,7 @@ let muted = false, master: GainNode | null = null;
 /** The audible hum: two oscillators following the same offset, at low volume, and a meter on what reaches the speaker. */
 function startSound(): Sound {
   try {
-    setAudioType('playback'); // an iPhone mutes any other type in Silent mode, while the meter below still moves
+    setAudioType('playback'); // Web Audio alone is muted by the Silent switch; `playback` plays through it from iOS 17 (not yet tested on an iPhone)
     const ctx = new AudioContext();
     void ctx.resume(); // inside the click, before any await: WebKit starts a context only from a gesture
     master = new GainNode(ctx, { gain: muted ? 0 : 1 });

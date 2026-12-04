@@ -4,6 +4,7 @@ import { payloadDigest, TYPES, type Decoded } from '../../core/packet/codec.ts';
 import { NEED_CODES } from '../../core/care/breath.ts';
 import { generateWords } from '../../core/packet/keys.ts';
 import { icon } from '../../shared/icons.ts';
+import { isIphoneWeb, isStandalone } from '../../shared/platform.ts';
 import { chip, esc } from '../../shared/tiercard.ts';
 import { $, app, clock, random, store, type Heard, type StoreSpec } from '../app.ts';
 import { CODEBOOK, ON_MY_WAY, refOf, type Entry } from '../codebook.ts';
@@ -180,6 +181,12 @@ export function mountFamily(root: HTMLElement) {
     <p class="info threat">${t('family.threat')}</p>`;
   const box = $('#familyBox', root), board = $('#board', root), inbox = $('#inbox ul', root), status = $('#replyStatus', root);
   const leave = $<HTMLButtonElement>('#leave', root);
+  // Safari does not focus a clicked button: focus it, as other browsers do, so a rebuild after Create, Join, Show, Hide
+  // or Leave moves focus on from the control tapped, for VoiceOver and Switch Control as for a key (3iC.6).
+  root.addEventListener('click', (e) => (e.target as Element).closest?.('button')?.focus({ preventScroll: true }), { capture: true });
+  // In a Safari tab on an iPhone the family belongs in the Home Screen app, which keeps its own copy (3iC.2); never blocking.
+  const homeFirst = isIphoneWeb() && !isStandalone()
+    ? `<p class="info">${t('family.homeFirst')} <button data-settings="set-install">${t('shell.install.open')}</button></p>` : '';
   let heard: Heard[] = []; // latest per member only, kept small by boardRows
   const alerts = new Map<string, Set<number>>(); // public alert -> members who sent it
   const replies = new Map<number, Map<number, number>>(); // reply reference -> member -> reply code
@@ -193,6 +200,7 @@ export function mountFamily(root: HTMLElement) {
     if (!app.family) {
       box.innerHTML = `<section class="famcard famstart" aria-labelledby="startTitle">
         <div class="empty-state">${icon('family', 32)}<h3 id="startTitle">${t('family.startTitle')}</h3><p>${t('family.startWhy')}</p></div>
+        ${homeFirst}
         <button id="create">${t('family.create')}</button>
         <p class="muted">${t('family.createHint')}</p>
         <p class="or" aria-hidden="true"><span>${t('family.or')}</span></p>
@@ -409,13 +417,15 @@ export function mountFamily(root: HTMLElement) {
     if (had && !protect.contains(document.activeElement)) ($('.pin', protect) ?? $('#lockNow', protect) ?? $('#pinNew', protect))?.focus();
   }
 
-  // The wipe: last in the sheet, so scrolling to a setting never passes it first. Open while locked too.
+  // The wipe: last in the sheet, so scrolling to a setting never passes it first. Open while locked too. On an iPhone it
+  // says the other copy (Safari's or the Home Screen app's) stays until removed there too.
+  const both = isIphoneWeb() ? ` ${t('family.wipeBoth')}` : '';
   wipeSlot.setAttribute('aria-labelledby', 'wipeTitle');
-  wipeSlot.innerHTML = `<h3 id="wipeTitle">${t('family.wipeTitle')}</h3><p class="instr">${t('family.wipeWhy')}</p>
+  wipeSlot.innerHTML = `<h3 id="wipeTitle">${t('family.wipeTitle')}</h3><p class="instr">${t('family.wipeWhy')}${both}</p>
     <button id="wipe">${t('family.wipe')}</button>`;
   wipeSlot.hidden = false;
   $<HTMLButtonElement>('#wipe', wipeSlot).onclick = async () => {
-    if (!confirm(t('family.wipeConfirm'))) return;
+    if (!confirm(`${t('family.wipeConfirm')}${both}`)) return;
     await app.burn();
     location.reload(); // nothing of the old state stays in memory either
   };

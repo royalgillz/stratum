@@ -312,8 +312,8 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
 let ctx: AudioContext | null = null, soundOn = false;
 let hum: { set(f: number, on: boolean): void } | null = null;
 const audio = () => (ctx ??= new AudioContext());
-// An iPhone mutes sound in Silent mode unless the audio session type is `playback`, but will not open the microphone
-// under it: the page plays as `playback` until the gateway listens, then as `auto` (quietly: it says to use a laptop).
+// Web Audio alone is muted by the Silent switch; `playback` plays through it from iOS 17 (not yet tested on an iPhone),
+// but WebKit opens no microphone under it: the page plays as `playback` until the gateway listens, then as `auto` (quietly: it says to use a laptop).
 const loud = () => { if ($('listen').getAttribute('aria-disabled') !== 'true') setAudioType('playback'); };
 let modemP: ReturnType<typeof createModem> | null = null; // one ggwave instance sends and hears, as on the phone
 const modem = () => (modemP ??= createModem(audio().sampleRate));

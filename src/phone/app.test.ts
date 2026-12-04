@@ -7,7 +7,8 @@ import { HEARD_YOU, replyMessage } from './codebook.ts';
 import { gaps } from './gaps.ts';
 import {
   app, BLUETOOTH, CUE_HZ, dailyMember, END_SLACK_MS, freshRows, heardCsv, LOG_MAX_AGE_MS, LOG_MAX_ROWS, NOISE_REJECTS, NOISE_WINDOW_MS,
-  NOT_ALLOWED_AFTER_OPEN, noisy, ownHeard, packetId, RATE_CHECK_MS, SELF_GRACE_MS, SEND_STORES, type LogRow, type MicReport, type Noise,
+  NOT_ALLOWED_AFTER_OPEN, noisy, ownHeard, packetId, RATE_CHECK_MS, RATE_SETTLE_MS, RATE_TOLERANCE, REOPEN_MS, SELF_GRACE_MS, SEND_STORES, type LogRow,
+  type MicReport, type Noise,
   type SelfHeard,
 } from './app.ts';
 
@@ -168,7 +169,7 @@ function stubPhone(o: { session?: boolean; label?: string; refuse?: (n: number) 
   let type = 'auto', opens = 0, feed: (x: Float32Array) => void = () => {};
   const session = { get type() { return type; }, set type(v: string) { type = v; log.push(`type ${v}`); } };
   const mediaDevices = { getSupportedConstraints: () => ({ echoCancellation: true, sampleRate: true }) };
-  vi.stubGlobal('navigator', o.session === false ? { mediaDevices } : { audioSession: session, mediaDevices });
+  vi.stubGlobal('navigator', o.session === false ? { mediaDevices, maxTouchPoints: 5 } : { audioSession: session, mediaDevices, maxTouchPoints: 5 });
   const rows = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (k: string) => rows.get(k) ?? null, setItem: (k: string, v: string) => void rows.set(k, v), removeItem: (k: string) => void rows.delete(k) });
   vi.stubGlobal('document', { hidden: false, visibilityState: 'visible', addEventListener() {}, removeEventListener() {} });
@@ -307,8 +308,134 @@ describe('the send path on an iPhone (WebKit audio session)', () => {
     expect(app.listening && app.paused?.why).toBe('ended'); // Listen says PAUSED, not listening
     expect(s.paused).toEqual(['ended']);
     expect(gaps()).toEqual([expect.objectContaining({ why: 'sending' })]); // then the pause, a real gap, from here
+    expect(app.reopenError).toMatchObject({ name: NOT_ALLOWED_AFTER_OPEN }); // Listen words it at once, not only after Resume
     await expect(app.resume()).rejects.toMatchObject({ name: NOT_ALLOWED_AFTER_OPEN });
     expect(app.paused?.why).toBe('ended');
+  });
+
+  it('Stop while the microphone reopens after a sound: the late microphone is closed, nothing stays live', async () => {
+    const s = stubPhone();
+    await app.listen();
+    const open = vi.mocked(openMic).getMockImplementation()!;
+    let release!: () => void;
+    vi.mocked(openMic).mockImplementation(async (...a) => { await new Promise<void>((ok) => (release = ok)); return open(...a); });
+    const sent = app.send(new Uint8Array(25));
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    s.end();
+    await vi.waitFor(() => expect(release).toBeTypeOf('function')); // the reopen is waiting for the microphone
+    await app.stop();
+    release();
+    await sent;
+    await vi.waitFor(() => expect(s.mics).toHaveLength(2));
+    expect(s.mics.map((m) => (m as unknown as MediaStreamTrack).readyState)).toEqual(['ended', 'ended']);
+    expect(app.listening).toBe(false);
+  });
+
+  it('Resume and a send at once open one microphone: the send waits for the reopen, then reopens once itself', async () => {
+    const s = stubPhone();
+    await app.listen();
+    s.mics[0].muted = true; // the browser silenced it: Resume opens it again
+    s.feed(new Float32Array(128).fill(0.01));
+    expect(app.paused?.why).toBe('silent');
+    const open = vi.mocked(openMic).getMockImplementation()!;
+    let release!: () => void;
+    vi.mocked(openMic).mockImplementationOnce(async (...a) => { await new Promise<void>((ok) => (release = ok)); return open(...a); });
+    const resumed = app.resume();
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    const sent = app.send(new Uint8Array(25));
+    await new Promise((ok) => setTimeout(ok, 20));
+    expect(s.log).not.toContain('play'); // no sound while the microphone opens
+    release();
+    await resumed;
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    s.end();
+    await sent;
+    const live = s.mics.filter((m) => (m as unknown as MediaStreamTrack).readyState === 'live');
+    expect(live).toHaveLength(1);
+  });
+
+  it('a reopen that never opens is given up after REOPEN_MS: PAUSED, the air free for the next sound, a late microphone closed', async () => {
+    const s = stubPhone();
+    await app.listen();
+    const open = vi.mocked(openMic).getMockImplementation()!;
+    let release!: () => void;
+    vi.mocked(openMic).mockImplementationOnce(async (...a) => { await new Promise<void>((ok) => (release = ok)); return open(...a); });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const sent = app.send(new Uint8Array(25));
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    s.end();
+    await vi.advanceTimersByTimeAsync(REOPEN_MS);
+    await sent;
+    expect(app.paused?.why).toBe('ended'); // Listen says PAUSED, microphone stopped
+    expect(app.reopenError).toBeInstanceOf(Error);
+    vi.useRealTimers();
+    const next = app.send(new Uint8Array(25).fill(2)); // the air is free: the next sound plays, and reopens as usual
+    await vi.waitFor(() => expect(s.playing).toHaveLength(1));
+    s.end();
+    await next;
+    expect(app.paused).toBeNull();
+    release(); // the microphone asked for long ago opens now: closed at once, one microphone stays live
+    await vi.waitFor(() => expect(s.mics).toHaveLength(3));
+    expect(s.mics.map((m) => (m as unknown as MediaStreamTrack).readyState)).toEqual(['ended', 'live', 'ended']);
+  });
+
+  it('a RED held by hysteresis (-140 mHz) stays RED across a send: no GREEN or AMBER, no tierless reading shown', async () => {
+    const s = stubPhone();
+    let now = 0, p1 = 0, p2 = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const hum = (seconds: number, off: number) => { // the grid at 400 Hz + off, 48 kHz, in the worklet's 2,048-sample blocks
+      for (let b = 0; b < (seconds * 48000) / 2048; b++) {
+        const x = new Float32Array(2048);
+        for (let i = 0; i < x.length; i++) {
+          p1 += (2 * Math.PI * (400 + off)) / 48000;
+          p2 += (2 * Math.PI * 2 * (400 + off)) / 48000;
+          x[i] = 0.15 * Math.sin(p1) + 0.3 * Math.sin(p2);
+        }
+        now += (2048 * 1000) / 48000;
+        s.feed(x);
+      }
+    };
+    const tiers: (string | undefined)[] = [];
+    app.on('reading', (r) => tiers.push(r.state === 'LIVE' ? r.tier : r.state));
+    await app.listen();
+    hum(35, 0);
+    hum(6, -0.2);
+    hum(5, -0.14);
+    expect(tiers.at(-1)).toBe('RED');
+    tiers.length = 0;
+    const sent = app.send(new Uint8Array(25));
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    now += 3000;
+    s.end();
+    await sent;
+    expect(s.log.slice(-2)).toEqual(['type auto', 'open']);
+    hum(8, -0.14);
+    expect(tiers.length).toBeGreaterThan(5);
+    expect(new Set(tiers)).toEqual(new Set(['RED']));
+  });
+
+  it('a tone dropped by Seen or Stop while it waits behind a send does not play', async () => {
+    const s = stubPhone();
+    await app.listen();
+    const own = app.send(new Uint8Array(25));
+    await vi.waitFor(() => expect(s.log).toContain('play'));
+    let still = true;
+    const cue = app.playCue([100], () => still);
+    still = false; // Seen
+    s.end();
+    await Promise.all([own, cue]);
+    expect(s.log).not.toContain('cue');
+  });
+
+  it('with the page hidden while listening, a relay or a cue does not close the microphone it could not reopen', async () => {
+    const s = stubPhone();
+    await app.listen();
+    app.setRelayMode('on');
+    (document as { hidden: boolean }).hidden = true;
+    const relay = app.send(new Uint8Array(25).fill(1), { id: 'relay 1' }).catch((e: Error) => e.message);
+    await app.playCue([100]);
+    expect(await relay).toBe('not passed on');
+    expect(s.log).toEqual(['open']);
   });
 
   it('a relay and a cue that come during a send wait their turn: one sound at a time, each with the microphone closed', async () => {
@@ -387,11 +514,14 @@ describe('what the microphone says about itself', () => {
   });
 
   it('a Bluetooth or headset microphone is named in a warning; the phone\'s own is not', async () => {
-    for (const label of ['AirPods Pro', 'Bluetooth headset', 'Hands-Free HFP', 'Galaxy Buds2', 'Headset Microphone']) expect(BLUETOOTH.test(label), label).toBe(true);
-    for (const label of ['iPhone Microphone', 'Default', 'Microphone Array (Realtek Audio)', '']) expect(BLUETOOTH.test(label), label).toBe(false);
+    for (const label of ['AirPods Pro', 'Bluetooth headset', 'Hands-Free HFP', 'Galaxy Buds2', 'Headset (Jabra Elite) Hands-Free AG Audio']) expect(BLUETOOTH.test(label), label).toBe(true);
+    // Wired and USB microphones say "headset" too (Windows, iOS), and Chrome on Android names the phone's own earpiece.
+    for (const label of ['iPhone Microphone', 'Default', 'Microphone Array (Realtek Audio)', 'Headset Microphone', 'Headset Microphone (USB Audio)', 'Headset earpiece', '']) {
+      expect(BLUETOOTH.test(label), label).toBe(false);
+    }
     stubPhone({ label: 'AirPods Pro' });
     await app.listen();
-    expect(app.micReport().warnings).toEqual(['Bluetooth earbuds are connected: STRATUM hears and plays through them. Disconnect them to use the phone.']);
+    expect(app.micReport().warnings).toEqual(["A Bluetooth microphone is in use (earbuds or a headset): STRATUM may hear and play through it. Disconnect it to use this device's own microphone and speaker."]);
   });
 
   it(`${RATE_CHECK_MS / 1000} s into listening, samples arriving at another rate than the context reports are a warning past 1%`, async () => {
@@ -400,14 +530,26 @@ describe('what the microphone says about itself', () => {
       let now = 1000;
       vi.spyOn(performance, 'now').mockImplementation(() => now);
       await app.listen();
-      const block = new Float32Array(128).fill(0.01);
-      for (let i = 0; now - 1000 <= RATE_CHECK_MS + 100; i++) { now = 1000 + (i * 128 * 1000) / real; s.feed(block); } // blocks as they come
+      const block = new Float32Array(2048).fill(0.01); // the worklet's block
+      for (let i = 0; now - 1000 <= RATE_SETTLE_MS + RATE_CHECK_MS + 100; i++) { now = 1000 + (i * 2048 * 1000) / real; s.feed(block); } // blocks as they come
       const r = app.micReport();
       expect(r.measuredRate! / real).toBeCloseTo(1, 3);
       expect(r.warnings, String(real)).toEqual(warned ? ['The microphone sends 44100 samples a second · LIVE, not the 48000 it reports: readings may be off.'] : []);
       await app.stop();
       vi.restoreAllMocks();
     }
+  });
+
+  it('blocks bunched at start-up and a late block now and then are not a wrong rate', async () => {
+    const s = stubPhone();
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    await app.listen();
+    const block = new Float32Array(2048).fill(0.01), dt = (2048 * 1000) / 48000;
+    for (let i = 0; i < 4; i++) s.feed(block); // queued while the page was busy at the Start tap: they come together
+    for (let i = 1; now - 1000 <= RATE_SETTLE_MS + RATE_CHECK_MS + 100; i++) { now = 1000 + i * dt + (i % 50 === 0 ? 60 : 0); s.feed(block); }
+    expect(Math.abs(app.micReport().measuredRate! / 48000 - 1)).toBeLessThan(RATE_TOLERANCE / 2);
+    expect(app.micReport().warnings).toEqual([]);
   });
 
   it('a microphone refused at the first open in this session is a plain refusal; later, on WebKit only, NotAllowedAfterOpen', async () => {

@@ -219,11 +219,12 @@ export function rhythm(p: readonly number[]) {
   else if (f) tone(f.tone);
 }
 
-// Tones play one after another (app.playCue: 0.55 to 2.7 s each); Seen and Stop listening drop any still waiting.
+// Tones play one after another (app.playCue: 0.55 to 2.7 s each); Seen and Stop listening drop any still waiting, here
+// or behind a send in the app's own queue.
 let tones: Promise<unknown> = Promise.resolve(), epoch = 0;
 function tone(name: ToneCue) {
-  const mine = epoch;
-  tones = tones.then(() => (mine === epoch ? app.playCue(TONE_CUES[name]) : undefined)).catch(() => {});
+  const mine = epoch, still = () => mine === epoch;
+  tones = tones.then(() => (still() ? app.playCue(TONE_CUES[name], still) : undefined)).catch(() => {});
 }
 const hush = () => void epoch++;
 
@@ -269,15 +270,19 @@ async function notListening(on: boolean) {
   if (store.get(NOTIFY_KEY) !== 'on') return;
   const opts = { body: t('alerts.notice.body'), tag: 'not-listening', requireInteraction: true, renotify: true, vibrate: NOTICE_BUZZ } as NotificationOptions;
   if (reg) {
+    // The gap log keeps when it was asked for and when the browser said it was posted: a page frozen while hidden (the
+    // Home Screen app) hears back only on return. An iPhone ignores vibrate, requireInteraction and renotify.
+    const asked = Date.now();
     await reg.showNotification(t('alerts.notice.title'), opts);
-    noticePosted(Date.now()); // the gap log keeps when (an iPhone ignores vibrate, requireInteraction and renotify)
+    noticePosted(Date.now(), asked);
     // Back already (or listening again) while it was being posted: take it down.
     if (!app.paused || !document.hidden) for (const n of await reg.getNotifications({ tag: 'not-listening' })) n.close();
     return;
   }
+  const asked = Date.now();
   notice = new Notification(t('alerts.notice.title'), opts); // desktop browsers without the worker (dev)
   notice.onclick = () => { window.focus(); notice?.close(); };
-  noticePosted(Date.now());
+  noticePosted(Date.now(), asked);
 }
 
 export function mountAlerts() {
@@ -332,8 +337,9 @@ export function mountAlerts() {
   $('#seenBtn').onclick = () => {
     for (const e of log) e.seen = true;
     hush(); // nothing repeats once seen, and a tone still waiting is not played
-    // The banner hides with the focused button in it: focus goes to the open tab, as after a hash change.
-    if (banner.contains(document.activeElement)) document.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus();
+    // The banner hides with the button tapped in it: focus goes to the open tab, as after a hash change. Always, since
+    // Safari does not focus a clicked button, so a check of the focused element would leave VoiceOver on the page.
+    document.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus();
     render();
   };
 
@@ -356,7 +362,6 @@ export function mountAlerts() {
   });
   app.on('fan', (r: FanReading | null) => { const c = fanCue(fan, r?.state); fan = r?.state; update(c); });
   app.on('paused', (p: Paused) => {
-    if (p.why === 'sending') return; // a planned close while this phone plays: not a pause, nothing said or posted
     // Nothing is heard while paused: no alert is shown as still on, and none buzzes again.
     tier = fan = saidTier = undefined;
     pause(log, p.at);

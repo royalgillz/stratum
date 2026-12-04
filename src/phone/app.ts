@@ -8,7 +8,7 @@ import { createFanWatch, type FanReading } from '../core/air/fan.ts';
 import { createModem } from '../audio/modem.ts';
 import { createRelay } from '../core/relay/relay.ts';
 import { HEARD_YOU, ON_MY_WAY } from './codebook.ts';
-import { hasAudioSession, setAudioType } from '../shared/platform.ts';
+import { hasIosAudio, setAudioType } from '../shared/platform.ts';
 import { addGap, readings, type Gap, type PauseWhy } from './gaps.ts';
 import { t, time } from './i18n.ts';
 import { createSendQueue, sendMode, SPEAK_LEAD_MS, type Queued } from './send.ts';
@@ -28,7 +28,8 @@ export interface Heard { decoded: Decoded; bytes: Uint8Array; at: number; own?: 
 
 /** Not checking the hum since `at` (Unix ms): `why` now, `cause`, the reason it stopped, and `heard`, whether sound
  *  kept reaching the app (unset until a block says). */
-export interface Paused { at: number; why: PauseWhy; cause: PauseWhy; heard?: boolean }
+type Why = Exclude<PauseWhy, 'sending'>; // a close for a send is logged by aired(), never a pause
+export interface Paused { at: number; why: Why; cause: Why; heard?: boolean }
 
 /** An own send that has finished playing: its bytes, and when the sound ended (Unix ms). */
 export interface Sent { bytes: Uint8Array; at: number }
@@ -98,14 +99,19 @@ export const NOT_ALLOWED_AFTER_OPEN = 'NotAllowedAfterOpen';
 /** A sound that has not ended this long after its length is given up (silenced, its send not sent): a context the
  *  system stopped never says it ended, and the microphone, closed for it on an iPhone, must not wait for ever. */
 export const END_SLACK_MS = 2000;
-/** After the microphone opens again from a send, readings wait this long: the tracker's first 2 s window, its 4 skipped
- *  windows and the 2 that set a tier again (0.5 s apart), so a tier is never shown as lost and found around a send. */
-export const REOPEN_QUIET_MS = 5000;
-/** After this long listening, the samples that arrived are compared with the context's sample rate; a mismatch over
- *  RATE_TOLERANCE is a warning in micReport (the hum and messages would be read at the wrong pitch). */
-export const RATE_CHECK_MS = 5000, RATE_TOLERANCE = 0.01;
-/** A microphone that names itself as Bluetooth or a headset: the phone then hears and plays through it. */
-export const BLUETOOTH = /bluetooth|airpods|beats|buds|hands-?free|headset/i;
+/** A reopen of the microphone that has not opened in this long is given up: listening shows PAUSED (microphone
+ *  stopped) and Resume tries again; the late microphone, if it opens, is closed at once. */
+export const REOPEN_MS = 5000;
+/** After the microphone opens again from a sound, the fan watch waits this long: the analyser's window fills first. */
+export const FAN_SETTLE_MS = 1000;
+/** Samples that arrive in the first RATE_SETTLE_MS of a run are not counted (blocks queued at start-up come in a
+ *  burst); RATE_CHECK_MS later, those counted are compared with the context's sample rate, and a mismatch over
+ *  RATE_TOLERANCE is a warning in micReport (the hum and messages would be read at the wrong pitch). Over 30 s, 100 ms
+ *  of late or bunched blocks is 0.3%. */
+export const RATE_SETTLE_MS = 1000, RATE_CHECK_MS = 30_000, RATE_TOLERANCE = 0.01;
+/** A microphone that names itself as Bluetooth: the phone then hears and plays through it. Not "headset", which wired
+ *  and USB microphones also say. */
+export const BLUETOOTH = /bluetooth|airpods|beats|buds|hands-?free/i;
 
 /** Whether this page may compile WebAssembly (an empty module): its CSP allows it with 'wasm-unsafe-eval', which iOS
  *  understands from 16. */
@@ -207,7 +213,11 @@ class App extends EventTarget {
   paused: Paused | null = null;
   private silent = false;
   private mic: Awaited<ReturnType<typeof openMic>> | null = null;
-  private reopen: (() => Promise<void>) | null = null;
+  /** Opens the microphone again: after a pause (Resume), or `afterSound`, once this phone has played a sound with it
+   *  closed (sendMode). One reopen at a time; it rejects after REOPEN_MS. */
+  private reopen: ((afterSound?: boolean) => Promise<void>) | null = null;
+  /** Why the reopen after a sound failed (refused, or too slow), for Listen to word; null once a microphone opens. */
+  reopenError: unknown = null;
   private ctx: AudioContext | null = null;
   private modem: Promise<Awaited<ReturnType<typeof createModem>>> | null = null; // shared, so a second caller waits for the first load
   private decode: ReturnType<typeof createDecoder> | null = null;
@@ -335,25 +345,30 @@ class App extends EventTarget {
   /** Opens the microphone once; feeds the tracker (8 kHz copy), the packet decoder and the fan watch. Returns the mic settings. */
   async listen() {
     const { ctx, modem } = await this.audio();
-    if (sendMode() !== 'open') await this.air; // WebKit starts no capture while a sound plays as `playback`
     const dec = decimator(ctx.sampleRate);
     const tracker = createTracker({ sampleRate: dec.rate, label: 'LIVE' });
     const analyser = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0 });
     let gate = silenceGate(ctx.sampleRate);
-    let gap = false, fanGap = false; // set by a pause: the tracker and the fan watch start again after it
-    let counted = 0, since = 0; // samples after the first block of an unbroken run, and when that block came
+    // Set by a pause, or by a close for a sound (`planned`): the tracker and the fan watch start again after it. After a
+    // planned close the tracker keeps its tier (TRACK-011) and its skipped readings are held back (`hold`), so a tier
+    // is never shown as lost and found around a send.
+    let gap = false, planned = false, hold = false, fanGap = false, fanFrom = 0;
+    let first = 0, since = 0, counted = 0; // the first block of an unbroken run, the first counted one, samples since
     const done = new AbortController(); // ends with this listening: a Stop and Start never leaves the old one hearing pauses
-    this.addEventListener('paused', () => { gap = fanGap = true; counted = since = 0; }, { signal: done.signal }); // also when no blocks arrive (audio interrupted)
+    this.addEventListener('paused', () => { gap = fanGap = true; planned = hold = false; first = since = counted = 0; }, { signal: done.signal }); // also when no blocks arrive (audio interrupted)
     const onBlock = (x: Float32Array) => {
       readings.block(x); // the readings log counts every block, and the all-silent ones (3iB.4)
       if (this.rate === null && !this.paused) { // the rate the samples really come at, against the one the context reports;
         // counted only while heard: the time a pause lasts (blocks stalled, or a test's clock jump) is not a slow microphone
         const now = performance.now();
-        if (!since) since = now;
-        else counted += x.length;
-        if (now - since >= RATE_CHECK_MS) {
-          this.rate = (counted * 1000) / (now - since);
-          this.emit('mic', this.micReport());
+        first ||= now;
+        if (now - first >= RATE_SETTLE_MS) {
+          if (!since) since = now;
+          else counted += x.length;
+          if (now - since >= RATE_CHECK_MS) {
+            this.rate = (counted * 1000) / (now - since);
+            this.emit('mic', this.micReport());
+          }
         }
       }
       // Packets are decoded even while paused: a hidden page that still gets sound (a laptop, some phones) still
@@ -370,48 +385,68 @@ class App extends EventTarget {
         return void (gap = true); // not fed to the tracker: a pause is not a reading
       }
       if (gap) {
-        tracker.gap();
+        tracker.gap(planned); // TRACK-011: a planned close keeps the tier
         gate = silenceGate(ctx.sampleRate); // silence it held from the pause belongs to the pause: never fed
         pass = pass.includes(x) ? [x] : [];
-        gap = false;
+        gap = planned = false;
       }
       for (const b of pass) {
-        const rs = tracker.push(dec.push(b));
+        // The readings the tracker skips after a planned close (LIVE, no tier) are held back: the kept tier comes next.
+        const rs = tracker.push(dec.push(b)).filter((r) => !(hold && r.state === 'LIVE' && !r.tier));
+        if (rs.length) hold = false;
         if (rs.length && performance.now() > this.quietUntil) {
           this.lastReading = rs[rs.length - 1];
           this.emit('reading', this.lastReading);
         }
       }
     };
+    let attempt = 0; // the newest open; an older one (given up, or outlived by a Stop) closes its microphone on arrival
     const open = async () => {
+      const mine = ++attempt;
+      let mic: Awaited<ReturnType<typeof openMic>>;
       try {
-        this.mic = await openMic(ctx, onBlock, analyser);
+        mic = await openMic(ctx, onBlock, analyser);
       } catch (e) {
         // iOS before 27.2 can refuse the microphone for good after its audio service reset, although it was allowed and
         // open earlier in this session: then "permission refused" would send the user to settings that are right.
-        throw this.opened && hasAudioSession() && (e as Error).name === 'NotAllowedError' ? new DOMException(t('listen.mic.afterOpen'), NOT_ALLOWED_AFTER_OPEN) : e;
+        throw this.opened && hasIosAudio() && (e as Error).name === 'NotAllowedError' ? new DOMException(t('listen.mic.afterOpen'), NOT_ALLOWED_AFTER_OPEN) : e;
       }
+      if (done.signal.aborted || mine !== attempt) return mic.close(); // stopped, or given up, while it opened
+      this.mic = mic;
       this.opened = true;
-      counted = since = 0;
-      const track = this.mic.track;
+      this.reopenError = null;
+      first = since = counted = 0;
+      const track = mic.track;
       track.onmute = track.onunmute = track.onended = () => this.checkPause();
       track.addEventListener('configurationchange', () => this.emit('mic', this.micReport())); // Safari: a new route or echo mode
       this.emit('mic', this.micReport());
     };
-    await open();
-    this.reopen = async () => {
+    // Where the microphone closes for each sound, it opens only between sounds: WebKit starts no capture while a sound
+    // plays as `playback`, and a send that started while it opened would find it not yet listening and leave it open.
+    await (sendMode() !== 'open' ? this.take(open) : open());
+    let reopening: Promise<void> | null = null;
+    this.reopen = (afterSound = false) => {
       this.mic?.close();
       gap = true; // nothing was heard while it was closed: the tracker's next window starts after it
-      await open();
+      if (afterSound) { planned = hold = true; fanFrom = performance.now() + FAN_SETTLE_MS; }
+      const p: Promise<void> = reopening ?? (reopening = open().finally(() => { if (reopening === p) reopening = null; }));
+      let late: ReturnType<typeof setTimeout> | undefined;
+      const slow = new Promise<never>((_, no) => (late = setTimeout(() => {
+        attempt++; // the open still running closes its microphone when it comes
+        if (reopening === p) reopening = null;
+        no(new Error(t('listen.mic.busy')));
+      }, REOPEN_MS)));
+      return Promise.race([p, slow]).finally(() => clearTimeout(late));
     };
     ctx.onstatechange = () => this.checkPause();
     const visible = () => this.checkPause();
     document.addEventListener('visibilitychange', visible);
-    // Fan watch (problem 1, air): the fan-band level 10 times a second, on the audio clock; it waits while paused.
+    // Fan watch (problem 1, air): the fan-band level 10 times a second, on the audio clock; it waits while paused, and
+    // for FAN_SETTLE_MS after a planned close.
     const bins = fanBins(ctx.sampleRate, analyser.fftSize), spectrum = new Float32Array(analyser.frequencyBinCount);
     let fan = createFanWatch({ label: 'LIVE' });
     const fanTimer = setInterval(() => {
-      if (this.paused || this.closedAt) return;
+      if (this.paused || this.closedAt || performance.now() < fanFrom) return;
       if (fanGap) fan = createFanWatch({ label: 'LIVE' }); // a pause breaks the run: learn the fan again
       fanGap = false;
       analyser.getFloatFrequencyData(spectrum);
@@ -452,10 +487,11 @@ class App extends EventTarget {
   }
 
   /** Plays a buzz rhythm (`pattern`: ms on, off, on, ... as `navigator.vibrate` takes) as a tone at CUE_HZ, for a phone
-   *  that cannot buzz; resolves when it ends. It waits its turn with the packets and plays as they do (`aired`). */
-  async playCue(pattern: readonly number[]) {
+   *  that cannot buzz; resolves when it ends. It waits its turn with the packets and plays as they do (`aired`), if
+   *  `still()` holds when its turn comes (Seen or Stop since drops it) and the page is not hidden (hiddenClosed). */
+  async playCue(pattern: readonly number[], still: () => boolean = () => true) {
     const { ctx } = await this.audio();
-    return this.take(() => this.aired(async () => {
+    return this.take(async () => (!still() || this.hiddenClosed ? undefined : this.aired(async () => {
       const tone = new OscillatorNode(ctx, { frequency: CUE_HZ }), level = new GainNode(ctx, { gain: 0 });
       tone.connect(level).connect(ctx.destination);
       const from = ctx.currentTime;
@@ -472,7 +508,7 @@ class App extends EventTarget {
       } finally {
         tone.disconnect();
       }
-    }));
+    })));
   }
 
   /** One sound on air at a time: packets (pump) and cues wait their turn here, in the order they came. */
@@ -482,10 +518,11 @@ class App extends EventTarget {
     return p;
   }
 
-  /** Plays `sound` as the send mode says (send.ts). Closed (WebKit): the microphone closes, the session plays as
-   *  `playback` (Silent mode cannot mute it, and the iPhone plays at full level from its loudspeaker), the sound plays to
-   *  its end, then the session goes back to `auto` and the microphone opens again, whatever the sound did. The close is
-   *  logged as `sending`, never shown as PAUSED or a gap; a reopen the browser refuses leaves listening PAUSED. */
+  /** Plays `sound` as the send mode says (send.ts). Closed (an iPhone): the microphone closes, the session plays as
+   *  `playback` (meant to play at full level from the loudspeaker and through Silent mode, iOS 17 and later; not yet
+   *  tested on an iPhone), the sound plays to its end, then the session goes back to `auto` and the microphone opens
+   *  again, whatever the sound did. The close is logged as `sending`, never shown as PAUSED or a gap; a reopen the
+   *  browser refuses, or that does not open in REOPEN_MS, leaves listening PAUSED, with why in `reopenError`. */
   private async aired(sound: () => Promise<void>) {
     const mode = sendMode();
     if (mode === 'open') return sound();
@@ -502,10 +539,9 @@ class App extends EventTarget {
       if (mode === 'closed-playback') setAudioType('auto');
       if (reopen) {
         if (this.listening && this.reopen === reopen) { // not stopped meanwhile
-          await reopen().catch(() => {}); // refused: the closed track stays, and checkPause says PAUSED
+          try { await reopen(true); } catch (e) { this.reopenError = e; } // the closed track stays: checkPause says PAUSED
           readings.state('LISTENING');
           if (!paused) addGap({ from: this.closedAt, to: Date.now(), why: 'sending', heard: false });
-          this.quietUntil = Math.max(this.quietUntil, performance.now() + REOPEN_QUIET_MS);
         }
         this.closedAt = 0;
         this.checkPause();
@@ -528,20 +564,26 @@ class App extends EventTarget {
   /** From a tap on Resume listening: starts the sound again and, if still paused, opens the microphone again. */
   async resume() {
     await this.audio();
-    if (sendMode() !== 'open') await this.air; // as in listen(): no capture while a sound plays as `playback`
-    this.checkPause();
-    try {
-      if (this.paused) await this.reopen?.(); // a failed open leaves the old track ended: still PAUSED, with that reason
-    } finally {
+    const again = async () => {
       this.checkPause();
-    }
+      try {
+        if (this.paused) await this.reopen?.(); // a failed open leaves the old track ended: still PAUSED, with that reason
+      } finally {
+        this.checkPause();
+      }
+    };
+    return sendMode() !== 'open' ? this.take(again) : again(); // as in listen(): opened only between sounds
   }
+
+  /** A sound nobody tapped for, on a page that is hidden while it listens with the microphone closed for each sound:
+   *  iOS opens no microphone from the background, so the sound would end listening. None starts then. */
+  private get hiddenClosed() { return sendMode() !== 'open' && this.listening && document.hidden; }
 
   /** Pauses while the page is hidden, the microphone is silenced or stopped, or the audio is interrupted; on hearing again, reports the gap. */
   private checkPause() {
     if (!this.listening || this.closedAt) return; // a microphone closed for a send is not a pause
     const t = this.mic?.track;
-    const why: PauseWhy | null = document.hidden ? 'hidden' : t?.readyState === 'ended' ? 'ended'
+    const why: Why | null = document.hidden ? 'hidden' : t?.readyState === 'ended' ? 'ended'
       : this.ctx?.state !== 'running' ? 'audio' : t?.muted || this.silent ? 'silent' : null;
     const p = this.paused;
     if (why && why !== p?.why) {
@@ -632,10 +674,11 @@ class App extends EventTarget {
     });
   }
 
-  /** Whether a queued packet still plays when its turn comes: always an own one; a relay only while Pass on is on and
-   *  no neighbour was heard passing it on while it waited (RELAY-006). One that does not is told so and dropped. */
+  /** Whether a queued packet still plays when its turn comes: always an own one; a relay only while Pass on is on, no
+   *  neighbour was heard passing it on while it waited (RELAY-006) and the page is not hidden with the microphone
+   *  closed for each sound (hiddenClosed: other phones still carry it). One that does not is told so and dropped. */
   private live = (x: OnAir) => {
-    if (!x.id || (this.relaying && this.relay.wanted(x.id, Date.now()))) return true;
+    if (!x.id || (this.relaying && !this.hiddenClosed && this.relay.wanted(x.id, Date.now()))) return true;
     x.no(new Error('not passed on'));
     return false;
   };

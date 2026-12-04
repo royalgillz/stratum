@@ -8,6 +8,7 @@
 // the entries older than the age. A value with no time (a setting) is kept until the user changes it, leaves the family
 // or wipes the phone.
 import { baseKeys, familyKeys } from '../core/packet/keys.ts';
+import { isIphoneWeb } from '../shared/platform.ts';
 import { app, random, store, type StoreSpec } from './app.ts';
 
 const DAY = 86_400_000, HOUR = 3_600_000;
@@ -132,6 +133,10 @@ export function setKeepWords(on: boolean) {
 app.on('family', (k) => {
   if (k && app.familyWords) {
     const words = app.familyWords;
+    // On an iPhone or iPad, ask the browser to keep what STRATUM stores when storage runs low (About says its answer).
+    // It does not stop Safari's own deletion of a tab's data after 7 days of use with no tap in it: only the Home Screen
+    // app avoids that. Elsewhere nothing is asked (Firefox would ask the user).
+    if (isIphoneWeb()) void navigator.storage?.persist?.().catch(() => false);
     if (keepWords()) store.set('stratum.words', words);
     // Without the words the keys are the family: stored words go only once the keys are safely stored. With no
     // IndexedDB, or a failed save, the words stay where they were (in memory for a new family) and Family says so.

@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch: # a run on any branch by hand, for the WebKit job before a merge
 
 concurrency:
   group: ci-${{ github.ref }}

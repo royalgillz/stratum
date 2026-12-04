@@ -7,7 +7,7 @@ import type { FanReading, FanState } from '../../core/air/fan.ts';
 import { TYPES } from '../../core/packet/codec.ts';
 import type { Reading } from '../../core/tracker/tracker.ts';
 import { GAUGE_MAX, gauge, needle } from '../../shared/gauge.ts';
-import { canVibrate, canWakeLock, hasAudioSession, isIphoneWeb, isNative, isStandalone, saveCsv } from '../../shared/platform.ts';
+import { canVibrate, canWakeLock, isIphoneWeb, isNative, isStandalone, saveCsv } from '../../shared/platform.ts';
 import { esc } from '../../shared/tiercard.ts';
 import { ALERT_SOUND_KEY, tonesOn, VIBRATE_KEY, who } from '../alerts.ts';
 import { $, app, clock, NOT_ALLOWED_AFTER_OPEN, offlineCopy, store, VERSION, type Heard, type Noise, type Paused } from '../app.ts';
@@ -54,13 +54,13 @@ export function yourLevel(hum: HumState | 'IDLE', odds: { p: number; events: num
   return { word: (['SAFE', 'UNKNOWN', 'WATCH', 'ACT'] as const)[Math.max(...rows)] as LevelWord, rows, dots: rows.map((r, i) => (known[i] ? r : 1)) };
 }
 
-/** What the browser offers for the microphone: `mediaDevices` at all, a secure (https) page, Safari's engine. */
+/** What the browser offers for the microphone: `mediaDevices` at all, a secure (https) page, an iPhone or iPad browser. */
 export interface MicEnv { mediaDevices: boolean; secure: boolean; safari: boolean }
-const micEnv = (): MicEnv => ({ mediaDevices: Boolean(navigator.mediaDevices), secure: window.isSecureContext, safari: hasAudioSession() });
+const micEnv = (): MicEnv => ({ mediaDevices: Boolean(navigator.mediaDevices), secure: window.isSecureContext, safari: isIphoneWeb() });
 
 /** The browser's microphone error, in plain words with a next step; `button`: the label to tap again. No
- *  `mediaDevices` on an https page in WebKit: the browser itself gives no microphone (an app's built-in browser on an
- *  iPhone, say); elsewhere the https line, as before. */
+ *  `mediaDevices` on an https page on an iPhone: the browser itself gives no microphone (an app's built-in browser,
+ *  say); elsewhere the https line, as before. */
 export function micError(e: unknown, button = t('listen.start'), env: MicEnv = micEnv()) {
   if (!env.mediaDevices) return t(env.secure && env.safari ? 'listen.mic.noBrowser' : 'listen.mic.https');
   const name = (e as Error | undefined)?.name, msg = (e as Error | undefined)?.message;
@@ -81,6 +81,14 @@ export const target = () =>
 
 /** The screen wake lock while listening: `held`, `refused`, `missing` (no API), or `not asked` before listening. */
 export type Awake = 'held' | 'refused' | 'missing' | 'not asked';
+/** Whether Listen says to set Auto-Lock to Never, and with which line (a catalogue key, or '' for none): on an iPhone
+ *  or iPad while listening, in the Home Screen app always (before iOS 18.4 its wake lock is granted but the screen still
+ *  locks, and a page cannot tell the version), in a Safari tab where the wake lock is refused or missing. */
+export const awakeKey = (iphone: boolean, installed: boolean, listening: boolean, a: Awake) =>
+  !iphone || !listening ? '' : installed ? 'listen.wakeLockApp' : a === 'refused' || a === 'missing' ? 'listen.wakeLock' : '';
+/** The wake lock as the head of each CSV gives it: in the Home Screen app on an iPhone a granted lock is not known to
+ *  hold (before iOS 18.4 it does not). */
+export const awakeCsv = (a: Awake, iphoneApp: boolean) => (a === 'held' && iphoneApp ? 'held-unconfirmed' : a);
 let awake: Awake = 'not asked';
 /** Keeps the screen on while listening, where the browser can; a refusal (low battery, say) changes nothing else
  *  but the line that says so (an iPhone) and the head of each CSV. */
@@ -124,7 +132,8 @@ export function mountListen(root: HTMLElement) {
       <p id="why" class="muted" hidden></p>
       <button id="listenBtn">${t('listen.start')}</button>
       <p id="lockLine" class="muted" hidden></p>
-      <p id="awakeLine" class="awake" hidden>${t('listen.wakeLock')}</p>
+      <p id="awakeLine" class="awake" role="status" hidden></p>
+      <p id="micWarn" class="awake" role="status" hidden></p>
       <p id="relayCount" role="status" aria-live="polite"></p>
       <p id="listenThreat" class="threat muted"></p>
     </section>
@@ -140,7 +149,8 @@ export function mountListen(root: HTMLElement) {
   const btn = $<HTMLButtonElement>('#listenBtn', root), card = $('#tierCard', root), tierEl = $('#tier', root), dev = $('#dev', root);
   const fanEl = $('#fan', root), gapEl = $<HTMLButtonElement>('#gap', root);
   // On an iPhone (a Safari tab or the Home Screen app): what stops with the screen locked, and Listen's offline chip
-  // says the copy lasts only while the tab is visited (Safari deletes a site's files after 7 days without a visit).
+  // says the copy lasts only while STRATUM is used (Safari deletes a site's files after 7 days of Safari use with no tap
+  // or key in it).
   const iphone = isIphoneWeb(), installed = isStandalone(), lock = $('#lockLine', root), lockText = lockKey(iphone, installed);
   lock.textContent = lockText && t(lockText);
   lock.hidden = !lockText;
@@ -149,8 +159,14 @@ export function mountListen(root: HTMLElement) {
   const threat = () => put($('#listenThreat', root), t(tonesOn() ? 'listen.threatTone' : 'listen.threat'));
   threat();
   let micKept = '';
-  /** The micinfo line: kept microphone processing, and the warnings in the microphone's own report. */
-  const micInfo = () => put($('#micinfo', root), [micKept, ...app.micReport().warnings].filter(Boolean).join(' '));
+  /** The micinfo line says microphone processing was kept; the warnings in the microphone's own report (a Bluetooth
+   *  microphone, samples at another rate) go in the card, under the Start button, said once as they change. */
+  const micInfo = () => {
+    put($('#micinfo', root), micKept);
+    const warn = $('#micWarn', root), text = app.listening ? app.micReport().warnings.join(' ') : '';
+    put(warn, text);
+    warn.hidden = !text;
+  };
 
   // What the card knows: the hum state, the last reading, the fan, the latest family need, and why the tier began.
   let hum: HumState | 'IDLE' = 'IDLE', reading: Reading | null = null, fan: FanState | null = null, heardTier = false;
@@ -229,8 +245,12 @@ export function mountListen(root: HTMLElement) {
     chips();
     showBtn();
     level();
-    // An iPhone whose screen may lock: say so, and how to stop it, while listening (each CSV's head logs it too).
-    $('#awakeLine', root).hidden = !(iphone && app.listening && (awake === 'refused' || awake === 'missing'));
+    // An iPhone whose screen may lock: say so, and how to stop it, while listening (each CSV's head logs it too). Written
+    // as it shows, so the status line says it once.
+    const awakeText = awakeKey(iphone, installed, app.listening, awake), line = $('#awakeLine', root);
+    put(line, awakeText && t(awakeText));
+    line.hidden = !awakeText;
+    micInfo();
   };
 
   // A tier begins: one pulse ring at AMBER and RED (none under reduced motion), and why, from the values then.
@@ -259,13 +279,14 @@ export function mountListen(root: HTMLElement) {
     draw();
   });
   app.on('paused', (p: Paused) => {
-    readings.state(p.why === 'sending' ? 'SENDING' : `PAUSED (${p.why})`);
-    if (p.why === 'sending') return; // a planned close while this phone plays: never PAUSED or a gap (3iB.2)
+    readings.state(`PAUSED (${p.why})`);
     hum = 'PAUSED';
     heardTier = false; // the gap breaks the run: a NO HUM after it is not a hum that stopped
     fan = null;
     points.push({ at: Date.now(), mHz: null });
-    put(dev, t('listen.stopped', { time: clock(Math.floor(p.at / 60000)), why: t(`listen.reason.${p.why}`) }));
+    // The microphone did not open again after a sound this phone played: why, with the next step, at once.
+    put(dev, app.reopenError ? t('listen.stillPaused', { why: micError(app.reopenError, t('listen.resume')) })
+      : t('listen.stopped', { time: clock(Math.floor(p.at / 60000)), why: t(`listen.reason.${p.why}`) }));
     dev.classList.add('words');
     fanEl.className = '';
     put(fanEl, t('listen.fan.paused'));
@@ -361,7 +382,7 @@ export function mountListen(root: HTMLElement) {
 /** Saves a dated CSV, headed by one `#` line from the microphone's report: through the share sheet where it takes
  *  files (an iPhone has no Downloads folder to open), else as a download. */
 function save(name: string, csv: string) {
-  const head = csvHead(app.micReport(), { target: target(), wakeLock: awake, version: VERSION });
+  const head = csvHead(app.micReport(), { target: target(), wakeLock: awakeCsv(awake, isIphoneWeb() && isStandalone()), version: VERSION });
   void saveCsv(`stratum-${name}-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.csv`, `${head}\n${csv}`);
 }
 
@@ -376,11 +397,11 @@ function mountSettings(fanCsv: () => string, changed: () => void) {
     ${buzz ? `<label class="check row-check"><input type="checkbox" id="vibrateOn" /> ${t('settings.listen.vibrate')}</label>` : `
     <p class="instr">${t('settings.listen.noBuzz')}</p>
     <label class="check row-check"><input type="checkbox" id="alertSoundOn" /> ${t('settings.listen.alertSound')}</label>
-    <p class="muted">${t('settings.listen.alertSoundBody')}</p>`}
+    <p class="muted">${t('settings.listen.alertSoundBody')}${isIphoneWeb() ? ` ${t('settings.listen.alertSoundIphone')}` : ''}</p>`}
     <details id="feelMore"><summary>${t('settings.listen.feel')}</summary>
       ${buzz ? '' : `<p>${t(isIphoneWeb() ? 'settings.listen.feelIphone' : 'settings.listen.feelNoBuzz')}</p>`}
       <ul class="feel">${feel.map((k) => `<li>${t(`settings.listen.${buzz ? 'feel' : 'tone'}${k}`)}</li>`).join('')}</ul>
-      <p class="muted">${t(buzz ? 'settings.listen.feelAgain' : 'settings.listen.toneAgain')}<span id="screenOn"> ${t('settings.listen.screenOn')}</span></p>
+      <p class="muted">${t(buzz ? 'settings.listen.feelAgain' : 'settings.listen.toneAgain')}<span id="screenOn"> ${t(isIphoneWeb() ? 'settings.listen.screenOnIphone' : 'settings.listen.screenOn')}</span></p>
     </details>
     <details id="fanMore"><summary>${t('settings.listen.fanLog')}</summary>
       <p class="muted">${t('settings.listen.fanBody')}</p>
@@ -391,8 +412,9 @@ function mountSettings(fanCsv: () => string, changed: () => void) {
       <button id="readingsSave">${t('settings.listen.readings')}</button>
     </details>`;
   slot.hidden = false;
-  // "The screen stays on while listening" only where the wake lock exists and has not been refused.
-  const screenOn = () => ($('#screenOn', slot).hidden = !canWakeLock() || awake === 'refused');
+  // "The screen stays on while listening" only where the wake lock exists and has not been refused; never in the Home
+  // Screen app on an iPhone, where before iOS 18.4 it is granted and the screen locks all the same (Listen says so).
+  const screenOn = () => ($('#screenOn', slot).hidden = !canWakeLock() || awake === 'refused' || (isIphoneWeb() && isStandalone()));
   screenOn();
   $('#feelMore', slot).addEventListener('toggle', screenOn);
   if (buzz) {

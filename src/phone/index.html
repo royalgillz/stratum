@@ -57,6 +57,8 @@
 
   <dialog id="settings" class="sheet" aria-labelledby="settings-title">
     <div class="sheet-head"><h2 id="settings-title">Settings</h2><button id="settingsClose" class="iconbtn" aria-label="Close settings"></button></div>
+    <!-- Add to Home Screen (phone.ts): first, on an iPhone or iPad in a Safari tab only. -->
+    <section id="set-install" aria-labelledby="set-install-title" tabindex="-1" hidden></section>
     <!-- Slots, each filled and shown by the part of the app that owns it: Listen, sending and passing on, protection. -->
     <section id="set-listen" hidden></section>
     <section id="set-send" hidden></section>
@@ -72,7 +74,7 @@
     </section>
     <section aria-labelledby="set-notice-title">
       <h3 id="set-notice-title">When listening stops</h3>
-      <p class="instr">A phone browser stops the microphone when the screen turns off or another app is in front. STRATUM can then put a notice on this phone, with its own buzz, so you know it is not listening. Tap the notice to come back. Your browser asks for permission first.</p>
+      <p id="noticeWhy" class="instr">A phone browser stops the microphone when the screen turns off or another app is in front. STRATUM can then put a notice on this phone, with its own buzz, so you know it is not listening. Tap the notice to come back. Your browser asks for permission first.</p>
       <button id="notifyBtn">Turn on the notice</button>
       <p id="notifyState" class="muted"></p>
     </section>
@@ -83,9 +85,10 @@
     <section id="set-about" aria-labelledby="set-about-title">
       <h3 id="set-about-title">About STRATUM</h3>
       <p id="version"></p>
+      <p id="persist" hidden></p>
       <p id="egress"></p>
       <p class="legend"><span class="chip live">LIVE</span> measured on this phone, <span class="chip replay">REPLAY</span> real recordings played back, <span class="chip sim">SIMULATED</span> from the model of the Hollow.</p>
-      <p class="muted">Updates: STRATUM keeps running the copy saved on this phone until you tap Update, or until every STRATUM tab has closed. The first visit and an update still trust whoever serves this site; signed releases and an installable app (planned) cover more.</p>
+      <p class="muted">Updates: <span id="updateWhen">STRATUM keeps running the copy saved on this phone until you tap Update, or until every STRATUM tab has closed.</span> The first visit and an update still trust whoever serves this site; signed releases and an installable app (planned) cover more.</p>
       <p><a class="home-link" href="/">STRATUM home: the story, District 7 and the evidence</a></p>
     </section>
     <!-- Remove everything (vault.ts, filled by the Family screen): last, so no one passes it on the way to a setting. -->

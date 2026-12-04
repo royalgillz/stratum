@@ -72,7 +72,7 @@ export default {
   passHelp: 'Passing on carries messages further, from phone to phone. It never reads other families\' messages.',
   selfHear: 'Check that this phone hears its own send',
   selfHearHelp: 'While listening, the microphone hears each send. Hearing itself is not delivery: only a reply or a relay shows another phone heard it.',
-  selfHearClosed: 'This phone closes the microphone while it plays a message (as an iPhone must; not yet tested on an iPhone), so the check cannot run here.',
+  selfHearClosed: 'This phone closes the microphone while it plays a message (the iPhone send path; not yet tested on an iPhone), so the check cannot run here.',
   logKeep: 'Keep a log of packets heard (7 days)',
   logHelp: 'Time, type, key set, hops and why a packet was refused. Never the contents of another family\'s message. For device tests.',
   logGet: 'Download the log (CSV)',

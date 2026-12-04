@@ -66,6 +66,22 @@ test('back on screen (a Home Screen app resumed from memory, no navigation), the
   await expectSoundLayout(page);
 });
 
+test('a worker registered late on a first visit still offers Update for the next build', async ({ page, browserName }) => {
+  // WebKit's own timing showed the race; Chromium pins it here by holding the registration back 2 s, so a page that
+  // looked for its worker once at start-up would find none and never offer Update.
+  test.skip(browserName !== 'chromium', 'the WebKit projects meet this timing by themselves in the test below');
+  next = slow = false;
+  await page.addInitScript(() => {
+    const sw = navigator.serviceWorker, register = sw.register.bind(sw);
+    sw.register = (...a: Parameters<typeof register>) => new Promise((ok) => setTimeout(ok, 2000)).then(() => register(...a));
+  });
+  await page.goto(`${origin}/src/phone/`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.appbar').getByText('Ready offline')).toBeVisible({ timeout: 30_000 });
+  next = true;
+  await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.update());
+  await expect(page.getByRole('button', { name: 'Update' })).toBeVisible({ timeout: 20_000 });
+});
+
 test('a second build waits: the saved one keeps running until Update is tapped', async ({ page }) => {
   // A first visit: the page asks for its worker's registration before the inline script has registered it (WebKit's
   // timing showed it), so Update must still be offered once the worker is ready.

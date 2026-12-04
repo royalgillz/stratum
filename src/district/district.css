@@ -21,7 +21,9 @@ button:disabled, button[aria-disabled=true] { opacity: 0.6; }
 .d7-head > h1 { margin: 4px 0; font-size: var(--step-2); } /* step 2, not the step 3 of the other titles: it shares a row with the instruction, so all six levels stay above a 768 px fold */
 .d7-head > p { margin: 4px 0; max-width: none; }
 .bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); padding: 2px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
-@media (max-height: 500px) { .bar { position: static; } } /* a short screen (200% zoom): a sticky bar would cover most of it */
+/* A short screen (200% zoom): a sticky bar would cover most of it, so it scrolls away, and a jump or focus lands 16 px
+   below the top, not below a bar height that is no longer there. */
+@media (max-height: 500px) { .bar { position: static; } :is(a[href], button, input, select, summary, [tabindex]), #maps { scroll-margin-top: 16px; } }
 #glossary-open { min-width: 44px; }
 /* The cut jump: in the bar on a wide screen, so it is above the fold at load; under the timeline on a phone. */
 @media (min-width: 700px) { #jump-cut { display: none; } }

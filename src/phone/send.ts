@@ -4,7 +4,7 @@
 import { encode, TYPES } from '../core/packet/codec.ts';
 import { publicKeys } from '../core/packet/keys.ts';
 import { classOf, createQueue, MAX_WAIT_MS, type QueueItem } from '../core/queue/queue.ts';
-import { hasAudioSession } from '../shared/platform.ts';
+import { hasIosAudio } from '../shared/platform.ts';
 import { app, type Heard, type SelfHeard } from './app.ts';
 import { refOf, replyMessage, replyTally, type KeyChoice, type message } from './codebook.ts';
 import { t, time } from './i18n.ts';
@@ -19,14 +19,14 @@ export const HOPS = 3;
 export const SPEAK_LEAD_MS = 1000;
 
 /** How this phone plays a packet or a cue (app.ts `aired`). `open`: with the microphone open, as on Android and
- *  desktop. `closed-playback`, the default where WebKit has an audio session: the microphone closes and the sound plays
- *  as `playback`, so an iPhone plays it from the loudspeaker at full level and through Silent mode (iOS 17 and later;
- *  not yet tested on an iPhone). `closed-auto`: closed, the session type left alone. `?sendmode=` picks one, for the
- *  iPhone run sheet's comparison (FT-25) only. */
+ *  desktop (Safari on a Mac too). `closed-playback`, the default on an iPhone or iPad (hasIosAudio): the microphone
+ *  closes and the sound plays as `playback`, meant to play from the loudspeaker at full level and through Silent mode
+ *  (iOS 17 and later; not yet tested on an iPhone). `closed-auto`: closed, the session type left alone. `?sendmode=`
+ *  picks one, for the iPhone run sheet's comparison (FT-25) only. */
 export type SendMode = 'open' | 'closed-auto' | 'closed-playback';
 export function sendMode(search = globalThis.location?.search ?? ''): SendMode {
   const m = new URLSearchParams(search).get('sendmode');
-  return m === 'open' || m === 'closed-auto' || m === 'closed-playback' ? m : hasAudioSession() ? 'closed-playback' : 'open';
+  return m === 'open' || m === 'closed-auto' || m === 'closed-playback' ? m : hasIosAudio() ? 'closed-playback' : 'open';
 }
 
 /** A packet waiting to play; `id`: the relay's id for a packet this phone passes on, none for its own. */

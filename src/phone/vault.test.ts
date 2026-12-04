@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { KeySet } from '../core/packet/keys.ts';
 import { app } from './app.ts';
 import { clearPin, covers, hasPin, isLocked, lockNow, pinDelay, setKeepWords, setPin, STORES, sweep, unlock, young } from './vault.ts';
 
@@ -78,6 +79,20 @@ describe('keys at rest and the wipe', () => {
     setKeepWords(false);
     expect(ls.getItem('stratum.words')).toBeNull();
     expect(ls.getItem('stratum.keepwords')).toBeNull();
+  });
+
+  it('after a join on an iPhone or iPad asks the browser to keep what STRATUM stores (3iC.2); elsewhere asks nothing', () => {
+    const persist = vi.fn(async () => true);
+    vi.stubGlobal('window', {});
+    const join = () => { app.familyWords = 'abandon ability able about above absent'; app.emit('family', { id: 1 } as unknown as KeySet); };
+    vi.stubGlobal('navigator', { storage: { persist }, vibrate: () => true, maxTouchPoints: 5 }); // Android
+    join();
+    expect(persist).not.toHaveBeenCalled();
+    vi.stubGlobal('navigator', { storage: { persist }, audioSession: { type: 'auto' }, maxTouchPoints: 5 }); // an iPhone
+    join();
+    expect(persist).toHaveBeenCalledTimes(1);
+    app.emit('family', null);
+    expect(persist).toHaveBeenCalledTimes(1); // leaving asks nothing
   });
 
   it('on Leave forgets the words, the member number and the nicknames, and gives this phone a new member number', () => {

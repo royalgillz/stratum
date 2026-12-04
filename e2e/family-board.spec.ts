@@ -39,8 +39,8 @@ const replyFrom = (page: Page, member: number, to: number, code: number) =>
       .dispatchEvent(new CustomEvent('reply', { detail: { heard: { decoded, bytes: new Uint8Array(25), at: Date.now() }, ref: (to << 8) | 0x2a } }));
   }, [member, to, code] as const);
 
-// The focus tests here press the control by keyboard: Safari does not focus a clicked button, and focus that follows
-// the keyboard is the point (3iC.6 adds the tap).
+// Most focus tests here press the control by keyboard, where focus that follows is the point; one taps, as Safari
+// focuses no tapped button by itself (family.ts focuses it, 3iC.6).
 const create = async (page: Page) => {
   await page.getByRole('button', { name: 'Create a family' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Leave family' })).toBeVisible();
@@ -66,6 +66,16 @@ test.describe('family start and words', () => {
     await page.goBack(); // the back button keeps focus on the tab (phone.spec.ts)
     await page.goForward();
     await expect(page.getByRole('tab', { name: 'Family' })).toBeFocused();
+  });
+
+  test('a tap moves focus on as a key does, in every browser: Create to the words, Hide to Show, Show to the words', async ({ page }) => {
+    await page.getByRole('button', { name: 'Create a family' }).click();
+    const words = page.locator('.words');
+    await expect(words).toBeFocused();
+    await page.getByRole('button', { name: 'Hide the words' }).click();
+    await expect(page.getByRole('button', { name: 'Show family words' })).toBeFocused();
+    await page.getByRole('button', { name: 'Show family words' }).click();
+    await expect(words).toBeFocused();
   });
 
   test('shows the words once after Create, labelled, with Copy and Read again; then only behind Show family words', async ({ page, context, browserName }) => {

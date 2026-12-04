@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NOT_ALLOWED_AFTER_OPEN } from '../app.ts';
 import { t } from '../i18n.ts';
-import { lockKey, micError, STRIP_H, STRIP_S, STRIP_W, stripPath, yourLevel } from './listen.ts';
+import { awakeCsv, awakeKey, lockKey, micError, STRIP_H, STRIP_S, STRIP_W, stripPath, yourLevel } from './listen.ts';
 
 describe('what Listen says on an iPhone', () => {
   it('says what stops with the screen locked, by where it runs: the Home Screen app stops, a Safari tab may not (untested); elsewhere nothing', () => {
@@ -11,12 +11,23 @@ describe('what Listen says on an iPhone', () => {
     expect(lockKey(false, true)).toBe(''); // an installed app on Android: as before
   });
 
+  it('says to set Auto-Lock to Never while listening: always in the Home Screen app (a granted wake lock may not hold before iOS 18.4), in a tab only when refused or missing', () => {
+    for (const a of ['held', 'refused', 'missing'] as const) {
+      expect(t(awakeKey(true, true, true, a)), a).toBe('Before iOS 18.4 the Home Screen app cannot keep the screen on: set Auto-Lock to Never while listening. Not yet tested on an iPhone.');
+    }
+    expect(awakeKey(true, false, true, 'held')).toBe('');
+    expect(t(awakeKey(true, false, true, 'refused'))).toBe('This iPhone or iPad may lock its screen and stop listening: set Auto-Lock to Never while listening. Not yet tested on an iPhone.');
+    expect(awakeKey(true, true, false, 'held')).toBe(''); // not listening: nothing to say
+    expect(awakeKey(false, false, true, 'refused')).toBe(''); // Android: as before
+    expect([awakeCsv('held', true), awakeCsv('held', false), awakeCsv('refused', true)]).toEqual(['held-unconfirmed', 'held', 'refused']);
+  });
+
   it('words a microphone that will not open by its cause, with the next step', () => {
     const env = { mediaDevices: true, secure: true, safari: true };
-    expect(micError(undefined, 'Start listening', { ...env, mediaDevices: false })).toBe('This browser does not give STRATUM the microphone: open this page in Safari.');
+    expect(micError(undefined, 'Start listening', { ...env, mediaDevices: false })).toBe('This browser does not give STRATUM the microphone: open this page in Safari. Not yet tested on an iPhone.');
     expect(micError(undefined, 'Start listening', { ...env, mediaDevices: false, safari: false })).toBe('This page must be opened over https to use the microphone.'); // other browsers: as before
     expect(micError(undefined, 'Start listening', { ...env, mediaDevices: false, secure: false })).toBe('This page must be opened over https to use the microphone.');
-    expect(micError(new DOMException('no', NOT_ALLOWED_AFTER_OPEN), 'Resume listening', env)).toBe('This phone refused the microphone after it had opened. Close STRATUM fully and open it again.');
+    expect(micError(new DOMException('no', NOT_ALLOWED_AFTER_OPEN), 'Resume listening', env)).toBe('This phone refused the microphone after it had opened. Close STRATUM fully and open it again. Not yet tested on an iPhone.');
     expect(micError(new DOMException('no', 'NotAllowedError'), 'Resume listening', env)).toMatch(/^Microphone permission was refused\. .* tap Resume listening again\.$/);
     expect(micError(new DOMException('Reload the page.', 'ReloadError'), 'Start listening', env)).toBe('Reload the page.');
     expect(micError(new Error(t('report.tooOld')), 'Start listening', env)).toBe(t('report.tooOld')); // app.listen() below the iPhone floor

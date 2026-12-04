@@ -80,7 +80,7 @@ test('About holds the privacy notice: what is kept and for how long, what leaves
   const about = page.locator('#set-about');
   await expect(about.getByRole('heading', { name: 'What this phone keeps, and for how long' })).toBeVisible();
   await expect(about.locator('[data-store="stratum.words"]')).toHaveText('Family words, if you choose to keep them: until you leave the family, off unless you turn it on');
-  await expect(about.locator('[data-store="stratum.gaps"]')).toHaveText('Listening log: when listening stopped and started (latest 20): up to 7 days');
+  await expect(about.locator('[data-store="stratum.gaps"]')).toHaveText('Listening log: when listening stopped and started, when this phone played a sound with the microphone closed, and when the not-listening notice was asked for and posted (latest 20): up to 7 days');
   await expect(about).toContainText('never recorded or sent');
   await expect(about).toContainText('Anyone nearby hears that a message was sent and can work out roughly where from.');
   await expect(about).toContainText('The STRATUM project, open source under the MIT licence.');

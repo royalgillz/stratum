@@ -180,6 +180,7 @@ export function mountReport(root: HTMLElement) {
 function mountSendSettings(slot: HTMLElement | null) {
   if (!slot) return;
   const modes: [RelayMode, string][] = [['off', 'report.passOff'], ['on', 'report.passOn'], ['receive-only', 'report.passReceive']];
+  const closed = sendMode() !== 'open'; // the microphone closes for each send: the check cannot run, so its box is off
   slot.setAttribute('aria-labelledby', 'set-send-title');
   slot.innerHTML = `<h3 id="set-send-title">${h('report.setTitle')}</h3>
     <p class="instr">${h('report.setAudible')}</p>
@@ -188,9 +189,9 @@ function mountSendSettings(slot: HTMLElement | null) {
     </fieldset>
     <p id="passHelp" class="muted">${h('report.passHelp')}</p>
     <div id="selfHearRow"${SELF_HEAR_CHECK ? '' : ' hidden'}>
-      <label class="check"><input type="checkbox" id="selfHearOn" /> ${h('report.selfHear')}</label>
+      <label class="check"><input type="checkbox" id="selfHearOn"${closed ? ' disabled aria-describedby="selfHearClosed"' : ''} /> ${h('report.selfHear')}</label>
       <p class="muted">${h('report.selfHearHelp')}</p>
-      <p class="muted" id="selfHearClosed"${sendMode() === 'open' ? ' hidden' : ''}>${h('report.selfHearClosed')}</p>
+      <p class="muted" id="selfHearClosed"${closed ? '' : ' hidden'}>${h('report.selfHearClosed')}</p>
     </div>
     <label class="check"><input type="checkbox" id="logOn" /> ${h('report.logKeep')}</label>
     <p class="muted">${h('report.logHelp')}</p>
@@ -199,7 +200,7 @@ function mountSendSettings(slot: HTMLElement | null) {
   const pass = [...slot.querySelectorAll<HTMLInputElement>('input[name=passon]')];
   const refresh = () => {
     for (const r of pass) r.checked = r.value === app.relayMode;
-    self.checked = app.selfHear;
+    self.checked = !closed && app.selfHear; // shown off, not changed: the setting stays as the user left it
     log.checked = app.keepLog;
   };
   for (const r of pass) r.onchange = () => app.setRelayMode(r.value as RelayMode);

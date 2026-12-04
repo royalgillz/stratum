@@ -10,7 +10,8 @@ type Win = { Capacitor?: { isNativePlatform?: () => boolean } };
 export const canVibrate = () => 'vibrate' in navigator;
 /** The browser can show a notification (on an iPhone, only the Home Screen app). */
 export const canNotify = () => typeof Notification !== 'undefined';
-/** WebKit's audio session, which sets how the iPhone treats this page's sound. */
+/** The audio session API, which sets how an iPhone treats this page's sound (Safari on iOS and on a Mac today; other
+ *  browsers may add it). */
 export const hasAudioSession = () => 'audioSession' in navigator;
 /** The screen can be kept on. */
 export const canWakeLock = () => 'wakeLock' in navigator;
@@ -22,8 +23,11 @@ export const hasServiceWorker = () => 'serviceWorker' in navigator;
 export const isNative = () => (window as unknown as Win).Capacitor?.isNativePlatform?.() === true;
 /** Opened from the Home Screen (or installed): an installed iOS app reads as `fullscreen`, not `standalone`. */
 export const isStandalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
-/** An iPhone or iPad browser, a tab or the Home Screen app: WebKit's audio session on a touch screen, not the native app. */
-export const isIphoneWeb = () => hasAudioSession() && navigator.maxTouchPoints > 0 && !isNative();
+/** iPhone or iPad sound: an audio session on a touch screen that cannot buzz, in a browser or the native app's web view.
+ *  Not Safari on a Mac (no touch), nor a browser that can buzz (Firefox on Android, should it gain an audio session). */
+export const hasIosAudio = () => hasAudioSession() && navigator.maxTouchPoints > 0 && !canVibrate();
+/** An iPhone or iPad browser, a tab or the Home Screen app (hasIosAudio), not the native app. */
+export const isIphoneWeb = () => hasIosAudio() && !isNative();
 
 /** Sets the audio session type (`playback` to play through the Silent switch, `auto` to let the microphone open);
  *  does nothing where there is no audio session. */
@@ -32,11 +36,12 @@ export function setAudioType(type: 'auto' | 'playback' | 'play-and-record' | 'am
   if (session) session.type = type;
 }
 
-/** Saves a CSV file: through the share sheet where it takes files (an iPhone has no Downloads folder to open), else as
- *  a download. A share the user closes is done; any other refusal falls back to the download. */
+/** Saves a CSV file: on an iPhone or iPad, or in the native app (no Downloads folder to open), through the share sheet
+ *  where it takes files; elsewhere, as on Android and desktop until now, as a download. A share the user closes is
+ *  done; any other refusal falls back to the download. */
 export async function saveCsv(name: string, text: string) {
   const file = new File([text], name, { type: 'text/csv' });
-  if (canShareFiles()) {
+  if ((isIphoneWeb() || isNative()) && canShareFiles()) {
     try {
       await navigator.share({ files: [file] });
       return;

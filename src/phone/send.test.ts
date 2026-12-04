@@ -77,11 +77,15 @@ describe('send status line', () => {
 describe('send mode', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('keeps the microphone open without an audio session; with one, closes it and plays as playback; ?sendmode= only for the run sheet', () => {
+  it('keeps the microphone open without an iPhone audio session; on an iPhone, closes it and plays as playback; ?sendmode= only for the run sheet', () => {
     expect(sendMode('')).toBe('open'); // Node, as Android or desktop: no audio session
     expect(sendMode('?sendmode=closed-auto')).toBe('closed-auto');
-    vi.stubGlobal('navigator', { audioSession: { type: 'auto' } });
-    expect(sendMode('')).toBe('closed-playback');
+    vi.stubGlobal('navigator', { audioSession: { type: 'auto' }, maxTouchPoints: 0 });
+    expect(sendMode('')).toBe('open'); // Safari on a Mac: an audio session, no touch screen
+    vi.stubGlobal('navigator', { audioSession: { type: 'auto' }, maxTouchPoints: 5, vibrate: () => true });
+    expect(sendMode('')).toBe('open'); // a browser that can buzz (Firefox on Android, should it gain an audio session)
+    vi.stubGlobal('navigator', { audioSession: { type: 'auto' }, maxTouchPoints: 5 });
+    expect(sendMode('')).toBe('closed-playback'); // an iPhone or iPad
     for (const m of ['open', 'closed-auto', 'closed-playback']) expect(sendMode(`?test&sendmode=${m}`)).toBe(m);
     expect(sendMode('?sendmode=loud')).toBe('closed-playback'); // anything else: the default
   });

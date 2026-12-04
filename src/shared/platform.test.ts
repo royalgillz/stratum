@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canNotify, canShareFiles, canVibrate, canWakeLock, hasAudioSession, hasServiceWorker, isIphoneWeb, isNative, isStandalone, saveCsv, setAudioType } from './platform.ts';
+import { canNotify, canShareFiles, canVibrate, canWakeLock, hasAudioSession, hasIosAudio, hasServiceWorker, isIphoneWeb, isNative, isStandalone, saveCsv, setAudioType } from './platform.ts';
 
 /** The navigator of each kind of browser, as far as these checks look. */
 const share = { canShare: (d?: ShareData) => Boolean(d?.files?.length), share: async () => {} };
 const ANDROID = { vibrate: () => true, wakeLock: {}, serviceWorker: {}, maxTouchPoints: 5, ...share };
 const IPHONE = { audioSession: { type: 'auto' }, wakeLock: {}, serviceWorker: {}, maxTouchPoints: 5, ...share };
 const MAC_SAFARI = { audioSession: { type: 'auto' }, serviceWorker: {}, maxTouchPoints: 0 };
+/** Firefox on Android, should it ship the audio session (it has one in preview): it buzzes. */
+const FIREFOX_ANDROID = { ...ANDROID, audioSession: { type: 'auto' } };
 const BARE = { maxTouchPoints: 0 };
 
 const use = (nav: object, win: object = {}) => {
@@ -26,11 +28,13 @@ describe('platform checks: by feature, never by user agent', () => {
     expect([canVibrate(), hasAudioSession(), canWakeLock(), canShareFiles(), isNative(), isIphoneWeb()]).toEqual([false, true, true, true, false, true]);
   });
 
-  it('the native app and Safari on a Mac are not an iPhone browser', () => {
+  it('the native app has iPhone sound but is not an iPhone browser; Safari on a Mac and a browser that buzzes have neither', () => {
     use(IPHONE, { Capacitor: { isNativePlatform: () => true } });
-    expect([isNative(), isIphoneWeb()]).toEqual([true, false]);
+    expect([isNative(), hasIosAudio(), isIphoneWeb()]).toEqual([true, true, false]);
     use(MAC_SAFARI);
-    expect([hasAudioSession(), isIphoneWeb()]).toEqual([true, false]);
+    expect([hasAudioSession(), hasIosAudio(), isIphoneWeb()]).toEqual([true, false, false]);
+    use(FIREFOX_ANDROID);
+    expect([hasAudioSession(), hasIosAudio(), isIphoneWeb()]).toEqual([true, false, false]);
   });
 
   it('a browser with none of them says no to each, and never throws', () => {
@@ -71,10 +75,12 @@ describe('saveCsv', () => {
     vi.useRealTimers();
   });
 
-  /** A page whose links are recorded; `shareDoes`: what the share sheet does (undefined: no file sharing). */
-  function page(shareDoes?: () => Promise<void>) {
+  /** A page whose links are recorded; `shareDoes`: what the share sheet does (undefined: no file sharing); `nav`: the
+   *  rest of the navigator (an iPhone by default). */
+  function page(shareDoes?: () => Promise<void>, nav: object = IPHONE) {
     const shared: File[][] = [], links: { href: string; download: string }[] = [];
-    vi.stubGlobal('navigator', shareDoes ? { canShare: share.canShare, share: (d: ShareData) => (shared.push(d.files!), shareDoes()) } : {});
+    vi.stubGlobal('navigator', { ...nav, ...(shareDoes ? { canShare: share.canShare, share: (d: ShareData) => (shared.push(d.files!), shareDoes()) } : { canShare: undefined, share: undefined }) });
+    vi.stubGlobal('window', {});
     vi.stubGlobal('document', { createElement: () => ({ href: '', download: '', click() { links.push({ href: this.href, download: this.download }); } }) });
     const revoked: string[] = [];
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:csv');
@@ -82,7 +88,13 @@ describe('saveCsv', () => {
     return { shared, links, revoked };
   }
 
-  it('goes to the share sheet as a CSV file where files can be shared', async () => {
+  it('on Android and desktop downloads through a link as before, though the browser could share the file', async () => {
+    const p = page(async () => {}, ANDROID);
+    await saveCsv('log.csv', 'x');
+    expect([p.shared.length, p.links]).toEqual([0, [{ href: 'blob:csv', download: 'log.csv' }]]);
+  });
+
+  it('on an iPhone or iPad goes to the share sheet as a CSV file where files can be shared', async () => {
     const p = page(async () => {});
     await saveCsv('log.csv', 'a,b\n1,2');
     expect(p.shared).toHaveLength(1);

@@ -36,11 +36,7 @@ async function roundTrip(sr: number) {
 }
 
 describe('audio adapters', () => {
-  it.each(RATES.filter((sr) => sr !== 44100))('carries a 25-byte packet through ggwave in 128-sample mic blocks at %i Hz', roundTrip, 30_000);
-  // A known failure: at 44.1 kHz ggwave decodes nothing from the 1,024-sample frames modem.ts feeds it (2,048 neither);
-  // 4,096-sample frames decoded at 48, 44.1, 24 and 16 kHz from 8 start offsets each. modem.ts is in no wave 3i lane:
-  // when its FRAME changes, this test fails as passing, and joins the ones above.
-  it.fails('carries a 25-byte packet through ggwave at 44100 Hz (decodes nothing yet: modem.ts frames)', () => roundTrip(44100), 30_000);
+  it.each(RATES)('carries a 25-byte packet through ggwave in 128-sample mic blocks at %i Hz', roundTrip, 30_000);
 
   it.each(RATES)('decimates %i Hz hum to about 8 kHz without losing the tracker its RED', (sr) => {
     const dec = decimator(sr);

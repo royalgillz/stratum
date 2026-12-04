@@ -65,3 +65,14 @@ test('label chips are at least 14 px, also at 200% zoom', async ({ page }) => {
   for (const s of sizes) expect(s).toBeGreaterThanOrEqual(14);
   await expectSoundLayout(page);
 });
+
+test('District 7 on a short screen (200% zoom): the bar scrolls away, so a jump puts the maps at the top, not a bar height down', async ({ page }) => {
+  test.skip(page.viewportSize()!.height > 500, 'a taller screen keeps the bar sticky; district.spec.ts checks the jump there');
+  await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+  const cut = page.locator('#jump-cut');
+  await expect(cut).toHaveText(/^Jump to the day-\d+ cut$/, { timeout: 30_000 }); // the pre-pass has found the cut
+  await cut.click();
+  const top = async () => (await page.locator('#maps').boundingBox())!.y;
+  await expect.poll(top, { timeout: 15_000 }).toBeLessThanOrEqual(24); // 16 px below the top of the screen
+  expect(await top()).toBeGreaterThanOrEqual(0);
+});

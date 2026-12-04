@@ -2,9 +2,10 @@
 // and the Update prompt. Each screen lives in src/phone/screens and talks to the others only through `app` events
 // (src/phone/app.ts). Outside src/core.
 import { icon, type IconName } from '../shared/icons.ts';
+import { canNotify, canVibrate, isIphoneWeb, isStandalone } from '../shared/platform.ts';
 import { familySeen, historyList, mountAlerts, NOTIFY_KEY } from './alerts.ts';
 import { $, app, offlineCopy, onUpdate, store, VERSION } from './app.ts';
-import { setLang } from './i18n.ts';
+import { setLang, t } from './i18n.ts';
 import { mountCare } from './screens/care.ts';
 import { mountFamily } from './screens/family.ts';
 import { mountLedger } from './screens/ledger.ts';
@@ -82,8 +83,31 @@ window.addEventListener('hashchange', () => {
 });
 show(location.hash.slice(1) || 'listen');
 
+// An iPhone or iPad in a Safari tab: STRATUM belongs on the Home Screen (Safari deletes a tab's data after 7 days of
+// Safari use with no tap in it; only the Home Screen app shows a notice; it keeps its own copy). Said in the first-run
+// card and in a Settings row that stays (3iC.1); Family's Create and Join and the notice line link to that row.
+const iphoneTab = isIphoneWeb() && !isStandalone();
+const install = (level: 'h3' | 'h4', id: string) => `<${level} id="${id}">${t('shell.install.title')}</${level}>
+  <p>${t('shell.install.how')}</p>
+  <ul class="why">${['why7days', 'whyNotice', 'whyCopy', 'whyMic'].map((k) => `<li>${t(`shell.install.${k}`)}</li>`).join('')}</ul>
+  <p class="muted">${t('shell.install.floor')} ${t('shell.install.untested')}</p>`;
+if (iphoneTab) {
+  const row = $('#set-install');
+  row.innerHTML = install('h3', 'set-install-title');
+  row.hidden = false;
+}
+/** Opens Settings at the Add to Home Screen row: a `data-settings="set-install"` button anywhere in the page. */
+document.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest?.<HTMLElement>('[data-settings]');
+  if (!b) return;
+  if (!sheet.open) openSettings();
+  const to = $(`#${b.dataset.settings}`);
+  to.scrollIntoView({ block: 'start' });
+  to.focus({ preventScroll: true });
+});
+
 // First-run card on Listen, under the tier card (which keeps the top 40% of the screen and is the onboarding itself):
-// what this is and two ways to try it, until dismissed.
+// what this is and two ways to try it, until dismissed; on an iPhone in a Safari tab, how to add it to the Home Screen.
 const FIRST_RUN = 'stratum.firstrun';
 if (store.get(FIRST_RUN) !== 'done') {
   const card = document.createElement('section');
@@ -91,6 +115,7 @@ if (store.get(FIRST_RUN) !== 'done') {
   card.setAttribute('aria-labelledby', 'firstRunTitle');
   card.innerHTML = `<h3 id="firstRunTitle">New here?</h3>
     <p>STRATUM hears the grid and tells your family you are OK. Sound only: no network needed. The Hollow is a fictional test city.</p>
+    ${iphoneTab ? `<div class="install">${install('h4', 'installTitle')}</div>` : ''}
     <ul>
       <li>To hear the grid, play <a href="/src/district/judge.html">judge mode</a> nearby with Sound on, then tap Start listening.</li>
       <li>To message, two phones type the same six family words on the Family tab.</li>
@@ -108,15 +133,16 @@ if (store.get(FIRST_RUN) !== 'done') {
 
 // Settings: a bottom sheet. Focus stays inside while it is open; Esc or Close shut it and focus goes back to Settings.
 const sheet = $<HTMLDialogElement>('#settings'), settingsBtn = $<HTMLButtonElement>('#settingsBtn');
-settingsBtn.insertAdjacentHTML('afterbegin', icon('settings'));
-$('#settingsClose').innerHTML = icon('close');
-settingsBtn.onclick = () => {
+function openSettings() {
   about();
   historyList($('#alertLog'));
   showDisplay();
   showNotify();
   sheet.showModal();
-};
+}
+settingsBtn.insertAdjacentHTML('afterbegin', icon('settings'));
+$('#settingsClose').innerHTML = icon('close');
+settingsBtn.onclick = openSettings;
 $('#settingsClose').onclick = () => sheet.close();
 sheet.addEventListener('close', () => settingsBtn.focus());
 sheet.addEventListener('keydown', (e) => {
@@ -126,7 +152,11 @@ sheet.addEventListener('keydown', (e) => {
   if (e.shiftKey ? document.activeElement === first : document.activeElement === last) {
     e.preventDefault();
     (e.shiftKey ? last : first).focus();
+    return;
   }
+  // A browser whose Tab skips some controls (Safari skips links) can take focus past the last one it visits and out of
+  // the sheet: bring it back to the first (or, going back, the last).
+  setTimeout(() => { if (sheet.open && !sheet.contains(document.activeElement)) (e.shiftKey ? last : first).focus(); });
 });
 
 const nightOn = $<HTMLInputElement>('#nightOn'), fontOn = $<HTMLInputElement>('#fontOn');
@@ -139,15 +169,20 @@ function showDisplay() {
 nightOn.onchange = () => { store.set('stratum.night', nightOn.checked ? 'on' : null); applyDisplay(); };
 fontOn.onchange = () => { store.set('stratum.font', fontOn.checked ? 'on' : null); applyDisplay(); };
 
-// The not-listening notice (alerts.ts): permission is asked only here, after the explanation above the button.
+// The not-listening notice (alerts.ts): permission is asked only here, after the explanation above the button, which
+// says what stops where STRATUM runs: no buzz where the phone cannot buzz, and on an iPhone what a tab and the Home
+// Screen app do (3iC.5). In a Safari tab on an iPhone the way forward is the Home Screen app.
 const notifyBtn = $<HTMLButtonElement>('#notifyBtn');
+if (!canVibrate()) $('#noticeWhy').textContent = t(isIphoneWeb() ? (iphoneTab ? 'shell.notice.tab' : 'shell.notice.app') : 'shell.notice.noBuzz');
 function showNotify() {
-  const can = typeof Notification !== 'undefined', on = can && store.get(NOTIFY_KEY) === 'on' && Notification.permission === 'granted';
+  const can = canNotify(), on = can && store.get(NOTIFY_KEY) === 'on' && Notification.permission === 'granted';
   notifyBtn.hidden = !can;
   notifyBtn.textContent = on ? 'Turn off the notice' : 'Turn on the notice';
-  $('#notifyState').textContent = !can ? 'This browser cannot show notices.'
+  const state = $('#notifyState');
+  state.textContent = !can ? (iphoneTab ? t('shell.noticeIphoneTab') : 'This browser cannot show notices.')
     : on ? 'On: a notice appears when this phone stops listening.'
     : Notification.permission === 'denied' ? 'Notices are blocked for this site. Allow them in the browser settings, then tap again.' : 'Off.';
+  if (!can && iphoneTab) state.insertAdjacentHTML('beforeend', ` <button data-settings="set-install">${t('shell.install.open')}</button>`);
 }
 notifyBtn.onclick = async () => {
   // As the button reads: a stored "on" whose permission was taken back since shows, and acts, as off.
@@ -156,10 +191,15 @@ notifyBtn.onclick = async () => {
   showNotify();
 };
 
-// About: the version, whether every file is saved for offline use, and the requests that left this site.
+// About: the version, whether every file is saved for offline use (in a Safari tab on an iPhone, for how long), whether
+// the browser keeps what STRATUM stores, when an update runs, and the requests that left this site.
+if (isIphoneWeb() && isStandalone()) $('#updateWhen').textContent = t('family.aboutUpdateApp');
 async function about() {
   const copy = await offlineCopy();
-  $('#version').textContent = `Version ${VERSION}, build ${copy?.build ?? 'not saved on this phone yet'}. ${copy?.ready ? 'Every file is saved: it works with no network.' : 'Not every file is saved yet: keep this page open online once.'}`;
+  $('#version').textContent = `Version ${VERSION}, build ${copy?.build ?? 'not saved on this phone yet'}. ${copy?.ready ? 'Every file is saved: it works with no network.' : 'Not every file is saved yet: keep this page open online once.'}${iphoneTab ? ` ${t('shell.install.why7days')}` : ''}`;
+  const kept = isIphoneWeb() ? await navigator.storage?.persisted?.().catch(() => undefined) : undefined; // as before elsewhere
+  $('#persist').hidden = kept === undefined;
+  $('#persist').textContent = kept === undefined ? '' : t(kept ? 'family.persistYes' : 'family.persistNo');
   // Resource Timing sees what this page loaded; not the browser's own requests, extensions, or past its buffer.
   const away = performance.getEntriesByType('resource').filter((r) => /^https?:/.test(r.name) && new URL(r.name).origin !== location.origin).length;
   $('#egress').textContent = `${away} request${away === 1 ? '' : 's'} left this site since this page opened · LIVE. Counted by this page (Resource Timing): it cannot see the browser's own requests or those of extensions.`;
@@ -168,6 +208,7 @@ performance.setResourceTimingBufferSize?.(1000);
 
 // "Ready offline" once the worker says every file of this build is in its cache; a waiting build offers Update.
 navigator.serviceWorker?.ready.then(() => offlineCopy(30_000)).then((c) => ($('#offlineChip').hidden = !c?.ready), () => {}); // a busy phone answers late
+if (iphoneTab) $('#offlineChip').textContent = t('shell.offlineWeekly'); // Safari deletes it after 7 days with no tap in it
 $('#offlineChip').insertAdjacentHTML('afterbegin', icon('offline', 16));
 void onUpdate((apply) => {
   $('#updateBar').hidden = false;

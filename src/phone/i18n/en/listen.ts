@@ -110,10 +110,11 @@ export default {
   // What an iPhone does while listening (3iB.3), and the microphone lines the iPhone checks raise (3iA.3, 3iA.4).
   'lock.app': 'Listening stops when you lock the screen or leave STRATUM; it says PAUSED when you come back. Not yet tested on an iPhone.',
   'lock.tab': 'Safari may keep listening with the screen locked; not yet tested on an iPhone.',
-  wakeLock: 'This iPhone may lock its screen and stop listening: set Auto-Lock to Never while listening. Not yet tested on an iPhone.',
-  'mic.noBrowser': 'This browser does not give STRATUM the microphone: open this page in Safari.',
-  'mic.afterOpen': 'This phone refused the microphone after it had opened. Close STRATUM fully and open it again.',
-  'mic.bluetooth': 'Bluetooth earbuds are connected: STRATUM hears and plays through them. Disconnect them to use the phone.',
+  wakeLock: 'This iPhone or iPad may lock its screen and stop listening: set Auto-Lock to Never while listening. Not yet tested on an iPhone.',
+  wakeLockApp: 'Before iOS 18.4 the Home Screen app cannot keep the screen on: set Auto-Lock to Never while listening. Not yet tested on an iPhone.',
+  'mic.noBrowser': 'This browser does not give STRATUM the microphone: open this page in Safari. Not yet tested on an iPhone.',
+  'mic.afterOpen': 'This phone refused the microphone after it had opened. Close STRATUM fully and open it again. Not yet tested on an iPhone.',
+  'mic.bluetooth': 'A Bluetooth microphone is in use (earbuds or a headset): STRATUM may hear and play through it. Disconnect it to use this device\'s own microphone and speaker.',
   'mic.rate': 'The microphone sends {measured} samples a second · LIVE, not the {expected} it reports: readings may be off.',
-  'chip.offlineWeekly': 'Ready offline while you visit at least once a week',
+  'chip.offlineWeekly': 'Ready offline while you open STRATUM and tap in it at least once a week',
 } satisfies Record<string, string>;

@@ -3,16 +3,17 @@
 // minutes, second by second, in memory only) and the first line of every CSV the Listen screen saves, for device runs.
 // Outside src/core.
 import type { Reading } from '../core/tracker/tracker.ts';
-import { clock, store, type MicReport } from './app.ts';
+import { BLUETOOTH, clock, store, type MicReport } from './app.ts';
 import { t } from './i18n.ts';
 
-/** Why the microphone was not heard. `sending` is a planned close while this phone plays (an iPhone cannot capture
- *  while it plays through the Silent switch, 3iA.2): logged with its reason, never shown or said as a gap (3iB.2). */
+/** Why the microphone was not heard. `sending` is a planned close while this phone plays (WebKit starts no capture
+ *  while the session type is `playback`, 3iA.2): logged with its reason, never shown or said as a gap (3iB.2). */
 export type PauseWhy = 'hidden' | 'silent' | 'ended' | 'audio' | 'sending';
 /** One pause in Unix ms, with the reason it started. `heard`: sound still reached the app (a hidden page on a laptop),
- *  so packets were still decoded and only the hum and the fan were not checked. `notice`: when the "not listening"
- *  notice was posted during it (alerts.ts), so a device run can tell a missing notice from a late one. */
-export interface Gap { from: number; to: number; why: PauseWhy; heard?: boolean; notice?: number }
+ *  so packets were still decoded and only the hum and the fan were not checked. `notice`: when the browser said the
+ *  "not listening" notice was posted during it (alerts.ts), and `asked`, when the page asked for it, so a device run
+ *  can tell a missing notice from a late one, and a late one from a page that was frozen. */
+export interface Gap { from: number; to: number; why: PauseWhy; heard?: boolean; notice?: number; asked?: number }
 
 // The CSV's reason field (English, no commas); the screen says it from the listen catalogue (listen.reason.*).
 export const WHY_TEXT: Record<PauseWhy, string> = {
@@ -45,14 +46,15 @@ function cap(log: Gap[]) {
   return kept;
 }
 
-let posted: number | undefined;
-/** The not-listening notice was posted at `at` (alerts.ts): the next gap logged carries the time if it spans it. */
-export const noticePosted = (at: number) => { posted = at; };
+let posted: { at: number; asked: number } | undefined;
+/** The not-listening notice was asked for at `asked` and posted at `at` (alerts.ts): the next gap logged carries both
+ *  times if it spans the posting. */
+export const noticePosted = (at: number, asked = at) => { posted = { at, asked }; };
 
 export function addGap(g: Gap) {
-  const notice = !planned(g) && posted !== undefined && posted >= g.from && posted <= g.to ? posted : undefined;
+  const n = !planned(g) && posted && posted.at >= g.from && posted.at <= g.to ? posted : undefined;
   if (!planned(g)) posted = undefined;
-  store.set(KEY, JSON.stringify(cap([...gaps(), notice === undefined ? g : { ...g, notice }])));
+  store.set(KEY, JSON.stringify(cap([...gaps(), n ? { ...g, notice: n.at, asked: n.asked } : g])));
 }
 
 /** "26 min", "9 h 26 min", or seconds under a minute. */
@@ -61,25 +63,26 @@ const span = (ms: number) => {
   return ms < 60000 ? `${Math.round(ms / 1000)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 const at = (ms: number) => clock(Math.floor(ms / 60000));
-const keep = (s: string) => s.replaceAll(' ', ' '); // one piece that a narrow screen never breaks
+const keep = (s: string) => s.replaceAll(' ', '\u00a0'); // one piece that a narrow screen never breaks
 
 /** "Listening stopped 1:05 PM, resumed 1:31 PM (26 min not heard) · LIVE", the duration in one piece. */
 export const gapLine = (g: Gap) =>
   t(g.heard ? 'listen.gap.heard' : 'listen.gap.notHeard', { from: at(g.from), to: at(g.to), span: keep(span(g.to - g.from)) });
 
 const iso = (ms: number | undefined) => (Number.isFinite(ms) ? new Date(ms!).toISOString() : '');
-export const gapCsv = (log: Gap[]) => ['stopped,resumed,minutes_paused,reason,sound_heard,notice_posted',
-  ...log.map((g) => [iso(g.from), iso(g.to), ((g.to - g.from) / 60000).toFixed(1), WHY_TEXT[g.why], g.heard ? 'yes' : 'no', iso(g.notice)].join(','))].join('\n');
+export const gapCsv = (log: Gap[]) => ['stopped,resumed,minutes_paused,reason,sound_heard,notice_asked,notice_posted',
+  ...log.map((g) => [iso(g.from), iso(g.to), ((g.to - g.from) / 60000).toFixed(1), WHY_TEXT[g.why], g.heard ? 'yes' : 'no', iso(g.asked), iso(g.notice)].join(','))].join('\n');
 
 /** The first line of each CSV the Listen screen saves: how the file was made, as `key=value` pairs after a `#`. The
- *  microphone's own report (its sample rate, the audio context's and the measured one, echo cancellation, its label,
- *  its warnings), where STRATUM runs (a browser tab, a Safari tab, the Home Screen app, the native app), whether the
- *  screen is kept on, and the app's version. No microphone open: `microphone=none`. */
+ *  microphone's own report (its sample rate, the audio context's and the measured one, echo cancellation, whether it
+ *  names itself Bluetooth, its warnings), where STRATUM runs (a browser tab, a Safari tab, the Home Screen app, the
+ *  native app), whether the screen is kept on, and the app's version. No microphone open: `microphone=none`. Never the
+ *  microphone's own label, which on an iPhone can carry the name its owner gave a headset ("Ana's AirPods"). */
 export function csvHead(r: MicReport, o: { target: string; wakeLock: string; version: string }) {
   const s = r.settings, v = (x: unknown) => String(x ?? '').replace(/[\r\n;=#]/g, ' ').trim();
   const pairs: [string, unknown][] = [
     ['version', o.version], ['target', o.target], ['sample_rate_hz', s?.sampleRate], ['context_rate_hz', r.contextRate],
-    ['measured_rate_hz', r.measuredRate === null ? null : Math.round(r.measuredRate)], ['echo_cancellation', s?.echoCancellation], ['microphone', s ? r.label : 'none'],
+    ['measured_rate_hz', r.measuredRate === null ? null : Math.round(r.measuredRate)], ['echo_cancellation', s?.echoCancellation], ['microphone', !s ? 'none' : BLUETOOTH.test(r.label) ? 'bluetooth' : 'built-in or other'],
     ['wake_lock', o.wakeLock], ['warnings', r.warnings.join(' / ')],
   ];
   return `# ${pairs.map(([k, x]) => `${k}=${v(x)}`).join('; ')}`;

@@ -138,7 +138,7 @@ describe('what this phone keeps', () => {
   it('says for how long each store keeps what it holds, and which are off unless turned on', () => {
     const line = (key: string) => keepsFor(STORES.find((s) => s.key === key)!);
     expect(line('stratum.words')).toBe('Family words, if you choose to keep them: until you leave the family, off unless you turn it on');
-    expect(line('stratum.gaps')).toBe('Listening log: when listening stopped and started (latest 20): up to 7 days');
+    expect(line('stratum.gaps')).toBe('Listening log: when listening stopped and started, when this phone played a sound with the microphone closed, and when the not-listening notice was asked for and posted (latest 20): up to 7 days');
     expect(line('stratum.level')).toBe('Your level (Report): until you change it');
     expect(keepsFor(app.stores.get('stratum.secret')!)).toMatch(/: until you remove everything$/); // nothing else changes it
     expect(keepsFor({ key: 'idb:x/y', holds: 'Plain words from another screen', maxAgeMs: 86_400_000 / 2, on: { hollow: true, shelter: false } })).toBe('Plain words from another screen: up to 12 hours');

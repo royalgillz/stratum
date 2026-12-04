@@ -3,7 +3,9 @@
 
 declare const ggwave_factory: () => Promise<any>;
 
-const FRAME = 1024; // ggwave's samplesPerFrame
+// Samples per decode call: ggwave's 1,024-sample frame. At 44.1 kHz (what iPhones report) ggwave decodes nothing fed
+// 1,024 or 2,048 at a time, so there it takes 4,096 (about 93 ms); every other rate keeps 1,024 (audio.test.ts).
+const FRAME = 1024, FRAME_44K = 4096;
 const VOLUME = 50;
 
 export async function createModem(sampleRate: number) {
@@ -13,7 +15,8 @@ export async function createModem(sampleRate: number) {
   params.sampleRateInp = sampleRate;
   params.sampleRateOut = sampleRate;
   const inst = g.init(params);
-  const frame = new Float32Array(FRAME);
+  const size = sampleRate === 44100 ? FRAME_44K : FRAME;
+  const frame = new Float32Array(size);
   let k = 0;
 
   return {
@@ -26,11 +29,11 @@ export async function createModem(sampleRate: number) {
     receive(x: Float32Array): Uint8Array[] {
       const got: Uint8Array[] = [];
       for (let i = 0; i < x.length; ) {
-        const n = Math.min(FRAME - k, x.length - i);
+        const n = Math.min(size - k, x.length - i);
         frame.set(x.subarray(i, i + n), k);
         k += n;
         i += n;
-        if (k < FRAME) break;
+        if (k < size) break;
         k = 0;
         const r: Int8Array = g.decode(inst, new Int8Array(frame.buffer));
         if (r.length) got.push(new Uint8Array(r)); // wraps -56 to 200 and copies out of wasm memory
