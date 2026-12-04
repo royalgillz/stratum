@@ -66,6 +66,10 @@ flowchart LR
   SC --> A
   G[district page gateway<br/>outside core: decoded live packets] -->|inject| SC
   M[phone microphone<br/>outside core: fan-band level] --> AW[air watch<br/>fan running, stopped]
+  FC[family code<br/>words by number or list] --> P
+  FC --> ST[site<br/>staff key set]
+  ST --> P
+  T --> MN[mains<br/>power line monitor]
 ```
 
 | Component | Folder | Spec prefix | Serves problems |
@@ -82,6 +86,9 @@ flowchart LR
 | breath | `src/core/care` | BREATH | 10 |
 | air watch (fan stop) | `src/core/air` | AIR-FAN | 1 |
 | tally (heard reports) | `src/core/tally` | TALLY | 2, 4, 5, 9 |
+| family code (a code typed as the words, their numbers or another word list, read as the English words the keys derive from) | `src/core/familycode` | FCODE | 7, 8 |
+| site code (a second key set every phone at a shelter holds, so staff read the NEEDs sent to them) | `src/core/site` | SITE | 7, 10, 12 |
+| power line monitor (research: real 50 or 60 Hz mains heard or not heard, never a warning) | `src/core/mains` | MAINS | 1 |
 | world models (sub-HLD: grid, air and heat, water, tunnels, epidemic, light and food, space, care delivery, surface and return) | `src/core/world` | WORLD | 1 to 7, 9 to 15 |
 | adapters (sub-HLD: policy, power, livable, evidence, family, space and care, light and food, surface) | `src/core/adapters` | ADAPT | 1 to 15 |
 | scenario and runner (with the scripts leaf: seed variation, the Level 5 act, the stress week) | `src/core/scenario` | SCEN | all modelled problems |
@@ -90,7 +97,8 @@ flowchart LR
 
 **Reserved spec IDs.** Set aside for specs not yet written, so two changes never take the same number; each is written
 with its component's code, within the 12-line limit. Relay: RELAY-011 (CATCH_UP never relayed), RELAY-012 (steward key
-sets). Packet v4: CODEC4-001 to CODEC4-012.
+sets). Packet v4: CODEC4-001 to CODEC4-012. Specs written ahead of their code are marked `[ ]` in their component's
+file: FCODE-001 to FCODE-003, SITE-001 to SITE-004, MAINS-001 to MAINS-005 and TALLY-008 (place not given).
 
 ## Key design decisions
 
@@ -101,6 +109,7 @@ sets). Packet v4: CODEC4-001 to CODEC4-012.
 | Packet: HKDF keys from six generated words; tag, encrypted payload and 8-byte MAC in 25 bytes | Fits ggwave's 2–3 s budget; tag rotates every minute so listeners cannot follow a family | Signatures per packet: too many bytes |
 | Fair Share as leximin water-filling with floors | One explainable rule for all goods; proportional scaling when floors cannot all be met | Proportional to demand: favours the already-supplied |
 | One ranked send queue, used by the phone and by District 7's mesh | Sound carries about one packet every 3 s, so an alert must not wait behind chatter, and the simulation scores the order the phone uses | A first-in, first-out chain on the phone and none in the simulation |
+| Shelter staff read only the NEEDs sent to them, under a site code: six words and a place count that give every phone at a site a second key set, derived with its own label | No server and no accounts; family keys stay with the family; anyone at the site can send to staff | The board shows public reports only (staff never see a NEED); a family types its words on the board (staff then read everything that family sends) |
 | One seeded generator, separate named stream per module | Adding a module does not change other modules' draws | `Math.random`: runs are not reproducible |
 | Fan stop from a band level with a percentile baseline | Speech only adds energy, so a low percentile ignores it; no model file or dependency | YAMNet sound model: a download and a dependency for a yes/no question |
 | The seed varies the script, not the models | Results that draw nothing still get honest seed intervals; models stay testable alone | A fixed script: four problems give one number on every seed |
