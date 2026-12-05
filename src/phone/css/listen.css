@@ -43,7 +43,7 @@
 .strip .s-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; } /* AMBER at 50 mHz below normal, RED at 150 */
 .strip .s-dev { stroke: var(--fg); stroke-width: 2; stroke-linejoin: round; }
 #dev { margin: var(--space-1) 0; font-family: var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-#dev.words { font-family: inherit; } /* a sentence (NO HUM, a pause), not a reading */
+#dev.words { padding: 0; font: inherit; word-spacing: normal; background: none; border: 0; } /* a sentence (NO HUM, a pause), not a reading; not family.css's .words card either */
 #why { margin: var(--space-1) 0; }
 #listenBtn { margin-top: var(--space-2); }
 /* Stop and the busy "Listening" are secondary: the accent stays for starting and resuming. */
@@ -71,6 +71,7 @@
 
 /* The power line monitor: "power looks off", a question with two answers (never an alert), the line where the browser
    cannot say the phone is charging, and research mode's mark and save. */
+.tiercard #state.note { font-size: inherit; font-weight: 400; color: var(--muted); } /* "research only", under what is heard */
 #powerOff { margin: var(--space-2) 0; overflow-wrap: anywhere; }
 #powerOffText { margin: 0 0 var(--space-1); font-weight: 600; }
 #noBattery { margin: var(--space-1) 0; overflow-wrap: anywhere; }

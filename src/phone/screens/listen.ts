@@ -241,7 +241,7 @@ export function mountListen(root: HTMLElement) {
     if (!s.probing && s.lost) { lostAt = now / 1000; checkOff(); }
     const m = heardNow?.heard ? heardNow : null, config: MainsConfig | null = s.probing ? null : s.config;
     put(dev, m ? t('listen.mains.detail', { h: m.config.h, f0: m.config.f0, snr: m.snrDb.toFixed(0), label: m.label }) : '');
-    dev.classList.remove('words');
+    dev.classList.add('words'); // a sentence with its numbers, not the tier card's reading
     research.log(now, said === 'heard' ? 'heard' : said === 'not' ? 'not heard' : 'looking', { hz: m?.hz, snrDb: m?.snrDb, config, charging });
     draw();
   };
@@ -303,6 +303,7 @@ export function mountListen(root: HTMLElement) {
         ? t('listen.mains.heard', { hz: heardNow.hz.toFixed(2), label: heardNow.label }) : t(said === 'not' ? 'listen.state.NO_HUM' : 'listen.mains.looking'));
     }
     put($('#state', root), t('listen.mains.note'));
+    $('#state', root).classList.add('note'); // a standing note, smaller than what is heard
     put($('#doNow', root), '');
     $('#gaugeBox', root).hidden = true;
     $('#strip', root).toggleAttribute('hidden', true);
@@ -335,6 +336,7 @@ export function mountListen(root: HTMLElement) {
     tierEl.classList.toggle('idle', !big);
     if (hum !== 'IDLE') putShaped(tierEl, tierWord(hum));
     put($('#state', root), hum === 'IDLE' ? '' : plainState(hum));
+    $('#state', root).classList.remove('note');
     put($('#doNow', root), big ? doNow(hum as DoState) : '');
     const live = app.listening && !app.paused;
     $('#gaugeBox', root).hidden = !live;
