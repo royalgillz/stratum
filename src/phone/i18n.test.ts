@@ -2,14 +2,15 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CODEBOOK, MEDICINE } from './codebook.ts';
-import { bdi, CATALOGUES, codeLabel, pseudo, setLang, t, time, uiLang } from './i18n.ts';
+import { readCode } from '../core/familycode/familycode.ts';
+import { bdi, CATALOGUES, codeLabel, num, pseudo, REVIEWED, setLang, t, time, uiLang } from './i18n.ts';
 import HOLLOW from './i18n/hollow.ts';
 
 const root = { lang: '', dir: '' };
 
 describe('string layer', () => {
   afterEach(() => {
-    for (const l of ['xx', 'ar', 'en-XA', 'ar-XB']) delete CATALOGUES[l];
+    for (const l of ['xx', 'ar-EG', 'en-XA', 'ar-XB']) delete CATALOGUES[l];
     delete CATALOGUES.en.test;
     setLang('en', root);
   });
@@ -94,12 +95,49 @@ describe('string layer', () => {
   });
 
   it('sets lang and dir on the page, and falls back to English for a language with no catalogue', () => {
-    CATALOGUES.ar = { test: {} };
     setLang('ar', root);
     expect(root).toEqual({ lang: 'ar', dir: 'rtl' });
-    setLang('uk', root); // no Ukrainian catalogue yet
+    setLang('fr', root); // no French catalogue
     expect(root).toEqual({ lang: 'en', dir: 'ltr' });
     expect(uiLang()).toBe('en');
+  });
+
+  it('offers English only: the Ukrainian, Arabic and Spanish catalogues exist but are not reviewed (D-12)', () => {
+    expect([...REVIEWED]).toEqual(['en']);
+    for (const l of ['uk', 'ar', 'es']) {
+      expect(CATALOGUES, l).toHaveProperty(l);
+      expect(REVIEWED.has(l), l).toBe(false);
+    }
+  });
+
+  it('has every English key in each offered language, and no key or {name} in any other catalogue that English lacks', () => {
+    const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+    for (const l of REVIEWED) {
+      for (const [ns, strings] of Object.entries(CATALOGUES.en)) {
+        expect(Object.keys(strings).filter((k) => !CATALOGUES[l]?.[ns]?.[k]), `${l}.${ns}: missing`).toEqual([]);
+      }
+    }
+    for (const [l, cat] of Object.entries(CATALOGUES)) {
+      if (l === 'en') continue;
+      for (const [ns, strings] of Object.entries(cat)) {
+        for (const [k, v] of Object.entries(strings)) {
+          expect(CATALOGUES.en[ns], `${l}.${ns}.${k} has no English`).toHaveProperty([k]);
+          expect(names(v), `${l}.${ns}.${k}`).toEqual(names(CATALOGUES.en[ns][k]));
+        }
+      }
+    }
+  });
+
+  it('writes every number in the language\'s own digits, as times are, and a family code shown that way reads back', () => {
+    CATALOGUES['ar-EG'] = { test: { n: '{n} of {total}, {s}' } };
+    CATALOGUES.en.test = { n: '{n} of {total}, {s}' };
+    expect(t('test.n', { n: 2048, total: 12.5, s: '7' })).toBe('2048 of 12.5, 7'); // as String() writes them in English
+    setLang('ar-EG', root);
+    expect(t('test.n', { n: 2048, total: 12.5, s: '7' })).toBe('٢٠٤٨ of ١٢.٥, 7'); // a string is left as it is
+    expect(time(Date.UTC(2026, 0, 1, 14, 5))).toMatch(/[٠-٩]/);
+    const shown = [1, 2, 3, 4, 5, 2048].map(num).join(' ');
+    expect(shown).toBe('١ ٢ ٣ ٤ ٥ ٢٠٤٨');
+    expect(readCode(shown)).toEqual(readCode('1 2 3 4 5 2048'));
   });
 
   it('writes times in the UI language', () => {

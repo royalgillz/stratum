@@ -9,6 +9,7 @@ import { chip, esc } from '../../shared/tiercard.ts';
 import { $, app, clock, random, store, type Heard, type StoreSpec } from '../app.ts';
 import { CODEBOOK, ON_MY_WAY, refOf, type Entry } from '../codebook.ts';
 import { codeLabel, t, time } from '../i18n.ts';
+import { languagePicker } from '../lang-picker.ts';
 import { reply as sendReply } from '../send.ts';
 import { clearPin, hasPin, isLocked, KEEP_WORDS, lockNow, onLock, setKeepWords, setPin, UNTIL_LEAVE, unlock } from '../vault.ts';
 
@@ -423,6 +424,15 @@ export function mountFamily(root: HTMLElement) {
     }
     if (had && !protect.contains(document.activeElement)) ($('.pin', protect) ?? $('#lockNow', protect) ?? $('#pinNew', protect))?.focus();
   }
+
+  // Settings, Language: the picker (lang-picker.ts), first in the sheet.
+  const langSlot = $('#set-lang');
+  langSlot.setAttribute('aria-labelledby', 'set-lang-title');
+  langSlot.innerHTML = `<h3 id="set-lang-title">${t('family.langTitle')}</h3><div></div>`;
+  // shortcut: a reload redraws every screen in the new language, and listening must be started again; redraw in place
+  // if changing language mid-shift turns out to matter.
+  languagePicker.mount($('div', langSlot), () => location.reload());
+  langSlot.hidden = false;
 
   // The wipe: last in the sheet, so scrolling to a setting never passes it first. Open while locked too. On an iPhone it
   // says the other copy (Safari's or the Home Screen app's) stays until removed there too.

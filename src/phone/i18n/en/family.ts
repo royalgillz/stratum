@@ -101,10 +101,14 @@ export default {
   holdsKeys: 'Family keys (two keys no script can read back)', holdsWords: 'Family words, if you choose to keep them',
   holdsKeepWords: 'Your choice to keep the family words', holdsMember: 'This phone\'s member number', holdsNicks: 'Nicknames you gave family members',
   holdsLevel: 'Your level (Report)', holdsSector: 'Your sector (Report)',
-  holdsFirstRun: 'That you closed the first-run card',
+  holdsFirstRun: 'That you closed the first-run card', holdsLang: 'The language you chose',
   holdsGaps: 'Listening log: when listening stopped and started, when this phone played a sound with the microphone closed, and when the not-listening notice was asked for and posted (latest 20)',
   holdsVibrate: 'The vibrate setting', holdsNotify: 'The not-listening notice setting', holdsNight: 'Night colours',
   holdsFont: 'Readable font', holdsPin: 'The PIN check value (not the PIN)', holdsTries: 'Wrong PIN tries and the wait',
+  // Settings: Language (lang-picker.ts). Each language is named in its own script, not here.
+  langTitle: 'Language',
+  langLegend: 'Show the app in',
+  langMore: 'More languages come once a native speaker has checked each translation.',
   // Storage on an iPhone (3iC.2) and About's update line in the Home Screen app (3iC.5).
   homeFirst: 'Add to Home Screen first, so the family is kept (not yet tested on an iPhone).',
   wipeBoth: 'On iPhone, Safari and the Home Screen app keep separate copies: remove it in both (not yet tested on an iPhone).',
