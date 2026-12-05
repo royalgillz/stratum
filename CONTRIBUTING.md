@@ -19,12 +19,12 @@ Security problems go through [SECURITY.md](SECURITY.md), not a public issue.
 | Command | What it runs | Time on one Windows laptop |
 | --- | --- | --- |
 | `npm run typecheck` | `tsc` over the whole repo | under a minute |
-| `npm test` | Vitest: every unit test except the slow ones; includes `src/district/claims.test.ts` | about 2 to 3 min |
+| `npm test` | Vitest: every unit test except the slow ones; includes `src/district/claims.test.ts` | about 5 min with two workers |
 | `npm run test:slow` | wall-clock budgets and the checked multi-week runs (`speed.test.ts`, `adapters/index.test.ts`, `district.test.ts`) | about 4 to 7 min |
 | `npm run check` | spec links, `[x]` specs cited by a test, `src/core` rules, no em-dash in any tracked text file | seconds |
 | `npm run build`, then `npm run guard:dist` | the build, then the release guard: no key material, `.env` files, spike pages or locally excluded paths in `dist/` | under a minute |
 | `npm run e2e` | Playwright on ten projects (below), 3,135 tests, 201 of them on `zoom200`; the skips are mostly WebKit lacking an API on Windows | not timed locally at this size: run the specs you touched and let CI run the rest |
-| `npm run evidence:check` | regenerates every file in `public/evidence/` and fails on any byte difference | about 26 min with two jobs |
+| `npm run evidence:check` | regenerates every file in `public/evidence/` and fails on any byte difference | about 30 min with two jobs |
 | `npm run build:field` | the field build in `dist-field/`: the phone app, the staff board and the trainer only, the field manifest, no Hollow-only strings; then the release guard and the fiction scan (`scripts/fiction-scan.mjs`: no word of the Hollow's story ships) | under a minute |
 | `npm run release:zip` | the field build zipped as `site/` with the host-it-yourself readme and `SHA256SUMS`, in `dist/release/`; the same files give the same zip, byte for byte | under a minute |
 
@@ -51,7 +51,7 @@ evidence: change the wording to follow the evidence, never the other way round.
 
 **e2e projects.** Every UI test runs in Chromium on desktop (1920 x 1080), laptop (1366 x 768), tablet (820 x 1180),
 phone (412 x 915), fold6-cover (369 x 905) and fold6-open (714 x 831), and in WebKit on `iphone` (iPhone 17,
-402 x 681), `iphone-se` (375 x 667) and `ipad` (iPad Mini, 768 x 1024), with 120 s a test and 60 s a page load. The
+402 x 681), `iphone-se` (375 x 667) and `ipad` (iPad Mini, 768 x 1024), with 30 s a test (120 s in WebKit), 20 s a page load and two retries; a pass on a retry is reported as flaky. The
 phone app's specs also run on `zoom200` (195 x 422, a 390 px phone at 200% zoom). The WebKit projects are Safari's
 engine on Windows or macOS, not an iPhone: no Silent switch, no audio route, no vibration, no Home Screen storage, no
 VoiceOver, so a pass there is never a device result. Useful forms:
@@ -113,8 +113,8 @@ in `src/core/adapters` and SCEN-009's speed budget can time out. Run the file al
 **Evidence.** `npm run evidence:check` reruns each generator on this Node in a scratch folder. Options: `--only
 seven-day,gecco` (any of seven-day, stress-week, 30-day, ablations, sweeps, gecco, enf-whu), `--jobs 2`, `--enf-data
 <dir>` (the ENF-WHU recordings are fetched, not committed, so `enf-whu.json` is skipped without them: see
-`data/README.md`), `--keep` (keep the regenerated copies). On one laptop, two jobs: seven-day 42 s, stress-week 30 s, 30-day
-2.7 min, ablations 1.8 min, sweeps 22 min, gecco 1 s, enf-whu 23 min. It warns when Node is not the `.nvmrc` version.
+`data/README.md`), `--keep` (keep the regenerated copies). On one laptop, two jobs (Dec 5 2026): seven-day 81 s, stress-week 62 s, 30-day
+4.4 min, ablations 3.1 min, sweeps 25 min, gecco 2 s, enf-whu 23 min. It warns when Node is not the `.nvmrc` version.
 
 ## The phone app's seams
 
