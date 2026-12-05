@@ -18,10 +18,6 @@ beforeEach(() => { ls = new FakeStorage(); vi.stubGlobal('localStorage', ls); })
 afterEach(() => { clearPin(); vi.unstubAllGlobals(); });
 
 const DAY = 86_400_000, NOW = 1_800_000_000_000;
-/** Stores registered in wave 4's lanes whose docs/privacy.md lines the wave's close-out writes (shared docs are edited
- *  only there): each line comes out of this list as its row goes into the notice. */
-const WAVE4_CLOSE_OUT = ['stratum.profile', 'stratum.highrisk', 'stratum.autosounds', 'idb:stratum-site/keys', 'stratum.site', 'stratum.places',
-  'stratum.meet', 'stratum.setup', 'stratum.setuptime', 'stratum.neutral', 'stratum.lang', 'stratum.research', 'stratum.speech'];
 
 describe('the retention registry', () => {
   it('registers every stratum.* key the source uses, here or through registerStore anywhere', () => {
@@ -38,7 +34,6 @@ describe('the retention registry', () => {
   it('lists every registered store, with its age, in docs/privacy.md, and a retired one as retired', () => {
     const doc = readFileSync('docs/privacy.md', 'utf8');
     for (const s of app.stores.values()) {
-      if (WAVE4_CLOSE_OUT.includes(s.key)) { expect(doc, `${s.key}: listed at the close-out, then out of WAVE4_CLOSE_OUT`).not.toContain(`\`${s.key}\``); continue; }
       if (s.maxAgeMs > 0) expect(doc, s.key).toContain(`\`${s.key}\``);
       else expect(doc.split('\n').filter((l) => l.includes(`\`${s.key}\``)).every((l) => /retired/i.test(l)), `${s.key} is retired`).toBe(true);
     }
