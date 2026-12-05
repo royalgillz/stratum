@@ -480,7 +480,7 @@ test.describe('District 7 page', () => {
       await phone.goto('/src/phone/?test#family', { waitUntil: 'domcontentloaded' });
       await phone.waitForFunction(() => 'phoneTest' in window);
       await phone.evaluate((b) => (window as unknown as { phoneTest: { hear(b: number[]): Promise<void> } }).phoneTest.hear(b), bytes);
-      await expect(phone.locator('#inbox')).toContainText(`Public ledger digest heard: ${shown.slice(0, 12)}, compare with the District 7 screen · packet LIVE`);
+      await expect(phone.locator('#inbox')).toContainText(`Public ledger digest heard: ${shown.slice(0, 12)}, compare it with the screen that sent it · packet LIVE`);
       await expectSoundLayout(phone);
     });
   });
