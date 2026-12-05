@@ -13,13 +13,21 @@ export const boardText = (names: readonly (string | undefined)[]): GatewayText =
     : key === 'place' ? names[Number(vars.n)]?.trim() || t('board.gw.place', vars)
       : t(`board.gw.${key}`, vars);
 
+/** A public HOLD WATER or ROUTE alert: the board lists none until steward keys exist (D-10), as shelter mode shows none. */
+export const publicAlert = (d: Decoded | undefined) => d?.type === TYPES.HOLD_WATER || d?.type === TYPES.ROUTE;
+
+/** A request on the board: `messages` counts the packets folded into it (a resend, or another resident whose daily
+ *  sender number is the same: the board cannot tell them apart, so it says so rather than drop one). */
+export type Request = Need & { messages: number };
+
 /** Keeps a NEED sent to staff (the site key set), heard for the first time, at a real place or with no place given:
- *  each sender's request at each place once, so a resend keeps its first minute and its wait. True when it is new. */
-export function keepRequest(requests: Map<string, Need>, d: Decoded | undefined): boolean {
+ *  each sender's request at each place once, so a resend keeps its first minute and its wait, and counts as a second
+ *  message on that row. True when it is new. */
+export function keepRequest(requests: Map<string, Request>, d: Decoded | undefined): boolean {
   if (d?.keySet !== 'site' || d.type !== TYPES.NEED || d.duplicate || (placeGiven(d.payload) && offMap(d.payload))) return false;
-  const { member, code, level, sector, value } = d.payload, key = `${member}:${code}:${level}:${sector}`;
-  if (requests.has(key)) return false;
-  requests.set(key, { member, code, value, level, sector, minute: d.minute });
+  const { member, code, level, sector, value } = d.payload, key = `${member}:${code}:${level}:${sector}`, had = requests.get(key);
+  if (had) return void had.messages++, false;
+  requests.set(key, { member, code, value, level, sector, minute: d.minute, messages: 1 });
   return true;
 }
 
@@ -31,18 +39,19 @@ export interface Row {
 
 /** Every row the board lists: requests most urgent first, then the longest waiting; report rows (TALLY, with STALE and
  *  one-source flags); then one total per claim with place 0 counted (TALLY-008). */
-export function boardRows(requests: Iterable<Need>, heard: readonly Decoded[], nowMinute: number, tx: GatewayText): Row[] {
-  const hm = (minute: number) => time(minute * 60000);
+export function boardRows(requests: Iterable<Request>, heard: readonly Decoded[], nowMinute: number, tx: GatewayText): Row[] {
+  const hm = (minute: number) => time(minute * 60000), shown = heard.filter((d) => !publicAlert(d));
   return [
     ...rankNeeds([...requests], nowMinute).map((x): Row => ({
       kind: 'request', urgency: x.urgency, what: needText(x, tx), place: placeText(x, tx), minute: x.minute,
-      detail: t('board.needRow', { n: x.waiting, when: hm(x.minute), place: placeText(x, tx), member: x.member }),
+      detail: t('board.needRow', { n: x.waiting, when: hm(x.minute), place: placeText(x, tx), member: x.member })
+        + (x.messages > 1 ? ` · ${t('board.needMessages', { n: x.messages })}` : ''),
     })),
-    ...tally(heard, nowMinute).map((r): Row => {
+    ...tally(shown, nowMinute).map((r): Row => {
       const x = reportText(r, hm(r.newest), tx);
       return { kind: 'report', what: x.what, place: placeText(r, tx), detail: x.detail, minute: r.newest, stale: r.stale, ...(x.cases && { cases: x.cases }) };
     }),
-    ...siteTotals(heard).map((s): Row => ({ kind: 'total', what: claimText(s, tx), place: '', detail: totalText(s, tx) })),
+    ...siteTotals(shown).map((s): Row => ({ kind: 'total', what: claimText(s, tx), place: '', detail: totalText(s, tx) })),
   ];
 }
 

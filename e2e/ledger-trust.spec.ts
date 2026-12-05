@@ -73,6 +73,16 @@ test('Verify, Tamper one entry and Reset work on a copy: the break is found at i
   await page.getByRole('button', { name: 'Verify' }).click();
   await expect(status).toHaveText(/^Chain intact: /);
 
+  // After the run plays on, Verify checks a copy taken at the new press, not the last one.
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect.poll(() => entries(page), { timeout: 60_000 }).toBeGreaterThan(n);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  const later = await entries(page);
+  await page.getByRole('button', { name: 'Verify' }).click();
+  await expect(status).toHaveText(`Chain intact: ${later.toLocaleString('en-US')} measured entries, each recomputed from the one before · SIMULATED`);
+  await expect(card).toContainText(`Head digest, recomputed${(await page.locator('#digest').textContent())!}`);
+
   await page.getByRole('button', { name: 'Directorate rule' }).click();
   await expect(status).toHaveText(''); // another rule: the old check is put away
   await page.getByRole('button', { name: 'Verify' }).click();
@@ -109,6 +119,18 @@ test.describe(() => {
     await expectSoundLayout(page);
 
     await page.getByRole('button', { name: 'Restart' }).click(); // a new run: the receipt was the old one's
+    await expect(banner).toBeHidden();
+    await expect(page.locator('#ledgerRows tr.gap-top')).toHaveCount(0);
+
+    // A digest still playing when the run restarts was the old run's: no receipt once it ends.
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect.poll(() => entries(page), { timeout: 60_000 }).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+    await page.getByRole('button', { name: 'Send ledger digest' }).click();
+    await expect(page.locator('#sendStatus')).toContainText('Playing digest');
+    await page.getByRole('button', { name: 'Restart' }).click();
+    await expect(page.locator('#sendStatus')).toContainText('Sent by sound', { timeout: 30_000 });
     await expect(banner).toBeHidden();
     await expect(page.locator('#ledgerRows tr.gap-top')).toHaveCount(0);
   });

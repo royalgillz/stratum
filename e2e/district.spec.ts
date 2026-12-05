@@ -413,7 +413,8 @@ test.describe('District 7 page', () => {
     await expect(rows.nth(0).locator('th')).toContainText('byte 1');
     await expect(rows.nth(4).locator('th')).toContainText('bytes 11 to 16');
     await expect(rows.nth(4).locator('td')).toHaveText('sealed: only a phone with the family’s six words can read it');
-    await expect(rows.nth(5).locator('td')).toHaveText('readable: 2; outside the tag, so a relay lowers it without the words');
+    await expect(rows.nth(5).locator('td')).toHaveText('readable: 2; outside the MAC, so a relay lowers it without the words');
+    await expect(rows.nth(6).locator('td')).toHaveText('sealed: checking it needs the words: it proves bytes 1 to 16 were not changed (hops left is outside it)');
     await expect(rows.locator('td')).toHaveText([/^readable/, /^readable/, /^readable/, /^sealed/, /^sealed/, /^readable/, /^sealed/]);
     await expect(ins).toContainText(/On air: \d+\.\d\d s for all 25 bytes, the length of the modem’s own sound for them at 48 kHz · LIVE/);
 

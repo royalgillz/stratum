@@ -9,6 +9,8 @@
 //   node scripts/words.mjs --pre-push   the pre-push hook: the same for each pushed commit, so a word added in one commit
 //                                       and removed in a later one is still caught
 //   node scripts/words.mjs --install    writes that hook (npm run hooks)
+//   --range <a..b>                      b's files, and every file version and commit message b adds over a, pushed or
+//                                       not (a wave's close-out after the branch is pushed: --range main..wave4/all)
 //   --list <file>                       another list (the unit test's fixture)
 // Commit messages are also checked for an em-dash, without the list. Exits 1 with "file:line" or "commit" lines naming
 // the pattern that matched.
@@ -62,9 +64,14 @@ function scanBlobs(label, blobs) {
 const scanTree = (rev) => scanBlobs(rev.slice(0, 7), git('ls-tree', '-r', '-z', rev).split('\0').filter(Boolean)
   .map((l) => l.match(/^\d+ blob (\w+)\t(.*)$/s)).filter(Boolean).map((m) => [m[1], m[2]]));
 
+// What a check covers beyond rev's own tree: what is not yet on a remote, or with --range a..b what b adds over a.
+const range = args.includes('--range') ? args[args.indexOf('--range') + 1]?.split('..') : null;
+if (range && (range.length !== 2 || !range[0] || !range[1])) fail('words: --range takes <a..b>, for example main..wave4/all');
+const base = range ? range[0] : '--remotes';
+
 /** Every file version reachable from rev and not on any remote-tracking branch: what a push publishes, history included. */
 function scanNew(rev) {
-  const objs = git('rev-list', '--objects', rev, '--not', '--remotes').split('\n').map((l) => l.match(/^(\w+) (.+)$/)).filter(Boolean);
+  const objs = git('rev-list', '--objects', rev, '--not', base).split('\n').map((l) => l.match(/^(\w+) (.+)$/)).filter(Boolean);
   if (!objs.length) return;
   const types = execFileSync('git', ['cat-file', '--batch-check=%(objecttype)'], { input: objs.map((o) => o[1]).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 30 }).split('\n');
   scanBlobs(undefined, objs.filter((_, i) => types[i] === 'blob').map((o) => [o[1], o[2]]));
@@ -72,7 +79,7 @@ function scanNew(rev) {
 
 /** Every commit message reachable from rev and not on any remote-tracking branch. */
 function scanMessages(rev) {
-  for (const entry of git('log', '-z', '--format=%H%n%B', rev, '--not', '--remotes').split('\0').filter(Boolean)) {
+  for (const entry of git('log', '-z', '--format=%H%n%B', rev, '--not', base).split('\0').filter(Boolean)) {
     const [sha, ...msg] = entry.split('\n');
     scan(`commit ${sha.slice(0, 7)} message`, msg.join('\n'));
     if (msg.join('\n').includes(String.fromCharCode(0x2014))) hits.push(`commit ${sha.slice(0, 7)} message: em-dash`);
@@ -81,7 +88,7 @@ function scanMessages(rev) {
 
 const revs = args.includes('--pre-push')
   ? readFileSync(0, 'utf8').split('\n').map((l) => l.split(' ')[1]).filter((sha) => sha && !/^0+$/.test(sha)) // "<ref> <sha> <remote ref> <remote sha>"; zeros delete
-  : ['HEAD'];
+  : [range ? range[1] : 'HEAD'];
 for (const rev of revs) {
   scanTree(rev);
   scanNew(rev);

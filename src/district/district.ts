@@ -387,6 +387,8 @@ export const onHeard = (cb: (bytes: Uint8Array, h: Hearing) => void) => (heardFn
 
 worker.onmessage = (e: MessageEvent<Snapshot | { copy: LedgerCopy }>) => {
   if ('copy' in e.data) return tookCopy(e.data.copy);
+  // World time going back is a new timeline (a restart, or a seek back, which replays the seed from the start).
+  if (snap && e.data.views.directorate.t < snap.views.directorate.t) forgetChecks(true);
   render((snap = e.data));
   for (const f of snapshotFns) f(snap);
   if (landing) requestAnimationFrame(showMaps);
@@ -539,7 +541,7 @@ $('sendDigest').onclick = async () => {
     ? "Not sent: the Directorate rule keeps no measured record, only its own figures, so its digest is the empty chain's starting value. Click STRATUM rule at the top, then send."
     : "Not sent: the STRATUM rule has no measured entries yet, so its digest is only the empty chain's starting value. Press Play, wait, then send.");
   busy(btn, true);
-  const hexed = v.ledger.digest.slice(0, 12), rule = RULE[shown], run = { rule: shown, seed: snap!.seed, script: snap!.script };
+  const hexed = v.ledger.digest.slice(0, 12), rule = RULE[shown], run = { rule: shown, seed: snap!.seed, script: snap!.script, no: runNo };
   try {
     loud();
     const c = audio(), resumed = c.resume(); // inside the click: browsers allow sound only after a gesture
@@ -565,8 +567,8 @@ $('sendDigest').onclick = async () => {
 // The measured record, published: once the digest has played, a receipt names it and the ledger's biggest gap, and that
 // row is marked in the table. The Official column stays beside it.
 let published: { rule: Rule; seed: number; script: ScriptName; digest: string; kind: string; where: string } | null = null;
-function publish(v: View, digest: string, run: { rule: Rule; seed: number; script: ScriptName }) {
-  if (!snap || snap.seed !== run.seed || snap.script !== run.script) return; // restarted while it played: the receipt was the old run's
+function publish(v: View, digest: string, { no, ...run }: { rule: Rule; seed: number; script: ScriptName; no: number }) {
+  if (!snap || no !== runNo) return; // restarted or sought back while it played: the receipt was the old timeline's
   const gap = biggestGap(v.ledger.rows);
   published = { ...run, digest, kind: gap?.kind ?? '', where: gap?.where ?? '' };
   copy = null; // the next Verify takes a copy that holds the entry just sent
@@ -580,10 +582,11 @@ function publish(v: View, digest: string, run: { rule: Rule; seed: number; scrip
 
 // Chain checks (trust.ts) on a copy of the shown rule's ledger, which the worker posts on the first press. Button presses
 // only: nothing here runs on its own, and the run's own ledger is never touched.
-let copy: LedgerCopy | null = null, wanted: 'verify' | 'tamper' | null = null;
+let copy: LedgerCopy | null = null, wanted: 'verify' | 'tamper' | null = null, tampered = false;
 const fresh = () => copy !== null && snap !== null && copy.rule === shown && copy.seed === snap.seed && copy.script === snap.script;
+/** Tamper works on the copy in hand; Verify checks it only once tampered, else a copy taken at the press. */
 function want(act: 'verify' | 'tamper') {
-  if (fresh()) return check(act);
+  if (fresh() && (act === 'tamper' || tampered)) return check(act);
   wanted = act;
   send({ type: 'ledger', rule: shown });
 }
@@ -596,6 +599,7 @@ function check(act: 'verify' | 'tamper') {
   if (act === 'tamper') {
     const t = tamper(measured, official)!;
     c.ledger.measured = t.entries;
+    tampered = true;
     card.hidden = true;
     return put(status, say('trust.tampered', { at: t.at, what: what(t.kind, t.where), from: num(t.kind, t.from), to: num(t.kind, t.to), why: t.official ? say('trust.official') : '' }));
   }
@@ -611,7 +615,9 @@ function check(act: 'verify' | 'tamper') {
   put(status, a.broken === null ? say('trust.intact', { n: a.n.toLocaleString() }) : say('trust.broken', { at: a.broken, later: a.later }));
 }
 const tookCopy = (c: LedgerCopy) => {
+  if (!wanted) return; // asked for before a restart or another rule: not this run's
   copy = c;
+  tampered = false;
   const w = wanted;
   wanted = null;
   if (w && fresh()) check(w);
@@ -624,13 +630,15 @@ $('resetCopy').onclick = () => {
   $('verifyCard').hidden = true;
   put($('trustStatus'), say('trust.reset'));
 };
-/** A new run or another rule: the copy, the check and the published record belong to the old one. */
+/** A new run (a restart, or a seek back, which replays the seed) or another rule: the copy, the check and the
+ *  published record belong to the old one. `runNo` counts timelines, so a digest still playing is not published. */
+let runNo = 0;
 const forgetChecks = (run: boolean) => {
   copy = null;
   wanted = null;
   $('verifyCard').hidden = true;
   put($('trustStatus'), '');
-  if (run) { published = null; $('published').hidden = true; }
+  if (run) { runNo++; published = null; $('published').hidden = true; }
 };
 
 // The 30-day run's case counts (public/evidence/30-day.json), fetched the first time the Ledger tab opens.

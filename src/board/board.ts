@@ -7,11 +7,11 @@ import { openMic } from '../audio/mic.ts';
 import { createModem } from '../audio/modem.ts';
 import { generateSite, readSite, siteKeys } from '../core/site/site.ts';
 import { MAX_PLACES, type SiteCode, type SiteError } from '../core/site/types.ts';
-import { createGateway, type Need } from '../district/gateway.ts';
+import { createGateway } from '../district/gateway.ts';
 import { setLang, t, time } from '../phone/i18n.ts';
 import { saveCsv, setAudioType } from '../shared/platform.ts';
 import { GLYPH } from '../shared/tiercard.ts';
-import { boardRows, boardText, csv, keepRequest } from './rows.ts';
+import { boardRows, boardText, csv, keepRequest, publicAlert, type Request } from './rows.ts';
 
 const query = new URLSearchParams(location.search);
 const asked = query.get('lang'); // the test seams' pseudo-locales, as on the phone (i18n.ts)
@@ -26,7 +26,7 @@ const tx = boardText(names);
 let site: SiteCode | null = null;
 const gw = createGateway(tx);
 let ready = gw.useKeys([]); // no site code yet: public packets only (D-25 (b))
-const requests = new Map<string, Need>();
+const requests = new Map<string, Request>();
 let listening = false;
 
 // Listen comes first: the place names can run to 24 fields, and the button staff use every shift stays in view.
@@ -108,7 +108,7 @@ function renderSite() {
     return;
   }
   body.innerHTML = `<h3 id="codeTitle" tabindex="-1">${t('board.codeTitle')}</h3>
-    <p class="label">${t('board.codeWords')}</p><p class="code" id="codeWords" dir="auto"></p>
+    <p class="label">${t('board.codeWords')}</p><p class="code" id="codeWords" lang="en" dir="auto"></p>
     <p class="label">${t('board.codeNumbers')}</p><p class="code" id="codeNumbers" dir="auto"></p>
     <p>${t('board.codePlaces', { n: site.places })}</p>
     <p class="muted">${t('board.codeHint')}</p>
@@ -169,7 +169,7 @@ async function hear(bytes: Uint8Array) {
   await ready;
   const h = await gw.hear(bytes, Date.now());
   keepRequest(requests, h.packet);
-  if (h.counted) $('last').textContent = t('board.lastHeard', { when: time(Date.now()), note: h.note });
+  if (h.counted && !publicAlert(h.packet)) $('last').textContent = t('board.lastHeard', { when: time(Date.now()), note: h.note });
   renderLists();
 }
 

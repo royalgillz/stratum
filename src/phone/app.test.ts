@@ -115,6 +115,21 @@ describe('replies', () => {
   });
 });
 
+describe('public alerts by profile (D-10)', () => {
+  it('shelter mode hands no screen a public HOLD WATER, ROUTE or ledger digest; the Hollow does, and public reports pass in both', async () => {
+    const pub = await publicKeys(), seen: number[] = [];
+    app.on('packet', (h) => seen.push(h.decoded.type));
+    const hear = async (type: number, nonce: number) => app.receive(await encode(pub, { type, minute: Math.floor(Date.now() / 60000), nonce, hops: 3, payload: { member: 9, code: 0, level: 2, sector: 1, flags: 0, value: 0 } }));
+    const all = [TYPES.HOLD_WATER, TYPES.ROUTE, TYPES.LEDGER_HEAD, TYPES.REPORT];
+    app.setProfile('shelter');
+    for (const [i, type] of all.entries()) await hear(type, 300 + i);
+    expect(seen).toEqual([TYPES.REPORT]);
+    app.setProfile('hollow');
+    for (const [i, type] of all.entries()) await hear(type, 400 + i);
+    expect(seen).toEqual([TYPES.REPORT, ...all]);
+  });
+});
+
 describe('Pass on and the stores the send path keeps', () => {
   it('is off on a fresh phone; receive only also relays nothing', () => {
     expect(app.relayMode).toBe('off');

@@ -583,7 +583,7 @@ class App extends EventTarget {
     const warnings: string[] = [];
     if (BLUETOOTH.test(label)) warnings.push(t('listen.mic.bluetooth'));
     if (rate !== null && contextRate && Math.abs(rate - contextRate) > contextRate * RATE_TOLERANCE) {
-      warnings.push(t('listen.mic.rate', { measured: Math.round(rate), expected: contextRate }));
+      warnings.push(t('listen.mic.rate', { measured: Math.round(rate), expected: contextRate, label: this.labelText('LIVE') }));
     }
     return {
       settings: track?.getSettings() ?? null,
@@ -787,6 +787,8 @@ class App extends EventTarget {
     // A reply answers a message: it comes only as `reply`, never as a message or news to alert on; a relayed copy of a
     // reply is not a second answer (it could undo a later one from the same member).
     if (reply) return void (others && !r.duplicate && this.emit('reply', { heard, ref: r.payload.value }));
+    // Shelter mode shows no public alert until steward keys exist (D-10), and keeps no ledger: no screen hears them.
+    if (r.public && !this.prof.publicAlerts && (r.type === TYPES.HOLD_WATER || r.type === TYPES.ROUTE || r.type === TYPES.LEDGER_HEAD)) return;
     this.emit('packet', heard);
     if (others && !r.duplicate) this.emit('arrival', heard);
   }

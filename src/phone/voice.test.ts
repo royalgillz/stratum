@@ -68,6 +68,8 @@ describe('which voice plays', () => {
   });
 
   it('offers a tap to hear a voice only where something would play', () => {
+    expect(canPlay('alerts.clip.RED')).toBe(false); // no AudioContext to play a clip on (Node)
+    vi.stubGlobal('AudioContext', class {});
     expect(canPlay('alerts.clip.RED')).toBe(true); // the placeholder, on a tap
     expect(canPlay('no-such-clip')).toBe(false); // no clip, and the phone's own voice off
     ls.set(SPEECH_KEY, 'on');

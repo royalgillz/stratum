@@ -209,7 +209,7 @@ export function createIso(canvases: HTMLCanvasElement[]) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)'), dark = matchMedia('(prefers-color-scheme: dark)');
   const layers = canvases.map((cv, i) => {
     const off = document.createElement('canvas'), size = { w: 0, h: 0, dpr: 1 };
-    const L = { cv, off, size, faces: [] as Face[], f: fit(1, 1), layer: createLayer(() => {
+    const L = { cv, off, size, seen: true, faces: [] as Face[], f: fit(1, 1), layer: createLayer(() => {
       builds++;
       off.width = cv.width;
       off.height = cv.height;
@@ -230,10 +230,12 @@ export function createIso(canvases: HTMLCanvasElement[]) {
       if (!sc || !L.cv.clientWidth) return;
       sz.w = L.cv.clientWidth;
       sz.h = L.cv.clientHeight;
-      sz.dpr = Math.min(devicePixelRatio || 1, 2);
+      // A phone's two full-size canvases repainted every pulse frame cost most of its frame budget: 1.5 there, 2 wider.
+      sz.dpr = Math.min(devicePixelRatio || 1, innerWidth < 700 ? 1.5 : 2);
       const pw = Math.round(sz.w * sz.dpr), ph = Math.round(sz.h * sz.dpr);
       if (L.cv.width !== pw || L.cv.height !== ph) { L.cv.width = pw; L.cv.height = ph; }
       L.layer(sceneKey(sc, view, pw, ph, `${dark.matches}${reduce.matches}`));
+      if (!L.seen && animating()) return; // scrolled out of view while the pulse runs: painted by the frame after it comes back
       const g = L.cv.getContext('2d')!;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, pw, ph);
@@ -267,6 +269,12 @@ export function createIso(canvases: HTMLCanvasElement[]) {
   for (const q of [reduce, dark]) q.addEventListener('change', kick);
   const sized = new ResizeObserver(kick);
   canvases.forEach((cv) => sized.observe(cv));
+  // No frame of its own: while the pulse runs, the next frame paints a canvas that comes back; otherwise every frame
+  // paints every canvas, so a still view keeps one frame per change.
+  const inView = new IntersectionObserver((es) => {
+    for (const e of es) { const L = layers.find((x) => x.cv === e.target); if (L) L.seen = e.isIntersecting; }
+  });
+  canvases.forEach((cv) => inView.observe(cv));
 
   return {
     /** Which of the four views shows, 0 to 3. */

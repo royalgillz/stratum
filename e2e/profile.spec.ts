@@ -1,7 +1,13 @@
 // Profiles (4A.1, 4A.4, D-03): shelter mode shows its own tabs in its own order, plain words where the Hollow shows the
 // label chips, and no fiction word on the screens and Settings rows this lane writes; the Hollow keeps today's app.
 import { expect, type Page } from '@playwright/test';
+import { encode, TYPES } from '../src/core/packet/codec.ts';
+import { deriveKeys, publicKeys, type KeySet } from '../src/core/packet/keys.ts';
 import { expectSoundLayout, test } from './layout.ts';
+
+const minute = () => Math.floor(Date.now() / 60000);
+/** Feeds 25 bytes into the path the modem feeds (?test). */
+const hear = (page: Page, bytes: Uint8Array) => page.evaluate((b) => (window as unknown as { phoneTest: { hear(b: number[]): Promise<void> } }).phoneTest.hear(b), [...bytes]);
 
 /** The fiction words that must never show in shelter mode (scripts/fiction-scan.mjs scans the field build for them). */
 const FICTION = /\bHollow\b|\bDirectorate\b|\bDistrict 7\b|\bjudge mode\b|\bAna Reyes\b/i;
@@ -49,6 +55,33 @@ test.describe('shelter mode', () => {
     await expect(page.locator('#set-about .home-link')).toBeHidden();
     await expect(page.locator('#set-setup')).toContainText('Shelter mode.');
     await expectSoundLayout(page);
+  });
+
+  test('public alerts never reach a shelter phone: no inbox line, no banner, no alert words (D-10)', async ({ page }) => {
+    await page.goto('/src/phone/?test#family', { waitUntil: 'domcontentloaded' });
+    for (const [i, [type, code]] of [[TYPES.HOLD_WATER, 0x30], [TYPES.ROUTE, 0x31]].entries()) await hear(page, await encode(await publicKeys(), { type, minute: minute(), nonce: 40 + i, hops: 3, payload: { member: 10, code, level: 2, sector: 1, flags: 0, value: 0 } }));
+    await expect(page.locator('#inbox li')).toHaveCount(0);
+    await expect(page.locator('#alertBanner')).toBeHidden();
+    await expect(page.locator('body')).not.toContainText(/Tunnel flooded|smells wrong: hold/); // the alerts' own words, not Report's codes
+  });
+
+  test('every tab says where a number comes from in plain words: no LIVE, REPLAY or SIMULATED (D-03)', async ({ page }) => {
+    await page.goto('/src/phone/?test#family', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Create a family' }).click();
+    const words = (await page.locator('.words').textContent())!.trim();
+    await hear(page, await encode((await deriveKeys(words, 'family')) as KeySet, { type: TYPES.OK, minute: minute(), nonce: 7, hops: 3, payload: { member: 42, code: 0, level: 0, sector: 0, flags: 1, value: 0 } }));
+    await expect(page.locator('#inbox li')).toHaveCount(1);
+    const LABEL = /\b(LIVE|REPLAY|SIMULATED)\b/;
+    expect(await textOf(page, '#screen-family')).toContain('measured on this phone');
+    for (const tab of ['Family', 'Report', 'Listen']) {
+      await page.getByRole('tab', { name: tab }).click();
+      expect(await textOf(page, `#screen-${tab.toLowerCase()}`), tab).not.toMatch(LABEL);
+    }
+    await page.getByRole('tab', { name: 'Care' }).click();
+    await page.getByRole('button', { name: 'Start 60-second count' }).click();
+    expect(await textOf(page, '#screen-care'), 'Care').not.toMatch(LABEL);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    expect(await textOf(page, '#settings'), 'Settings').not.toMatch(LABEL);
   });
 });
 

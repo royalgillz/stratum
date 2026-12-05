@@ -38,8 +38,8 @@ export default {
   'about.ready': 'Every file is saved: it works with no network.',
   'about.notReady': 'Not every file is saved yet: keep this page open online once.',
   // Resource Timing: what this page loaded.
-  'about.egress': "{n} requests left this site since this page opened · LIVE. Counted by this page (Resource Timing): it cannot see the browser's own requests or those of extensions.",
-  'about.egress1': "1 request left this site since this page opened · LIVE. Counted by this page (Resource Timing): it cannot see the browser's own requests or those of extensions.",
+  'about.egress': "{n} requests left this site since this page opened · {label}. Counted by this page (Resource Timing): it cannot see the browser's own requests or those of extensions.",
+  'about.egress1': "1 request left this site since this page opened · {label}. Counted by this page (Resource Timing): it cannot see the browser's own requests or those of extensions.",
   'about.updates': 'Updates:',
   'about.updateWhen': 'STRATUM keeps running the copy saved on this phone until you tap Update, or until every STRATUM tab has closed.',
   'about.trust': 'The first visit and an update still trust whoever serves this site; signed releases and an installable app (planned) cover more.',

@@ -40,7 +40,8 @@ export function way(clip: Clip | undefined, o: { speech: boolean; voice: boolean
   return clip && o.asked ? 'placeholder' : null;
 }
 /** Whether a tap to hear `id` plays anything on this phone, in this language: where nothing would, no button offers it. */
-export const canPlay = (id: string) => way(clipFor(id), { speech: speechOn(), voice: localVoices().length > 0, asked: true }) !== null;
+// A clip plays through the phone's AudioContext (app.audio): a browser without one gets no clip button.
+export const canPlay = (id: string) => way(typeof AudioContext === 'function' ? clipFor(id) : undefined, { speech: speechOn(), voice: localVoices().length > 0, asked: true }) !== null;
 
 /** Plays the voice of `id` (an alert class or a Care step): see `way`. `text`: what the phone's own voice says (the
  *  catalogue words t(id) by default); `auto`: by itself, not on a tap, so only while app.autoSounds allows (rule 10:

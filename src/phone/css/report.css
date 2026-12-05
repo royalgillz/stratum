@@ -48,13 +48,7 @@
 #confirm label { flex-wrap: wrap; }
 #confirm input[type=number] { width: 8rem; }
 .pubnote { padding-inline-start: var(--space-3); border-inline-start: 4px solid var(--red); }
-/* High-risk mode's Send now: held (a bar fills under it for the 1 s), or armed after a first press. */
-#go.holding { background-image: linear-gradient(var(--fg), var(--fg)); background-size: 100% 4px; background-position: bottom; background-repeat: no-repeat; animation: hold 1s linear forwards; }
-@keyframes hold { from { background-size: 0 4px; } to { background-size: 100% 4px; } }
-#go.armed { outline: 3px solid var(--fg); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { #go.holding { animation: none; } }
 #holdHint { font-weight: 600; }
-#go { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } /* a long press is a send, not a text selection or a menu */
 
 /* The send status stays on screen, above the tab bar, while it has text: the cards can push it below the fold.
    A few seconds after each change it leaves the sticky spot for its place in the page under the cards (phone.ts adds

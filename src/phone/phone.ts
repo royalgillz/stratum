@@ -18,6 +18,7 @@ import { mountListen } from './screens/listen.ts';
 import { mountReport } from './screens/report.ts';
 import { runSetup, SETUP, setupRunning } from './screens/setup.ts';
 import { leaveSite } from './site.ts';
+import { dropLogsFor } from './vault.ts';
 
 // The language kept on this phone while it is still offered (lang-picker.ts), else English, or a test seam's
 // pseudo-locale (?lang=pseudo, ?lang=pseudo-rtl: i18n.ts); lang and dir on the page, before any screen draws.
@@ -129,6 +130,7 @@ const install = (level: 'h3' | 'h4', id: string) => `<${level} id="${id}">${t('s
 if (iphoneTab) {
   const row = $('#set-install');
   row.innerHTML = install('h3', 'set-install-title');
+  row.setAttribute('aria-labelledby', 'set-install-title'); // named only once its heading exists
   row.hidden = false;
 }
 /** Opens Settings at the Add to Home Screen row: a `data-settings="set-install"` button anywhere in the page. */
@@ -139,6 +141,17 @@ document.addEventListener('click', (e) => {
   const to = $(`#${b.dataset.settings}`);
   to.scrollIntoView({ block: 'start' });
   to.focus({ preventScroll: true });
+});
+
+// WebKit does not keep a control that a key focuses clear of the tab bar, the banner and the status line (html's
+// scroll-padding, which Chromium honours): scroll it clear here. A sheet scrolls itself.
+document.addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (!(el instanceof HTMLElement) || !el.matches(':focus-visible') || el.closest('.tabs, .sheet, dialog, .banner, #statusLine')) return;
+  const pad = getComputedStyle(document.documentElement), r = el.getBoundingClientRect();
+  const top = parseFloat(pad.scrollPaddingTop) || 0, bottom = innerHeight - (parseFloat(pad.scrollPaddingBottom) || 0);
+  if (r.bottom > bottom) scrollBy(0, Math.min(r.bottom - bottom, r.top - top));
+  else if (r.top < top) scrollBy(0, r.top - top);
 });
 
 // First-run card on Listen, under the tier card (which keeps the top 40% of the screen and is the onboarding itself):
@@ -191,7 +204,8 @@ function offSetupPage() {
 }
 const enterSetup = (from?: string | null) => { onSetupPage(t('setup.title')); runSetup({ root: setupRoot, install: iphoneTab ? install : null, done: offSetupPage }, from); };
 /** Keeps the profile chosen and opens the page again in it: shelter mode starts setup, the Hollow skips it. */
-function switchTo(name: ProfileName) {
+async function switchTo(name: ProfileName) {
+  await dropLogsFor(name); // the logs the new profile does not keep (rule 11), before the page opens in it
   app.keepProfile(name);
   store.set(SETUP, name === 'shelter' ? 'start' : 'done');
   const u = new URL(location.href);
@@ -324,7 +338,7 @@ async function about() {
   $('#persist').textContent = kept === undefined ? '' : t(kept ? 'family.persistYes' : 'family.persistNo');
   // Resource Timing sees what this page loaded; not the browser's own requests, extensions, or past its buffer.
   const away = performance.getEntriesByType('resource').filter((r) => /^https?:/.test(r.name) && new URL(r.name).origin !== location.origin).length;
-  $('#egress').textContent = t(away === 1 ? 'shell.about.egress1' : 'shell.about.egress', { n: away });
+  $('#egress').textContent = t(away === 1 ? 'shell.about.egress1' : 'shell.about.egress', { n: away, label: app.labelText('LIVE') });
 }
 performance.setResourceTimingBufferSize?.(1000);
 

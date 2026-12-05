@@ -32,7 +32,7 @@ const used: [string, (page: Page) => Promise<void>][] = [
     await expect(page.getByRole('heading', { name: 'STRATUM: Trainer demo' })).toBeVisible();
     for (const f of ['#phoneA', '#phoneB']) await expect(page.frameLocator(f).getByRole('tab', { name: 'Family' })).toBeVisible({ timeout: 30_000 });
     await page.getByRole('button', { name: 'Next' }).click();
-    await expect(page.getByRole('status')).toHaveText('Step 2 of 8');
+    await expect(page.getByRole('status')).toHaveText(/^Step 2 of 8: /);
   }],
 ];
 

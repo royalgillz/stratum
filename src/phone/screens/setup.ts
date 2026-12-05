@@ -7,7 +7,9 @@ import { esc } from '../../shared/tiercard.ts';
 import { requestNotice } from '../alerts.ts';
 import { $, app, packetId, store, type RelayMode } from '../app.ts';
 import { CODEBOOK, message, refOf } from '../codebook.ts';
-import { bdi, codeLabel, t } from '../i18n.ts';
+import { readCode } from '../../core/familycode/familycode.ts';
+import type { FamilyCode } from '../../core/familycode/types.ts';
+import { bdi, codeLabel, num, t } from '../i18n.ts';
 import { languagePicker } from '../lang-picker.ts';
 import { siteInfo } from '../places.ts';
 import { createFamily, joinFamily } from './family.ts';
@@ -93,7 +95,7 @@ export function runSetup(host: SetupHost, from = store.get(SETUP)) {
           </form>`;
       }
       case 'family': return `<p>${h('setup.family.why')}</p>
-          <p id="famIn" class="info"${app.family ? '' : ' hidden'}>${h('setup.family.in')}</p>
+          <div id="famIn" class="info"${app.family ? '' : ' hidden'}><p>${h('setup.family.in')}</p></div>
           <div id="famForms"${app.family ? ' hidden' : ''}>
             <button id="famMake">${h('setup.family.make')}</button>
             <form id="famJoin" class="stack">
@@ -178,8 +180,13 @@ export function runSetup(host: SetupHost, from = store.get(SETUP)) {
         if (e) { err.textContent = t('setup.family.error', { why: e }); return; }
         $('#famForms', root).hidden = true;
         const ok = $('#famIn', root);
-        // New words are shown here, to be typed on the other phones now.
-        if (made) ok.innerHTML = t('setup.family.made', { words: `<strong class="words">${bdi(app.familyWords ?? '')}</strong>` });
+        // New words are shown here, to be typed on the other phones now: the English words (lang="en", so a screen reader
+        // in another language says them in English) and their numbers, the code for a phone where typing them is hard.
+        if (made) {
+          const words = app.familyWords ?? '', numbers = (readCode(words) as FamilyCode).numbers.map(num).join(' ');
+          ok.innerHTML = `<p>${h('family.wordsTitle')}</p><p class="words mono" dir="auto"><span lang="en">${esc(words)}</span></p>`
+            + `<p>${h('family.numbersHow')}</p><p class="nums mono" dir="auto">${numbers}</p><p>${h('setup.family.made')}</p>`;
+        }
         ok.hidden = false;
         ok.tabIndex = -1;
         ok.focus();

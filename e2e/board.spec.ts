@@ -110,6 +110,19 @@ test.describe('staff board', () => {
     await expectSoundLayout(page);
   });
 
+  test('lists no public HOLD WATER or ROUTE alert until steward keys exist (D-10), in the page or the CSV', async ({ page }) => {
+    const pub = await publicKeys();
+    for (const [i, type] of [TYPES.HOLD_WATER, TYPES.ROUTE].entries()) {
+      await hear(page, await encode(pub, { type, minute: minute(), nonce: 30 + i, hops: 3, payload: { member: 10, code: 0, level: 2, sector: 1, flags: 0, value: 0 } }));
+    }
+    await expect(page.locator('#counts')).toContainText('public: 2');
+    await expect(page.locator('#reports li, #totals li')).toHaveCount(0);
+    await expect(page.locator('#last')).toBeEmpty();
+    await expect(page.locator('body')).not.toContainText(/Tunnel|Water looks/);
+    const csv = await page.evaluate(() => (window as unknown as { boardTest: { csv(): string } }).boardTest.csv());
+    expect(csv).not.toMatch(/Tunnel|Water/);
+  });
+
   test('saves the lists as a CSV, each row labelled LIVE', async ({ page }) => {
     await hear(page, await report(1, { member: 1, code: 0x14 }));
     const csv = await page.evaluate(() => (window as unknown as { boardTest: { csv(): string } }).boardTest.csv());

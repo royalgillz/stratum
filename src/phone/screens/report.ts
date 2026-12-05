@@ -192,9 +192,9 @@ export function mountReport(root: HTMLElement) {
     setBusy(true);
     last = null;
     line('');
+    // "Both" is two packets, one after the other: the family's first (its replies are what the status counts).
+    let first: Uint8Array | undefined, m: ReturnType<typeof message> | undefined;
     try {
-      // "Both" is two packets, one after the other: the family's first (its replies are what the status counts).
-      let first: Uint8Array | undefined, m: ReturnType<typeof message> | undefined;
       for (const [i, k] of (both ? ['family', 'site'] as const : [to as KeyChoice]).entries()) {
         const out = message(e, { member: app.member, level: p.level, sector: p.sector, power: power.checked, count: count.value, to: k });
         const bytes = await play(out, {
@@ -209,7 +209,8 @@ export function mountReport(root: HTMLElement) {
       last = { code: e.code, type: m!.type, keys: m!.keys, both, at: Date.now(), replies: [], id: packetId(first!), ref: refOf(m!.payload.member, first!) };
       show();
     } catch (err) {
-      line(t('report.notSent', { why: (err as Error).message }), true);
+      // "Both", the family's packet played and the staff one failed: say the one that went out.
+      line(t(first ? 'report.notSentStaff' : 'report.notSent', { ...vars, why: (err as Error).message }), true);
     } finally {
       setBusy(false);
     }

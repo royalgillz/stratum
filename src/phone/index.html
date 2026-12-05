@@ -39,7 +39,7 @@
   <div id="flash" aria-hidden="true"></div>
 
   <!-- The first open and setup (phone.ts, screens/setup.ts): a page of their own, over the tabs and screens, while they run. -->
-  <section id="setup" class="setup" hidden></section>
+  <section id="setup" class="setup" role="main" hidden></section> <!-- the page's main while <main> is hidden (welcome and setup) -->
 
   <!-- One tab per screen, drawn at the bottom; before the screens in the page, so Tab goes from a tab into its
        screen (WAI-ARIA tabs). phone.ts puts each icon above its label. -->
@@ -62,7 +62,7 @@
   <dialog id="settings" class="sheet" aria-labelledby="settings-title">
     <div class="sheet-head"><h2 id="settings-title" data-t="shell.settings"></h2><button id="settingsClose" class="iconbtn" data-t-label="shell.close"></button></div>
     <!-- Add to Home Screen (phone.ts): first, on an iPhone or iPad in a Safari tab only. -->
-    <section id="set-install" aria-labelledby="set-install-title" tabindex="-1" hidden></section>
+    <section id="set-install" tabindex="-1" hidden></section>
     <!-- Slots, each filled and shown by the part of the app that owns it: the language, setup (the profile, run it
          again), Listen, voice clips, sending and passing on, protection. -->
     <section id="set-lang" hidden></section>

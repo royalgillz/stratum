@@ -138,6 +138,8 @@ or `assumption: true`.
 | Kernel time-lapse scale | 3600 | world s per real s | kernel | | true | One simulated hour per real second, from docs/plan.md |
 | Kernel steps per advance, cap | 600 | steps | kernel | | true | Excess owed time is dropped so a stalled tab cannot freeze on resume |
 | Kernel overhead budget | 10 | % of T5 budget | kernel | | true | 1 s of the 10 s in spike T5 (docs/spikes.md) |
+| 3D view frame budget | 60 on a desktop, 30 on a phone slowed 4x | frames per s | district (iso), scripts/perf-iso.mjs | | true | The desktop run is checked as at least 57 measured: headless Chromium caps at 60, so 5% is left for a busy machine. The phone run is checked as at least 30 |
+| 3D view pixel ratio cap | 1.5 under 700 px wide, 2 wider | device pixels per CSS px | district (iso) | | true | A phone repaints two full-size canvases on each pulse frame; 1.5 keeps that inside the 30 fps budget. Only a canvas on screen is repainted |
 
 Mapping suits, domes and outposts onto respirator protection factors is an assumption. Label it in the UI.
 

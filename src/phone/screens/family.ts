@@ -147,11 +147,11 @@ const shaped = (tag: string, text: string, cls = '') => {
   e.replaceChildren(sign, ` ${text.slice(m[0].length)}`);
   return e;
 };
-/** A line (HTML from the catalogue, with any outside text through bdi()) followed by its chip: LIVE, or SIMULATED on
- *  the trainer's bridge (app.heardLabel). */
+/** A line (HTML from the catalogue, with any outside text through bdi()) followed by its label: LIVE, or SIMULATED on
+ *  the trainer's bridge (app.heardLabel); a chip in the Hollow, plain words in shelter mode (D-03). */
 const live = (tag: string, html: string, cls = '') => {
   const e = el(tag, '', cls);
-  e.innerHTML = `${html} ${chip(app.heardLabel)}`;
+  e.innerHTML = `${html} ${app.profile.fiction ? chip(app.heardLabel) : `· ${esc(app.labelText(app.heardLabel))}`}`;
   return e;
 };
 
@@ -247,7 +247,7 @@ export function mountFamily(root: HTMLElement) {
       const numbers = (readCode(words) as FamilyCode).numbers.map(num); // the words this phone joined with
       box.innerHTML = `<section class="famcard wordscard" aria-labelledby="wordsTitle">
         <h3 id="wordsTitle">${t('family.wordsTitle')}</h3>
-        <p class="words mono" tabindex="-1" role="group" dir="auto" aria-label="${esc(t('family.wordsSay', { words: words.split(' ').join(', ') }))}"><span lang="en">${esc(words)}</span></p>
+        <p class="words mono" tabindex="-1" dir="auto"><span lang="en">${esc(words)}</span></p>
         <p class="numslabel">${t('family.numbersHow')}</p>
         <p class="nums mono" dir="auto">${numbers.join(' ')}</p>
         <p>${t('family.wordsHow')}</p>
@@ -263,7 +263,7 @@ export function mountFamily(root: HTMLElement) {
         .then(() => (note.textContent = t('family.copied')), () => (note.textContent = t('family.copyFailed')));
       $<HTMLButtonElement>('#readWords', box).onclick = () => {
         voice.textContent = '';
-        requestAnimationFrame(() => (voice.textContent = t('family.wordsSay', { words: words.split(' ').join(', ') })));
+        requestAnimationFrame(() => (voice.innerHTML = t('family.wordsSay', { words: `<span lang="en">${esc(words.split(' ').join(', '))}</span>` }))); // read in English, in any UI language
       };
       $<HTMLButtonElement>('#hideWords', box).onclick = () => { showWords = false; render(); };
       if (had) $('.words', box).focus();
@@ -378,6 +378,8 @@ export function mountFamily(root: HTMLElement) {
   });
   app.on('packet', (h: Heard) => {
     const d = h.decoded, p = d.payload;
+    // A site message is for shelter staff, and anyone with the site code can send one: never in the family's inbox.
+    if (d.keySet === 'site') return;
     const text = inboxLine(h, who(p.member), heardFrom(alerts, d, Boolean(h.own)));
     // A repeat (relayed copy) updates its row instead of adding a second one.
     const key = `${d.keySet}:${d.minute}:${d.type}:${p.member}:${p.code}`;

@@ -30,10 +30,10 @@ describe('counted: a live count, checked as a count only', () => {
 });
 
 describe('the counter-only output', () => {
-  it('says the number and "compare with your chart", grey, with no tier, no advice and no label chip', () => {
+  it('says the number with its label and "compare with your chart", grey, with no tier, no advice and no chip', () => {
     const html = countCard({ breaths: 46, ignored: 2 });
-    expect(html).toBe('<div class="tiercard"><p class="tc-word">46 breaths in 60 s</p><p class="tc-action">Compare with your chart. 2 double taps ignored.</p></div>');
-    expect(html).not.toMatch(/AMBER|RED|GREEN|fast|medicine|LIVE|data-tier/);
+    expect(html).toBe('<div class="tiercard"><p class="tc-word">46 breaths in 60 s · LIVE</p><p class="tc-action">Compare with your chart. 2 double taps ignored.</p></div>');
+    expect(html).not.toMatch(/AMBER|RED|GREEN|fast|medicine|chip|data-tier/);
   });
 
   it('hides the number of a count that is not valid', () => {

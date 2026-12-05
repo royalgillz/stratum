@@ -1,6 +1,7 @@
 // The trainer demo (4F.3): two phone frames running shelter mode in memory (`?memory`: no stratum.* key, no IndexedDB),
 // joined by the SIMULATED bridge (`?bridge=`: packets pass inside this page, no sound is played), beside a guided
 // script in the UI language. A reload starts again with two empty phones. Outside src/core.
+import { esc } from '../shared/tiercard.ts';
 import { setLang, t } from '../phone/i18n.ts';
 
 const asked = new URLSearchParams(location.search).get('lang'); // the test seams' pseudo-locales, as on the phone
@@ -43,7 +44,9 @@ main.innerHTML = `
 const btn = (id: string) => document.getElementById(id) as HTMLButtonElement;
 function show() {
   document.querySelectorAll('#steps li').forEach((li, i) => (i === at ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current')));
-  document.getElementById('stepOf')!.textContent = t('board.trainer.stepOf', { n: at + 1, of: STEPS.length });
+  // The status says the step's text too: focus stays on Next, so a screen reader hears what to do, not only the number.
+  const step = document.querySelectorAll('#steps li')[at]!.textContent!;
+  document.getElementById('stepOf')!.innerHTML = `${t('board.trainer.stepOf', { n: at + 1, of: STEPS.length })}<span class="sr-only">: ${esc(step)}</span>`;
   btn('back').hidden = at === 0;
   btn('next').hidden = at === STEPS.length - 1;
   btn('again').hidden = at !== STEPS.length - 1;

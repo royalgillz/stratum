@@ -5,7 +5,7 @@ import type { KeySet } from '../core/packet/keys.ts';
 import { app } from './app.ts';
 import './alerts.ts'; // with the language picker and voice.ts, which register their own stores
 import './mains.ts';
-import { clearPin, covers, hasPin, isLocked, lockNow, pinDelay, setHighRisk, setKeepWords, setPin, STORES, sweep, unlock, young } from './vault.ts';
+import { clearPin, covers, dropLogsFor, hasPin, isLocked, lockNow, pinDelay, setHighRisk, setKeepWords, setPin, STORES, sweep, unlock, young } from './vault.ts';
 
 /** localStorage in Node: items are own properties, so Object.keys lists them as a browser's Storage does. */
 class FakeStorage {
@@ -119,6 +119,20 @@ describe('keys at rest and the wipe', () => {
     await app.burn();
     expect(app.listening).toBe(false);
     expect(Object.keys(ls)).toEqual(['other.app']);
+  });
+});
+
+describe('a profile switch', () => {
+  it('to shelter mode removes the Hollow\'s heard-packet log and gap history; settings and the family stay', async () => {
+    ls.setItem('stratum.gaps', JSON.stringify([{ from: NOW - 60_000, to: NOW, why: 'hidden' }]));
+    ls.setItem('stratum.heardlog', JSON.stringify([[NOW, 1, 'family', 3, '']]));
+    ls.setItem('stratum.night', 'on');
+    ls.setItem('stratum.member', '7');
+    await dropLogsFor('hollow');
+    expect(ls.getItem('stratum.gaps')).not.toBeNull(); // the Hollow keeps them
+    await dropLogsFor('shelter');
+    expect([ls.getItem('stratum.gaps'), ls.getItem('stratum.heardlog')]).toEqual([null, null]);
+    expect([ls.getItem('stratum.night'), ls.getItem('stratum.member')]).toEqual(['on', '7']);
   });
 });
 

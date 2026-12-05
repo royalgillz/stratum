@@ -58,7 +58,7 @@ test.describe('the power line monitor', () => {
       await expect(screen).not.toContainText(/Hollow|judge|District|400 Hz/, { useInnerText: true });
       // The REPLAY figures are the reason it never warns: said under them.
       await page.getByText('How sure is this?').click();
-      await expect(page.locator('#replayMore')).toContainText('So the power line monitor shows no warnings until it has been tested beside a meter · REPLAY');
+      await expect(page.locator('#replayMore')).toContainText('So the power line monitor shows no warnings until it has been tested beside a meter · a recording played back'); // REPLAY in plain words (D-03)
       await expect(page.locator('#replayMore')).not.toContainText('400 Hz');
       await page.getByText('What the words mean').click();
       await expect(page.locator('#wordsMore')).toContainText('Research only: no warnings until a test beside a meter shows they would be right.');
@@ -72,8 +72,8 @@ test.describe('the power line monitor', () => {
     await expect(page.locator('#tier')).toHaveText('Looking for the power line…');
     await probe(page, 1); // the 3rd harmonic holds hum
     await feed(page, run(2, 50.0213));
-    await expect(page.locator('#tier')).toHaveText('Power line heard: 50.02 Hz · LIVE');
-    await expect(page.locator('#dev')).toHaveText('Harmonic 3 of 50 Hz, 25 dB above the noise · LIVE');
+    await expect(page.locator('#tier')).toHaveText('Power line heard: 50.02 Hz · measured on this phone');
+    await expect(page.locator('#dev')).toHaveText('Harmonic 3 of 50 Hz, 25 dB above the noise · measured on this phone');
     await feed(page, run(1, undefined, 3));
     await expect(page.locator('#tier')).toHaveText("I can't hear the power line");
     await expect(page.locator('#dev')).toHaveText('');
@@ -87,8 +87,8 @@ test.describe('the power line monitor', () => {
     await expect(page.locator('#tier')).toHaveText("I can't hear the power line");
     await probe(page, 2); // the next probe finds 60 Hz, at the 2nd harmonic
     await feed(page, run(1, 59.98));
-    await expect(page.locator('#tier')).toHaveText('Power line heard: 59.98 Hz · LIVE');
-    await expect(page.locator('#dev')).toHaveText('Harmonic 2 of 60 Hz, 25 dB above the noise · LIVE');
+    await expect(page.locator('#tier')).toHaveText('Power line heard: 59.98 Hz · measured on this phone');
+    await expect(page.locator('#dev')).toHaveText('Harmonic 2 of 60 Hz, 25 dB above the noise · measured on this phone');
   });
 
   test('a tracker tier never shows on the card: no tier word, no gauge, nothing to do', async ({ page }) => {
@@ -96,7 +96,7 @@ test.describe('the power line monitor', () => {
     await listening(page);
     await probe(page, 0);
     await feed(page, [...run(1, 50.02), ...[0, 1, 2].map((i): R => ({ t: 40 + i / 2, state: 'LIVE', snrDb: 25, label: 'LIVE', f: 49.8, tier: 'RED', deviationMHz: -220 }))]);
-    await expect(page.locator('#tier')).toHaveText('Power line heard: 49.80 Hz · LIVE');
+    await expect(page.locator('#tier')).toHaveText('Power line heard: 49.80 Hz · measured on this phone');
     const card = page.locator('#tierCard');
     await expect(card).not.toContainText(/RED|AMBER|likely to go|may go soon|Fill water|mHz/, { useInnerText: true });
     await expect(card).not.toHaveAttribute('data-tier', /./);
@@ -286,8 +286,8 @@ test.describe('end to end with a synthetic microphone', () => {
     await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Start listening' }).click();
     await expect(page.locator('#tier')).toHaveText('Looking for the power line…');
-    await expect(page.locator('#tier')).toHaveText(/^Power line heard: 50\.0[123] Hz · LIVE$/, { timeout: 60_000 });
-    await expect(page.locator('#dev')).toHaveText(/^Harmonic 3 of 50 Hz, \d+ dB above the noise · LIVE$/);
+    await expect(page.locator('#tier')).toHaveText(/^Power line heard: 50\.0[123] Hz · measured on this phone$/, { timeout: 60_000 });
+    await expect(page.locator('#dev')).toHaveText(/^Harmonic 3 of 50 Hz, \d+ dB above the noise · measured on this phone$/);
     await expectSoundLayout(page);
   });
 });

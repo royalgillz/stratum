@@ -63,7 +63,8 @@ test('a phone joins the board\'s site code; the board reads what it sends to sta
   for (const b of sent) await board.evaluate((b) => (window as unknown as { boardTest: { hear(b: number[]): Promise<void> } }).boardTest.hear(b), b);
   const rows = board.locator('#needs li');
   // The three sends take several seconds; if a new minute begins meanwhile, the first is 1 min old when the board hears it.
-  await expect(rows.first()).toHaveText(/^Medicine · waiting [01] min .* · Clinic · sender \d+ · heard here \(LIVE\)$/);
+  // The second send to staff is the same request again: one row, counted as two messages.
+  await expect(rows.first()).toHaveText(/^Medicine · waiting [01] min .* · Clinic · sender \d+ · 2 messages: sent again, or by another resident with the same sender number today · heard here \(LIVE\)$/);
   await expect(board.locator('#counts')).toHaveText(/^For staff: 2 · public: 0 · rejected: 1 · /); // the family's packet is not for staff
   await expect(board.getByText('Anyone who has the site code can read the requests sent to staff, and can send a false one.')).toBeVisible();
   await expectSoundLayout(board);

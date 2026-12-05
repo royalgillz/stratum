@@ -39,7 +39,7 @@ export default {
   'family.words': 'Family words',
   'family.join': 'Join with these words',
   'family.in': 'This phone is in a family.',
-  'family.made': 'Your family words: {words}. Type the same six on every other phone in your family now.',
+  'family.made': 'Type the same six words, or the numbers, on every other phone in your family now.',
   'family.error': 'Not joined: {why}',
 
   'meet.title': 'Where to meet',

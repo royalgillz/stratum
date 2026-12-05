@@ -61,7 +61,7 @@ async function voiceSection(page: Page) {
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`Settings, Voice: urgent alerts by themselves as the profile says, the phone's own voice off, the clips said to be placeholders (${scheme})`, async ({ page }) => {
+  test(`Settings, Voice: urgent alerts by themselves as the profile says, the phone's own voice off, the clips said to be placeholders (${scheme})`, async ({ page, apis }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await hook(page, { voices: LOCAL });
     await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
@@ -75,7 +75,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(section).not.toContainText('has no voice of its own');
     await expect(section).toContainText('Recorded clips: none yet. Until they are recorded, a short tone plays in their place when you tap Read aloud, as a placeholder, not a voice.');
     for (const box of await section.locator('label.check').all()) expect((await box.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    expect((await section.getByRole('button', { name: 'Try it' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // A clip plays through an AudioContext: a browser without one (WebKit on Windows here) offers no Try it, as it
+    // would do nothing there, until the phone's own voice is turned on.
+    if (apis.AudioContext) expect((await section.getByRole('button', { name: 'Try it' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    else await expect(section.getByRole('button', { name: 'Try it' })).toBeHidden();
     await expectSoundLayout(page);
   });
 }
@@ -128,11 +131,16 @@ test.describe('shelter mode', () => {
 });
 
 test.describe('Read aloud on the banner', () => {
-  test('with the phone\'s own voice off, Read aloud plays the placeholder clip from the bundled file; it never plays by itself', async ({ page }) => {
+  test('with the phone\'s own voice off, Read aloud plays the placeholder clip from the bundled file; it never plays by itself', async ({ page, apis }) => {
     await hook(page, { voices: LOCAL });
     await page.goto('/src/phone/?test#report', { waitUntil: 'domcontentloaded' });
     for (const t of ['GREEN', 'RED']) await fire(page, 'reading', reading(t));
     const banner = page.getByRole('region', { name: 'Alert' }), read = banner.getByRole('button', { name: 'Read aloud' });
+    if (!apis.AudioContext) { // no AudioContext to play the clip on, and the own voice off: nothing to offer
+      await expect(banner).toBeVisible();
+      await expect(read).toBeHidden();
+      return;
+    }
     await expect(read).toBeVisible();
     await page.waitForTimeout(300);
     expect(await w(page)).toEqual({ clips: [], bytes: [], spoken: [] }); // a tone by itself carries no words: never

@@ -87,6 +87,7 @@ export default {
   heard1Need: 'Heard by 1 family phone, {m} on the way · {label}.',
   heardNNeed: 'Heard by {n} family phones, {m} on the way · {label}.',
   notSent: 'Not sent: {why}',
+  notSentStaff: 'Played "{what}" out loud for your family. Not sent to shelter staff: {why}',
   blocked: 'sound is blocked. Try again.',
   noFamily: 'you left the family. Join it again on the Family tab.',
   noSite: 'this phone left the site. Join it again in setup (Settings).',

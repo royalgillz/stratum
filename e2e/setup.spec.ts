@@ -60,7 +60,11 @@ test.describe('first open', () => {
     // The family: new words, shown to type on the other phones.
     await expect(page.getByRole('heading', { name: 'Your family' })).toBeFocused();
     await page.getByRole('button', { name: 'Make new family words' }).click();
-    await expect(step(page)).toContainText(/Your family words: (\w+ ){5}\w+\. Type the same six/);
+    // The six English words (lang="en"), then the same family as numbers, as the Family tab shows them.
+    await expect(step(page).locator('.words span[lang=en]')).toHaveText(/^(\w+ ){5}\w+$/);
+    await expect(step(page).locator('.nums')).toHaveText(/^(\d+ ){5}\d+$/);
+    await expect(step(page)).toContainText('Type the same six words, or the numbers, on every other phone in your family now.');
+    await expectSoundLayout(page);
     await next(page);
 
     // The meeting place: kept on this phone only; setup goes on from here after a reload.

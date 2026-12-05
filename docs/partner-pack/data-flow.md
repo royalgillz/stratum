@@ -49,7 +49,7 @@ legal advice.
 
 ### The trainer demo (`/src/board/trainer.html`)
 
-Two practice phones in one page that pass messages inside the page (marked SIMULATED), not by sound. Nothing is kept:
+Two practice phones in one page that pass messages inside the page (marked "simulated, not heard"), not by sound. Nothing is kept:
 no storage on disk, no sound played, and the practice family's words are gone when the page closes.
 
 ### The server that hosts the app

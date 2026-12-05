@@ -377,6 +377,13 @@ test.describe('shelter mode with a site code', () => {
       expect(await home(new Uint8Array(b), Date.now())).toHaveProperty('reject');
     }
     expect(await home(new Uint8Array(toFamily), Date.now())).toMatchObject({ type: TYPES.NEED, keySet: 'family' });
+
+    // Another resident's request to staff (or a false one: anyone with the site code can send it) is not family news.
+    const other = await encode(site, { type: TYPES.NEED, minute: Math.floor(Date.now() / 60000), nonce: 0x51e, hops: 3, payload: { member: 77, code: 0x20, level: 1, sector: 0, flags: 0, value: 0 } });
+    await page.evaluate((b) => (window as unknown as { phoneTest: { hear(b: number[]): Promise<void> } }).phoneTest.hear(b), [...other]);
+    await page.getByRole('tab', { name: 'Family' }).click();
+    await expect(page.locator('#screen-family')).toBeVisible();
+    await expect(page.locator('#screen-family')).not.toContainText('Member 77');
   });
 
   test('Report offers no public alerts and no place picker of District levels; a family adds and removes its own places', async ({ page }) => {
@@ -409,6 +416,7 @@ test.describe('high-risk mode', () => {
     await keepSent(page);
     await page.goto('/src/phone/?test#family', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Create a family' }).click();
+    const words = (await page.locator('.words').textContent())!.trim();
     const hear = (b: number[]) => page.evaluate((b) => (window as unknown as { phoneTest: { hear(b: number[]): Promise<void> } }).phoneTest.hear(b), b);
     await hear(new Array(25).fill(0)); // turned away, and logged: the Hollow keeps the heard-packet log
     expect(await page.evaluate(() => localStorage.getItem('stratum.heardlog'))).not.toBeNull();
@@ -453,5 +461,16 @@ test.describe('high-risk mode', () => {
     await page.mouse.up();
     await expect(dlg).toBeHidden();
     await expect.poll(async () => (await sentPackets(page)).length, { timeout: 15_000 }).toBe(3);
+
+    // A Family reply is guarded the same way and shows it the same way: armed after a press, with no long-press callout.
+    const keys = (await deriveKeys(words, 'family')) as KeySet;
+    await hear([...await encode(keys, { type: TYPES.NEED, minute: Math.floor(Date.now() / 60000), nonce: 0x51, hops: 3, payload: { member: 42, code: 0x21, level: 1, sector: 1, flags: 1, value: 0 } })]); // a request: the inbox offers replies
+    await page.getByRole('tab', { name: 'Family' }).click();
+    const reply = page.getByRole('button', { name: 'Heard you to member 42' });
+    await expect(reply).toHaveClass(/held-send/);
+    await reply.click();
+    await expect(reply).toHaveClass(/armed/);
+    await expect(reply).toHaveCSS('outline-style', 'solid');
+    expect(await sentPackets(page)).toHaveLength(3); // armed, not sent
   });
 });

@@ -38,7 +38,7 @@ test.describe('trainer demo', () => {
     expect(src[0]).toMatch(/^\?memory&bridge=[0-9a-f]{12}&profile=shelter$/);
     await expect(page.getByTitle('Phone A')).toBeVisible();
     await expect(page.getByTitle('Phone B')).toBeVisible();
-    await expect(page.getByRole('status')).toHaveText('Step 1 of 8');
+    await expect(page.getByRole('status')).toHaveText(/^Step 1 of 8: /);
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
       await expectSoundLayout(page);
@@ -50,14 +50,14 @@ test.describe('trainer demo', () => {
     await expect(page.getByRole('button', { name: 'Back' })).toBeHidden();
     await next.focus();
     for (let i = 0; i < 7; i++) await page.keyboard.press('Enter');
-    await expect(page.getByRole('status')).toHaveText('Step 8 of 8');
+    await expect(page.getByRole('status')).toHaveText(/^Step 8 of 8: /);
     await expect(page.getByRole('button', { name: 'Start again' })).toBeFocused();
     await page.getByRole('button', { name: 'Back' }).press('Enter');
-    await expect(page.getByRole('status')).toHaveText('Step 7 of 8');
+    await expect(page.getByRole('status')).toHaveText(/^Step 7 of 8: /);
     await next.press('Enter');
     const bridge = await page.locator('iframe').first().getAttribute('src');
     await page.getByRole('button', { name: 'Start again' }).press('Enter');
-    await expect(page.getByRole('status')).toHaveText('Step 1 of 8');
+    await expect(page.getByRole('status')).toHaveText(/^Step 1 of 8: /);
     expect(await page.locator('iframe').first().getAttribute('src')).not.toBe(bridge); // a new bridge, two new phones
   });
 });
@@ -95,7 +95,7 @@ test.describe('trainer demo, one round', () => {
     await expect(b.getByRole('button', { name: 'Leave family' })).toBeVisible();
 
     await next.click(); // 5: send OK from B
-    await expect(step).toHaveText('Step 5 of 8');
+    await expect(step).toHaveText(/^Step 5 of 8: /);
     await tab(b, 'Report');
     for (const [group, value] of [['level', '2'], ['sector', '1']] as const) {
       const radio = b.locator(`input[name=${group}][value="${value}"]`);
@@ -106,7 +106,7 @@ test.describe('trainer demo, one round', () => {
 
     await next.click(); // 6: read the board on A
     await tab(a, 'Family');
-    await expect(a.locator('#board')).toContainText('SIMULATED');
+    await expect(a.locator('#board')).toContainText('simulated, not heard'); // shelter mode's plain words for SIMULATED (D-03)
     await expect(a.locator('#board')).toContainText('I am OK');
 
     await next.click(); // 7: leave on both
@@ -116,7 +116,7 @@ test.describe('trainer demo, one round', () => {
       await expect(f.getByRole('button', { name: 'Create a family' })).toBeVisible();
     }
     await next.click(); // 8: done
-    await expect(step).toHaveText('Step 8 of 8');
+    await expect(step).toHaveText(/^Step 8 of 8: /);
     await expect(next).toBeHidden();
     await expect(page.getByRole('button', { name: 'Start again' })).toBeFocused();
 

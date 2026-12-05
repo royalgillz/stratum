@@ -86,7 +86,10 @@ test.describe('family start and words', () => {
     await expect(words).toBeFocused();
     const text = (await words.textContent())!.trim();
     expect(text.split(' ')).toHaveLength(6);
-    await expect(words).toHaveAccessibleName(`Family words: ${text.split(' ').join(', ')}.`);
+    // No aria-label over the words: it would make a screen reader in another language say them in that language's voice.
+    await expect(words).not.toHaveAttribute('aria-label');
+    await expect(words.locator('span[lang=en]')).toHaveText(text);
+    await expect(page.locator('section.wordscard')).toHaveAccessibleName('Your family words');
     await expect(page.locator('#board')).toContainText('You are member 7.');
     await expectSoundLayout(page);
     // WebKit lets a page read the clipboard only inside a tap: there the text the page wrote to it is checked instead.
@@ -99,6 +102,7 @@ test.describe('family start and words', () => {
     expect(await page.evaluate((real) => (real ? navigator.clipboard.readText() : (window as unknown as { copied: string }).copied), browserName === 'chromium')).toBe(text);
     await page.getByRole('button', { name: 'Read the words again' }).click();
     await expect(page.locator('#wordsVoice')).toHaveText(`Family words: ${text.split(' ').join(', ')}.`);
+    await expect(page.locator('#wordsVoice span[lang=en]')).toHaveText(text.split(' ').join(', '));
     await page.getByRole('button', { name: 'Hide the words' }).press('Enter');
     await expect(words).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Show family words' })).toBeFocused();

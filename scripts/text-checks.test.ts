@@ -92,6 +92,21 @@ describe('words.mjs word check', { timeout: 30_000 }, () => {
     expect(r.stderr).toContain(`commit ${tip.slice(0, 7)} message: em-dash`);
   });
 
+  it('with --range a..b, checks every file version and message b adds over a, as a pushed branch is closed out', () => {
+    const { dir, sha: base } = repo({ 'a.md': 'fine\n' });
+    const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', ...a], { cwd: dir, encoding: 'utf8' });
+    writeFileSync(join(dir, 'a.md'), `${WORD}\n`);
+    git('commit', '-q', '-am', `Add, by ${WORD}`);
+    writeFileSync(join(dir, 'a.md'), 'fine again\n');
+    git('commit', '-q', '-am', 'Tidy');
+    const r = run('words.mjs', ['--range', `${base}..HEAD`, '--list', list], dir);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/blob [0-9a-f]{7}:a\.md:1: matches/);
+    expect(r.stderr).toMatch(/commit [0-9a-f]{7} message:1: matches/);
+    expect(run('words.mjs', ['--range', 'HEAD..HEAD', '--list', list], dir).status).toBe(0); // nothing added: the clean tip only
+    expect(run('words.mjs', ['--range', 'HEAD', '--list', list], dir).stderr).toContain('--range takes <a..b>');
+  });
+
   it('fails closed with no list, or a list with no patterns', () => {
     const { dir } = repo({ 'a.md': 'fine\n' });
     expect(run('words.mjs', [], dir).stderr).toMatch(/no word list at .*stratum-words; the check fails closed/);

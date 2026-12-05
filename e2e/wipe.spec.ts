@@ -3,6 +3,7 @@
 import { expect, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
+import { WORDS } from '../src/core/packet/wordlist.ts';
 import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
 
 needs('mediaDevices', 'AudioContext'); // useEverything listens
@@ -83,4 +84,27 @@ test('Remove everything works while the app is locked: it never needs the PIN', 
   page.once('dialog', (d) => void d.accept());
   await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Remove everything STRATUM keeps on this phone' }).click()]);
   expect(await stored(page)).toEqual({ local: ['stratum.member'], idb: [] });
+});
+
+test.describe('shelter mode with a site code', () => {
+  test.use({ start: { profile: 'shelter' } });
+
+  test('Remove everything removes the site key set and the site places too', async ({ page }) => {
+    await page.goto('/src/phone/#report', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Run setup again' }).click();
+    await page.getByLabel('Site code').fill(`${WORDS.slice(200, 206).map((w) => WORDS.indexOf(w) + 1).join(' ')} 2`);
+    await page.getByRole('button', { name: 'Join the site' }).click();
+    await expect(page.getByText('This phone holds the site code: 2 places.')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip setup' }).click();
+    await expect.poll(async () => (await stored(page)).idb).toContain('idb:stratum-site/keys');
+    expect((await stored(page)).local).toContain('stratum.site');
+    await page.getByRole('button', { name: 'Settings' }).click();
+    page.once('dialog', (d) => void d.accept());
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Remove everything STRATUM keeps on this phone' }).click()]);
+    const after = await stored(page);
+    expect(after.idb).toEqual([]);
+    expect(after.local).not.toContain('stratum.site');
+    expect(after.local).not.toContain('stratum.places');
+  });
 });

@@ -70,9 +70,9 @@ export default {
   'row.oddsSome': 'level {level}, {p}% at {tier} · {label}',
   'row.fan': 'Fan: {what}',
   'row.fanOff': 'not checked',
-  'row.fanLISTENING': 'listening for a steady fan · LIVE',
-  'row.fanRUNNING': 'running · LIVE',
-  'row.fanSTOPPED': 'STOPPED · LIVE',
+  'row.fanLISTENING': 'listening for a steady fan · {label}',
+  'row.fanRUNNING': 'running · {label}',
+  'row.fanSTOPPED': 'STOPPED · {label}',
   'row.family': 'Family: {what}',
   'row.familyNone': 'no need heard',
   'row.familyNeed': 'a need from {who}, {time}',
@@ -89,10 +89,10 @@ export default {
   'words.body': '<b>Hum</b>: the steady sound mains power makes. <b>mHz</b>: thousandths of a hertz; how far the hum\'s pitch has fallen below its normal. When the grid is short of power, its pitch falls. <b>GREEN</b>, <b>AMBER</b> and <b>RED</b>: the tiers; AMBER at 50 mHz below normal, RED at 150. <b>NO HUM</b>: no clean hum heard, so no tier and no warning. <b>Fails closed</b>: when unsure, it stays quiet instead of guessing. <b>LIVE</b>: measured on this phone now.',
 
   // The tracker on real recorded grids (npm run score:enf); the evidence file asks for both medians together.
-  'replay.summary': 'Checked on {clips} recordings of a real grid: typically {median} mHz off · REPLAY',
-  'replay.text': 'In a replay of {clips} recordings of a real 50 Hz grid, the tracker was typically {median} mHz off; {over}% of the {scored} scored followed another hum instead · REPLAY',
+  'replay.summary': 'Checked on {clips} recordings of a real grid: typically {median} mHz off · {label}',
+  'replay.text': 'In a replay of {clips} recordings of a real 50 Hz grid, the tracker was typically {median} mHz off; {over}% of the {scored} scored followed another hum instead · {label}',
   'replay.details': "The tracker replayed {clips} recordings of a real 50 Hz grid (ENF-WHU) and was checked against the grid's own record. Median of each recording's median error: {clipMedian} mHz ({scored} recordings; {none} gave no reading). Median over all {readings} readings pooled: {pooled} mHz, lower because clean recordings give more readings. {over500} of the {scored} recordings were off by over 500 mHz: the tracker locked onto another tone. Warnings, checked the same way over {hours} hours of tiers from {compared} recordings: while the real grid stayed GREEN, the tracker showed AMBER or RED on {falseShare}% of readings, {falsePerHour} false warnings an hour; it showed GREEN on {missShare}% of readings where the real grid was AMBER or RED.",
-  'replay.mains': 'So the power line monitor shows no warnings until it has been tested beside a meter · REPLAY',
+  'replay.mains': 'So the power line monitor shows no warnings until it has been tested beside a meter · {label}',
   'replay.more': 'How sure is this?',
 
   // The power line monitor (shelter mode): 50 or 60 Hz mains, heard or not heard, research only, never a warning
@@ -110,7 +110,7 @@ export default {
   'mains.offWhy': 'The charger stopped at {time} as the power line hum went.',
   'mains.noBattery': 'This browser does not say when the phone is charging, so a charger stopping cannot be noticed.',
   'mains.noBatteryIphone': 'An iPhone does not tell a web page when it is charging, so a charger stopping cannot be noticed. Not yet tested on an iPhone.',
-  'mains.words': '<b>Hum</b>: the steady sound mains power makes, 50 or 60 times a second (Hz), with fainter copies at 2 and 3 times that, the <b>harmonics</b>; the phone listens to whichever it hears more clearly. <b>dB above the noise</b>: how clearly the hum stands out from the room. <b>LIVE</b>: measured on this phone now. <b>Research only</b>: no warnings until a test beside a meter shows they would be right.',
+  'mains.words': '<b>Hum</b>: the steady sound mains power makes, 50 or 60 times a second (Hz), with fainter copies at 2 and 3 times that, the <b>harmonics</b>; the phone listens to whichever it hears more clearly. <b>dB above the noise</b>: how clearly the hum stands out from the room. <b>Research only</b>: no warnings until a test beside a meter shows they would be right.',
   'research.title': 'Research log',
   'research.body': 'Research mode is on: what the power line monitor hears is kept on this phone, second by second. When something happens, mark the moment and write down what it was; save the log for the test.',
   'research.mark': 'Mark this moment',
@@ -121,8 +121,8 @@ export default {
   'log.body': 'When this phone stopped checking the hum (screen off, app in background, microphone silenced or stopped, sound interrupted) and started again, the last 20 times. Kept on this phone only and saved as a CSV file. Nothing is uploaded.',
   'log.save': 'Save listening log',
   // The gap line after a pause ({span}: "26 min", kept in one piece) and why listening stopped.
-  'gap.heard': 'Hum not checked {from} to {to} ({span}) · LIVE',
-  'gap.notHeard': 'Listening stopped {from}, resumed {to} ({span} not heard) · LIVE',
+  'gap.heard': 'Hum not checked {from} to {to} ({span}) · {label}',
+  'gap.notHeard': 'Listening stopped {from}, resumed {to} ({span} not heard) · {label}',
   'span.s': '{n} s',
   'span.min': '{n} min',
   'span.h': '{h} h {m} min',
@@ -139,6 +139,6 @@ export default {
   'mic.noBrowser': 'This browser does not give STRATUM the microphone: open this page in Safari. Not yet tested on an iPhone.',
   'mic.afterOpen': 'This phone refused the microphone after it had opened. Close STRATUM fully and open it again. Not yet tested on an iPhone.',
   'mic.bluetooth': 'A Bluetooth microphone is in use (earbuds or a headset): STRATUM may hear and play through it. Disconnect it to use this device\'s own microphone and speaker.',
-  'mic.rate': 'The microphone sends {measured} samples a second · LIVE, not the {expected} it reports: readings may be off.',
+  'mic.rate': 'The microphone sends {measured} samples a second · {label}, not the {expected} it reports: readings may be off.',
   'chip.offlineWeekly': 'Ready offline while you open STRATUM and tap in it at least once a week',
 } satisfies Record<string, string>;

@@ -74,7 +74,7 @@ const keep = (s: string) => s.replaceAll(' ', '\u00a0'); // one piece that a nar
 
 /** "Listening stopped 1:05 PM, resumed 1:31 PM (26 min not heard) · LIVE", the duration in one piece. */
 export const gapLine = (g: Gap) =>
-  t(g.heard ? 'listen.gap.heard' : 'listen.gap.notHeard', { from: at(g.from), to: at(g.to), span: keep(span(g.to - g.from)) });
+  t(g.heard ? 'listen.gap.heard' : 'listen.gap.notHeard', { from: at(g.from), to: at(g.to), span: keep(span(g.to - g.from)), label: app.labelText('LIVE') });
 
 const iso = (ms: number | undefined) => (Number.isFinite(ms) ? new Date(ms!).toISOString() : '');
 export const gapCsv = (log: Gap[]) => ['stopped,resumed,minutes_paused,reason,sound_heard,notice_asked,notice_posted',

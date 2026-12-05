@@ -5,8 +5,8 @@ import { encode, TYPES, type Decoded } from '../core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import { readSite, siteKeys } from '../core/site/site.ts';
 import type { SiteCode } from '../core/site/types.ts';
-import { createGateway, type Need } from '../district/gateway.ts';
-import { boardRows, boardText, csv, keepRequest } from './rows.ts';
+import { createGateway } from '../district/gateway.ts';
+import { boardRows, boardText, csv, keepRequest, type Request } from './rows.ts';
 
 const SIX = 'abandon ability able about above absent';
 const now = Date.UTC(2026, 11, 4, 20, 0), minute = Math.floor(now / 60000);
@@ -20,21 +20,22 @@ describe('board text', () => {
   it('names places by the names staff typed, else Place n, and place 0 as place not given', () => {
     const names: string[] = [];
     const tx = boardText(names);
-    const rows = () => boardRows([{ ...payload, level: 1, sector: 2, minute }], [], minute, tx);
+    const rows = () => boardRows([{ ...payload, level: 1, sector: 2, minute, messages: 1 }], [], minute, tx);
     expect(rows()[0]!.place).toBe('Place 3'); // level 1, sector C
     names[3] = '  Room by the stairs ';
     expect(rows()[0]!.place).toBe('Room by the stairs');
-    expect(boardRows([{ ...payload, minute }], [], minute, tx)[0]!.place).toBe('place not given');
+    expect(boardRows([{ ...payload, minute, messages: 1 }], [], minute, tx)[0]!.place).toBe('place not given');
     expect(rows()[0]!.what).toBe('Medicine (2 people)'); // the codebook's words through the report catalogue
   });
 });
 
 describe('board requests', () => {
   it('keeps site NEEDs only, once per sender, code and place, at a real place or none', () => {
-    const requests = new Map<string, Need>();
+    const requests = new Map<string, Request>();
     expect(keepRequest(requests, heard({}))).toBe(true);
-    expect(keepRequest(requests, heard({ minute: minute + 5 }))).toBe(false); // a resend keeps its first minute
-    expect([...requests.values()][0]!.minute).toBe(minute);
+    // A resend keeps its first minute; so does a second resident with the same daily sender number, counted, never dropped.
+    expect(keepRequest(requests, heard({ minute: minute + 5 }))).toBe(false);
+    expect([...requests.values()][0]).toMatchObject({ minute, messages: 2 });
     expect(keepRequest(requests, heard({ payload: { level: 2, sector: 1 } }))).toBe(true);
     for (const no of [
       heard({ keySet: 'public', public: true }), heard({ keySet: 'family' }), heard({ type: TYPES.OK }), heard({ duplicate: true }),
@@ -44,7 +45,7 @@ describe('board requests', () => {
   });
 
   it('decodes a NEED sealed with the site key and lists it; a family NEED from the same words stays out', async () => {
-    const tx = boardText([]), gw = createGateway(tx), requests = new Map<string, Need>();
+    const tx = boardText([]), gw = createGateway(tx), requests = new Map<string, Request>();
     const code = readSite(`${SIX} 4`) as SiteCode;
     await gw.useKeys([await siteKeys(code)]);
     const pkt = (k: KeySet, nonce: number) => encode(k, { type: TYPES.NEED, minute, nonce, hops: 0, payload: { ...payload, level: 1, sector: 3 } });
@@ -64,10 +65,10 @@ describe('board rows', () => {
     heard({ type: TYPES.REPORT, keySet: 'public', public: true, minute: at, payload: { member, code: 0x14, level: 2, sector: 0, value: 0, ...o } });
 
   it('ranks requests most urgent first, then the longest waiting, flags stale reports and counts place 0 in the totals', () => {
-    const requests: Need[] = [
-      { member: 1, code: 0x22, value: 0, level: 1, sector: 0, minute: minute - 30 },
-      { member: 2, code: 0x10, value: 0, level: 0, sector: 0, minute: minute - 2 }, // Breath Count RED: first
-      { member: 4, code: 0x21, value: 1, level: 1, sector: 1, minute: minute - 50 },
+    const requests: Request[] = [
+      { member: 1, code: 0x22, value: 0, level: 1, sector: 0, minute: minute - 30, messages: 1 },
+      { member: 2, code: 0x10, value: 0, level: 0, sector: 0, minute: minute - 2, messages: 1 }, // Breath Count RED: first
+      { member: 4, code: 0x21, value: 1, level: 1, sector: 1, minute: minute - 50, messages: 2 },
     ];
     const reports = [report(5, minute - 90), report(6, minute - 1, { level: 0, sector: 0 }), report(7, minute - 1, { code: 0x15, value: 3 })];
     const rows = boardRows(requests, reports, minute, tx);
@@ -78,6 +79,7 @@ describe('board rows', () => {
     ]);
     expect(rows[0]).toMatchObject({ urgency: 'RED', place: 'place not given', detail: 'waiting 2 min (sent ' + rows[0]!.detail.split('(sent ')[1] });
     expect(rows[2]!.detail).toMatch(/^waiting 30 min .* · Place 1 · sender 1$/);
+    expect(rows[1]!.detail).toMatch(/ · sender 4 · 2 messages: sent again, or by another resident with the same sender number today$/);
     expect(rows.find((r) => r.what === 'Fan stopped or air hot' && r.kind === 'report')).toMatchObject({ stale: true, place: 'Place 5' });
     expect(rows.find((r) => r.what === 'Fan stopped or air hot' && r.kind === 'report')!.detail).toMatch(/^Place 5: 1 report from at least 1 sender, unconfirmed, 1 of 3 senders, last heard .* · STALE$/);
     expect(rows.filter((r) => r.kind === 'total').map((r) => r.detail)).toEqual([
@@ -89,7 +91,7 @@ describe('board rows', () => {
 
   it('writes the rows as CSV, each labelled LIVE, with no cell a spreadsheet would run', () => {
     const names = ['', '=HYPERLINK("x")'];
-    const text = csv(boardRows([{ member: 1, code: 0x20, value: 0, level: 1, sector: 0, minute }], [], minute, boardText(names)));
+    const text = csv(boardRows([{ member: 1, code: 0x20, value: 0, level: 1, sector: 0, minute, messages: 1 }], [], minute, boardText(names)));
     const [head, row] = text.trimEnd().split('\r\n');
     expect(head).toBe('"kind","what","place","detail","sent","label"');
     expect(row).toMatch(/^"request","Medicine","'=HYPERLINK\(""x""\)",".*","2026-12-04T20:00:00.000Z","LIVE"$/);
@@ -106,5 +108,17 @@ describe('board rows', () => {
     await gw.hear(await encode(fam, { type: TYPES.NEED, minute, nonce: 10, hops: 3, payload }), now);
     expect(gw.counts).toMatchObject({ unverified: 1, rejected: 1, heard: 0 });
     expect(boardRows([], gw.reports, minute, tx).map((r) => r.kind)).toEqual(['total']); // place 0: a total, never a row
+  });
+
+  it('lists no public HOLD WATER or ROUTE alert, in rows, totals or the CSV, until steward keys exist (D-10)', async () => {
+    const gw = createGateway(tx);
+    await gw.useKeys([]);
+    const pub = await publicKeys();
+    for (const [i, type] of [TYPES.HOLD_WATER, TYPES.ROUTE].entries()) {
+      await gw.hear(await encode(pub, { type, minute, nonce: 20 + i, hops: 3, payload: { ...payload, code: 0, level: 2, sector: 1 } }), now);
+    }
+    expect(gw.reports.length).toBe(2); // heard and counted as public packets
+    expect(boardRows([], gw.reports, minute, tx)).toEqual([]);
+    expect(csv(boardRows([], gw.reports, minute, tx))).not.toMatch(/Tunnel|Water/);
   });
 });

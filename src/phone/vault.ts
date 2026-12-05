@@ -10,6 +10,7 @@
 import { baseKeys, familyKeys, type KeySet } from '../core/packet/keys.ts';
 import { isIphoneWeb } from '../shared/platform.ts';
 import { app, inMemory, random, store, type StoreSpec } from './app.ts';
+import type { ProfileName } from './profile.ts';
 
 const DAY = 86_400_000, HOUR = 3_600_000;
 const BOTH = { hollow: true, shelter: true }, OFF = { hollow: false, shelter: false };
@@ -205,6 +206,12 @@ export async function setHighRisk(on: boolean) {
   app.setRelayMode('receive-only');
   app.keepLog = false; // also empties the log the app holds in memory
   for (const s of app.stores.values()) if (Number.isFinite(s.maxAgeMs) && s.maxAgeMs > 0) await remove(s);
+}
+
+/** A switch to another profile: every log the new one does not keep by default goes (rule 11: shelter mode keeps no
+ *  heard-packet log and no gap history), as high-risk mode removes them; settings stay. */
+export async function dropLogsFor(name: ProfileName) {
+  for (const s of app.stores.values()) if (!s.on[name] && Number.isFinite(s.maxAgeMs) && s.maxAgeMs > 0) await remove(s);
 }
 
 /** Removes everything STRATUM keeps on this phone by walking the registry; anything left under `stratum.` goes too.

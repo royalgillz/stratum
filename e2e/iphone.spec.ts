@@ -113,3 +113,22 @@ for (const [where, stub, both] of [['the Home Screen app', IPHONE_APP, true], ['
     else await expect(sheet.locator('#set-wipe')).not.toContainText('separate copies');
   });
 }
+
+// WebKit (Safari's engine; on Windows here, not yet tested on an iPhone) does not scroll a focused control clear of the
+// tab bar by itself: phone.ts does. Every control Tab reaches on Report is fully on screen, under the bars.
+test('Tab through Report: every focused control is clear of the tab bar and the top bars', async ({ page }) => {
+  await page.goto('/src/phone/#report', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('tab', { name: 'Report' }).focus();
+  for (let i = 0; i < 18; i++) {
+    await page.keyboard.press('Tab');
+    const where = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement;
+      if (!el || el.closest('.tabs, dialog, .banner, #statusLine') || el === document.body) return null;
+      const r = el.getBoundingClientRect(), pad = getComputedStyle(document.documentElement);
+      return { what: `${el.tagName} ${el.textContent!.trim().slice(0, 30)}`, top: r.top, bottom: r.bottom, min: parseFloat(pad.scrollPaddingTop) - 8, max: innerHeight - parseFloat(pad.scrollPaddingBottom) + 8 };
+    });
+    if (!where) continue;
+    expect(where.top, `${where.what} below the top bars`).toBeGreaterThanOrEqual(where.min - 1);
+    expect(where.bottom, `${where.what} above the tab bar`).toBeLessThanOrEqual(where.max + 1);
+  }
+});

@@ -47,6 +47,7 @@ export default {
   needsNone: 'No requests heard yet.',
   needsNoSite: 'Create a site code, or type one, to hear requests sent to staff.',
   needRow: 'waiting {n} min (sent {when}) · {place} · sender {member}',
+  needMessages: '{n} messages: sent again, or by another resident with the same sender number today',
   reportsTitle: 'Reports heard',
   reportsWhy: 'Public reports: anyone can send one, so a claim counts as confirmed only at 3 different senders.',
   reportsNone: 'No reports heard yet.',
@@ -69,13 +70,13 @@ export default {
   'trainer.s3': 'Write the six words on paper, as a family would. Anyone who sees them can read and send the family\'s messages: keep the paper safe, and do not photograph it.',
   'trainer.s4': 'On phone B, open {family}. Under "{joinTitle}", type the six words from the paper, then tap "{join}".',
   'trainer.s5': 'On phone B, open {report}, tap "{ok}", then "{send}". If it asks where you are, choose a place first.',
-  'trainer.s6': 'On phone A, open {family} and read the family board: phone B\'s message is there, marked SIMULATED because it came through this page, not by sound.',
+  'trainer.s6': 'On phone A, open {family} and read the family board: phone B\'s message is there, marked "simulated, not heard" because it came through this page, not by sound.',
   'trainer.s7': 'Before a checkpoint or a phone search, tap "{leave}" on each phone\'s {family} tab. The phone forgets the keys and the words; the words on paper join it again later.',
   'trainer.s8': 'Done. To practise again, tap "{again}": both phones start empty, with nothing kept from this round.',
   // The picture guide for residents (src/guide.mjs writes it at release, one per language): a caption per picture.
   // {family} and the rest are the phone's own words for what to tap.
   'guide.title': 'STRATUM: picture guide',
-  'guide.intro': 'How to use STRATUM in a shelter, one step per picture. In these pictures the messages passed through a practice page, so they are marked SIMULATED; on real phones they travel by sound.',
+  'guide.intro': 'How to use STRATUM in a shelter, one step per picture. In these pictures the messages passed through a practice page, so they are marked "simulated, not heard"; on real phones they travel by sound.',
   'guide.open': 'Open STRATUM. It works without a phone network, and it asks for no name, phone number or account.',
   'guide.create': 'One person opens {family} and taps "{create}". Six family words appear: they are the family\'s key.',
   'guide.paper': 'Write the six words on paper and share them only face to face, never by sound or in a message. Anyone who finds the paper can read and send the family\'s messages: keep it hidden, and destroy it once everyone knows the words.',

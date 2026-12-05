@@ -134,6 +134,7 @@ export function holdToSend(btn: HTMLButtonElement, say: (text: string) => void) 
   let down = 0, held = false, armed = false, sent = false;
   const reset = () => { held = armed = sent = false; btn.classList.remove('holding', 'armed'); };
   const stop = () => { down = 0; btn.classList.remove('holding'); };
+  btn.classList.add('held-send'); // shell.css: the hold bar, the armed ring, no callout
   btn.addEventListener('contextmenu', (e) => { if (app.highRisk) e.preventDefault(); }); // a long press is the send, not a menu
   btn.addEventListener('pointerdown', () => {
     down = performance.now();

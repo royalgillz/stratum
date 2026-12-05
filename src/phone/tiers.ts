@@ -36,6 +36,7 @@ const replayVars = () => ({
   over500: c.over500, hours: a.comparedHours, compared: a.clipsCompared, falseShare: (100 * a.falseAlarmShare).toFixed(1),
   falsePerHour: a.falseEntriesPerHour, missShare: (100 * a.missShare).toFixed(1),
 });
-export const replaySummary = () => t('listen.replay.summary', replayVars());
-export const replayText = () => t('listen.replay.text', replayVars());
+/** `label`: REPLAY, or shelter mode's plain words for it (app.labelText, D-03). */
+export const replaySummary = (label = 'REPLAY') => t('listen.replay.summary', { ...replayVars(), label });
+export const replayText = (label = 'REPLAY') => t('listen.replay.text', { ...replayVars(), label });
 export const replayDetails = () => t('listen.replay.details', replayVars());

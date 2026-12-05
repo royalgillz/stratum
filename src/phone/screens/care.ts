@@ -42,12 +42,12 @@ export function counted(tapsMs: number[], elapsedMs: number): { breaths: number;
   return gaps.some((g) => g > GAP_FACTOR * median) ? { breaths, ignored, why: 'gap' } : { breaths, ignored };
 }
 
-/** The counter-only result card (HTML): "38 breaths in 60 s. Compare with your chart.", grey, with no label chip; a
+/** The counter-only result card (HTML): "38 breaths in 60 s · LIVE. Compare with your chart.", grey, with the label in words (no chip); a
  *  count that is not valid shows no number at all. */
 export function countCard(c: ReturnType<typeof counted>) {
   const [word, action] = c.why
     ? [t('care.invalid'), `${t(`care.why.${c.why}`)} ${t('care.missed')}`]
-    : [c.breaths === 1 ? t('care.resultOne') : t('care.result', { n: c.breaths }), `${t('care.compare')}${c.ignored ? ` ${t('care.ignored', { n: c.ignored })}` : ''}`];
+    : [`${c.breaths === 1 ? t('care.resultOne') : t('care.result', { n: c.breaths })} · ${app.labelText('LIVE')}`, `${t('care.compare')}${c.ignored ? ` ${t('care.ignored', { n: c.ignored })}` : ''}`];
   return `<div class="tiercard"><p class="tc-word">${esc(word)}</p><p class="tc-action">${esc(action)}</p></div>`;
 }
 
@@ -65,7 +65,7 @@ export function mountCare(root: HTMLElement) {
     <h3>${t('care.countTitle')}</h3>
     <p class="instr">${t('care.how')}</p>
     <div id="countBar" class="countbar">
-      <p class="count"><span id="left">${t('care.left', { n: 60 })}</span> · <span id="taps">${t('care.breaths', { n: 0 })}</span> · LIVE</p>
+      <p class="count"><span id="left">${t('care.left', { n: 60 })}</span> · <span id="taps">${t('care.breaths', { n: 0 })}</span> · ${esc(app.labelText('LIVE'))}</p>
       <button id="start">${t('care.start')}</button>
       <button id="stop" hidden>${t('care.stop')}</button>
     </div>
@@ -156,13 +156,13 @@ export function mountCare(root: HTMLElement) {
       start.hidden = false;
       announce.textContent = ''; // no stale "10 seconds left" left in the page
     };
-    const finish = () => {
+    const finish = (auto = true) => { // the timer's end, unless Stop was tapped
       stopCount();
       start.textContent = t('care.again');
       const c = counted(taps, performance.now() - t0);
       result.innerHTML = countCard(c);
       result.hidden = false;
-      void playClip(c.why ? CARE_CLIPS.invalid : CARE_CLIPS.valid);
+      void playClip(c.why ? CARE_CLIPS.invalid : CARE_CLIPS.valid, { auto }); // by itself at the timer's end: rule 10
       rhythm(COUNT_BUZZ); // the alert cue map: a buzz, or the tone where the phone cannot buzz and Alert sound is on
       result.focus(); // the focused tap target is hidden: the card is read out once, from focus
     };
@@ -171,7 +171,7 @@ export function mountCare(root: HTMLElement) {
       $('#taps', root).textContent = taps.length === 1 ? t('care.breath') : t('care.breaths', { n: taps.length });
       $('#ringN', root).textContent = String(taps.length);
     };
-    stop.onclick = finish;
+    stop.onclick = () => finish(false);
     const timer = setInterval(tick, 200);
     tick();
   };

@@ -60,13 +60,22 @@ test.describe('Care tab: Breath Count', () => {
     await expect(page.locator('#announce')).toHaveText('50 seconds left');
     await page.clock.runFor(3000); // 47 s left: still the 10 s announcement, not one per second
     await expect(page.locator('#announce')).toHaveText('50 seconds left');
-    // Sticky: scrolled to the end, the time and Stop are still on screen, below the banner, beside each other.
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    const bar = (await page.locator('#countBar').boundingBox())!, stop = (await page.getByRole('button', { name: 'Stop' }).boundingBox())!;
-    expect(bar.y).toBeGreaterThanOrEqual(0);
-    expect(stop.y + stop.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-    await expect(page.getByRole('button', { name: 'Stop' })).toBeInViewport();
-    await expect(page.locator('#left')).toBeInViewport();
+    // The tap target is never under the bar: its centre takes a tap.
+    expect(await tap.evaluate((b) => {
+      b.scrollIntoView({ block: 'center' });
+      const r = b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(true);
+    if (page.viewportSize()!.height > 500) {
+      // Sticky: scrolled to the end, the time and Stop are still on screen, below the banner, beside each other. On a
+      // short screen (200% zoom) the bar scrolls with the page instead, so it never covers the tap target.
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      const bar = (await page.locator('#countBar').boundingBox())!, stop = (await page.getByRole('button', { name: 'Stop' }).boundingBox())!;
+      expect(bar.y).toBeGreaterThanOrEqual(0);
+      expect(stop.y + stop.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+      await expect(page.getByRole('button', { name: 'Stop' })).toBeInViewport();
+      await expect(page.locator('#left')).toBeInViewport();
+    } else await expect(page.locator('#countBar')).toHaveCSS('position', 'static');
     await expectSoundLayout(page);
     // Stopped early: not valid, and no number to misread.
     await page.getByRole('button', { name: 'Stop' }).click();
@@ -80,9 +89,10 @@ test.describe('Care tab: Breath Count', () => {
   test('a full live count gives the counter-only output, the same for every count: a number to compare with your chart', async ({ page }) => {
     await count(page, 45, 1300); // fast for a two-year-old on the chart, but a live count is never classified
     const result = page.locator('#result');
-    await expect(result.locator('.tc-word')).toHaveText('45 breaths in 60 s');
+    await expect(result.locator('.tc-word')).toHaveText('45 breaths in 60 s · LIVE');
     await expect(result.locator('.tc-action')).toHaveText('Compare with your chart.');
-    await expect(result).not.toContainText(/AMBER|RED|GREEN|fast|medicine|LIVE|SIMULATED/);
+    await expect(result).not.toContainText(/AMBER|RED|GREEN|fast|medicine|SIMULATED/);
+    await expect(result.locator('.chip')).toHaveCount(0); // the label in words, never a chip that reads as a tier
     await expect(result.locator('[data-tier]')).toHaveCount(0); // no tier colour
     await expect(result).toBeFocused();
     await expect(page.getByRole('button', { name: 'Request medicine' })).toBeHidden();
@@ -160,11 +170,13 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.locator('#ana')).toBeHidden();
     await expect(page.getByRole('button', { name: "Try Ana's count (fictional)" })).toHaveCount(0);
     await expect(page.locator('#screen-care')).not.toContainText(/Ana|SIMULATED|Medicine/, { useInnerText: true });
+    await expect(page.locator('.count')).toContainText('· measured on this phone'); // the label in plain words (D-03)
     await expectSoundLayout(page);
   });
 }
 
 test('while this phone passes on a message during a count, the time and Stop stay clear of the status line', async ({ page }) => {
+  test.skip(page.viewportSize()!.height <= 500, 'a short screen scrolls the count bar with the page, so it never covers the tap target (care.css)');
   await page.addInitScript(() => {
     const add = EventTarget.prototype.addEventListener;
     EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: [EventListenerOrEventListenerObject | null, (boolean | AddEventListenerOptions)?]) {
@@ -228,7 +240,7 @@ test.describe('on a phone that cannot buzz (every iPhone browser)', () => {
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await expect(page.locator('#screen-care .threat')).toHaveText('Counting makes no sound and sends nothing.');
     await count(page, 45, 1300);
-    await expect(page.locator('#result .tc-word')).toHaveText('45 breaths in 60 s');
+    await expect(page.locator('#result .tc-word')).toHaveText('45 breaths in 60 s · LIVE');
     expect(await cues(page)).toEqual([]);
   });
 
@@ -239,7 +251,7 @@ test.describe('on a phone that cannot buzz (every iPhone browser)', () => {
     await expect(page.locator('#screen-care .threat')).toHaveText('Counting sends nothing. Alert sound is on, so the end of the count plays two short tones.');
     await expectSoundLayout(page);
     await count(page, 45, 1300);
-    await expect(page.locator('#result .tc-word')).toHaveText('45 breaths in 60 s');
+    await expect(page.locator('#result .tc-word')).toHaveText('45 breaths in 60 s · LIVE');
     await expect.poll(() => cues(page)).toEqual([[300, 200, 300]]);
   });
 });

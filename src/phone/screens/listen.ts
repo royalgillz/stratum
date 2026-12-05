@@ -161,8 +161,8 @@ export function mountListen(root: HTMLElement) {
       <div class="row"><button id="markBtn">${t('listen.research.mark')}</button><button id="researchSave">${t('listen.research.save')}</button></div>
       <p id="marked" role="status"></p>
     </section>
-    <p id="replay" class="muted">${esc(replaySummary())}</p>
-    <details id="replayMore"><summary>${t('listen.replay.more')}</summary><p class="muted">${esc(replayText())}</p><p class="muted">${esc(replayDetails())} <span id="replayNote"></span></p></details>
+    <p id="replay" class="muted">${esc(replaySummary(app.labelText('REPLAY')))}</p>
+    <details id="replayMore"><summary>${t('listen.replay.more')}</summary><p class="muted">${esc(replayText(app.labelText('REPLAY')))}</p><p class="muted">${esc(replayDetails())} <span id="replayNote"></span></p></details>
     <details id="wordsMore"><summary>${t('listen.words.title')}</summary><p id="wordsBody" class="muted"></p></details>
     <p id="micinfo" class="muted"></p>
     <details id="gapMore"><summary>${t('listen.log.title')}</summary>
@@ -237,7 +237,7 @@ export function mountListen(root: HTMLElement) {
     said = s.probing ? (s.ended ? 'not' : 'looking') : s.m.heard ? 'heard' : 'not';
     if (!s.probing && s.lost) { lostAt = now / 1000; checkOff(); }
     const m = heardNow?.heard ? heardNow : null, config: MainsConfig | null = s.probing ? null : s.config;
-    put(dev, m ? t('listen.mains.detail', { h: m.config.h, f0: m.config.f0, snr: m.snrDb.toFixed(0), label: m.label }) : '');
+    put(dev, m ? t('listen.mains.detail', { h: m.config.h, f0: m.config.f0, snr: m.snrDb.toFixed(0), label: app.labelText(m.label) }) : '');
     dev.classList.add('words'); // a sentence with its numbers, not the tier card's reading
     research.log(now, said === 'heard' ? 'heard' : said === 'not' ? 'not heard' : 'looking', { hz: m?.hz, snrDb: m?.snrDb, config, charging });
     draw();
@@ -260,7 +260,7 @@ export function mountListen(root: HTMLElement) {
     put($('#chipRelay', root), t(app.relaying ? 'listen.chip.relayOn' : 'listen.chip.relayOff'));
     const rc = $('#relayCount', root);
     rc.hidden = !app.relaying;
-    put(rc, !app.listening ? t('listen.relayIdle') : t(relayed === 1 ? 'listen.relayedOne' : 'listen.relayed', { n: relayed, label: app.heardLabel }));
+    put(rc, !app.listening ? t('listen.relayIdle') : t(relayed === 1 ? 'listen.relayedOne' : 'listen.relayed', { n: relayed, label: app.labelText(app.heardLabel) }));
   };
 
   /** The level's cut odds now: at the tier heard, or at AMBER (the next strain) otherwise. */
@@ -277,11 +277,11 @@ export function mountListen(root: HTMLElement) {
     const o = oddsNow(), { word, dots } = yourLevel(hum, o, fan, !!need && Date.now() - need.at < 30 * 60_000);
     box.dataset.level = word;
     put($('#levelWord', root), t(`listen.level.${word}`));
-    const humWhat = hum === 'IDLE' ? t('listen.row.humOff') : hum === 'PAUSED' ? t('listen.row.humPaused') : hum === 'CALIBRATING' ? t('listen.row.humCal') : `${tierWord(hum)} · ${reading?.label ?? 'LIVE'}`;
+    const humWhat = hum === 'IDLE' ? t('listen.row.humOff') : hum === 'PAUSED' ? t('listen.row.humPaused') : hum === 'CALIBRATING' ? t('listen.row.humCal') : `${tierWord(hum)} · ${app.labelText(reading?.label ?? 'LIVE')}`;
     const text = [
       t('listen.row.hum', { what: humWhat }),
       t('listen.row.odds', { what: !o ? t('listen.row.oddsPlace') : o.events === 0 ? t('listen.row.oddsNone', { level: o.level }) : t('listen.row.oddsSome', { level: o.level, p: Math.round(o.p * 100), tier: o.at, label: o.label }) }),
-      t('listen.row.fan', { what: fan ? t(`listen.row.fan${fan}`) : t('listen.row.fanOff') }),
+      t('listen.row.fan', { what: fan ? t(`listen.row.fan${fan}`, { label: app.labelText('LIVE') }) : t('listen.row.fanOff') }),
       t('listen.row.family', { what: need ? t('listen.row.familyNeed', { who: need.who, time: time(need.at) }) : t('listen.row.familyNone') }),
     ];
     ROWS.forEach((r, i) => {
@@ -297,7 +297,7 @@ export function mountListen(root: HTMLElement) {
     tierEl.classList.add('idle'); // a sentence, never an alarm-sized word
     if (app.listening) {
       put(tierEl, hum === 'PAUSED' ? t('listen.word.PAUSED') : said === 'heard' && heardNow?.heard
-        ? t('listen.mains.heard', { hz: heardNow.hz.toFixed(2), label: heardNow.label }) : t(said === 'not' ? 'listen.state.NO_HUM' : 'listen.mains.looking'));
+        ? t('listen.mains.heard', { hz: heardNow.hz.toFixed(2), label: app.labelText(heardNow.label) }) : t(said === 'not' ? 'listen.state.NO_HUM' : 'listen.mains.looking'));
     }
     put($('#state', root), t('listen.mains.note'));
     $('#state', root).classList.add('note'); // a standing note, smaller than what is heard
@@ -357,7 +357,7 @@ export function mountListen(root: HTMLElement) {
     }
     const o = Number(app.place.level) && r.tier !== 'GREEN' ? shared.line(Number(app.place.level), r.tier as 'AMBER' | 'RED') : '';
     const r2 = shared.reports();
-    why = t('listen.why', { time: time(Date.now()), what: [devText(r.deviationMHz!, r.label), o, t('listen.reports', { ...r2, label: app.heardLabel })].filter(Boolean).join('; ') });
+    why = t('listen.why', { time: time(Date.now()), what: [devText(r.deviationMHz!, app.labelText(r.label)), o, t('listen.reports', { ...r2, label: app.labelText(app.heardLabel) })].filter(Boolean).join('; ') });
   };
 
   app.on('reading', (r: Reading) => {
@@ -371,7 +371,7 @@ export function mountListen(root: HTMLElement) {
     points.push({ at: Date.now(), mHz: r.tier ? r.deviationMHz ?? null : null });
     while (points.length && Date.now() - points[0].at > STRIP_S * 1000) points.shift();
     if (r.tier && r.tier !== prev) enter(r);
-    put(dev, r.tier ? devText(r.deviationMHz!, r.label) : hum === 'CALIBRATING' ? '' : t('listen.failsClosed'));
+    put(dev, r.tier ? devText(r.deviationMHz!, app.labelText(r.label)) : hum === 'CALIBRATING' ? '' : t('listen.failsClosed'));
     dev.classList.toggle('words', !r.tier); // a sentence, not a reading: not in the reading's mono face
     draw();
   });
@@ -461,7 +461,7 @@ export function mountListen(root: HTMLElement) {
   const fanLog: string[] = [];
   app.on('fan', (r: FanReading) => {
     if (fanEl.className !== r.state) fanEl.className = r.state;
-    put(fanEl, `${t(`listen.fan.${r.state}`)} · ${r.label}`);
+    put(fanEl, `${t(`listen.fan.${r.state}`)} · ${app.labelText(r.label)}`);
     if (fan !== r.state) { fan = r.state; level(); }
     fanLog.push([new Date().toISOString(), r.t.toFixed(2), r.levelDb.toFixed(1), r.baselineDb.toFixed(1), r.floorDb.toFixed(1), r.runningDb?.toFixed(1) ?? '', r.steady, r.state].join(','));
     if (fanLog.length > FAN_LOG_MAX) fanLog.shift();
@@ -487,7 +487,7 @@ export function mountListen(root: HTMLElement) {
     put($('#listenTitle', root), t(mains ? 'listen.mains.title' : 'listen.title'));
     $('#intro', root).innerHTML = t(mains ? 'listen.mains.intro' : 'listen.intro');
     $('#wordsBody', root).innerHTML = t(mains ? 'listen.mains.words' : 'listen.words.body');
-    put($('#replayNote', root), t(mains ? 'listen.replay.mains' : 'listen.replay.hollow'));
+    put($('#replayNote', root), t(mains ? 'listen.replay.mains' : 'listen.replay.hollow', { label: app.labelText('REPLAY') }));
     if (mains) watchCharger();
     said = heardNow = null;
     if (mains && app.listening) { said = 'looking'; monitor.start(); }
