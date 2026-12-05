@@ -3,7 +3,7 @@
 /* Read aloud and Seen stay together on one row, at the end of the alert's row, or on a row of their own once it is too
    narrow. Never one above the other: the banner sticks to the top, so a second row could end up under the tab bar. */
 .banner-acts { display: flex; flex: 0 1 auto; min-width: 0; gap: var(--space-1); margin-inline-start: auto; }
-.banner-acts button { margin: var(--space-1) 0; }
+.banner-acts button { margin: 0; } /* the banner's padding spaces them: a wrapped row of buttons costs no more height than it must */
 .banner-acts .readbtn { flex: none; }
 /* 200% zoom: Seen gives up its wider minimum (shell.css) so both fit; a long word in it wraps. */
 @media (max-width: 299px) { .banner-acts #seenBtn { min-width: 44px; } }
