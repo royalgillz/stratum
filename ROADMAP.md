@@ -33,14 +33,19 @@ labelled fictional.
   District 7 are meant to play their hum in Silent mode. The browser tests also run in WebKit at iPhone and iPad
   sizes. Still to run on an iPhone: run sheet Part P (Safari, the Home Screen app, sounds in Silent mode, VoiceOver).
   Not yet tested on an iPhone.
-- **Shelter mode and the staff board.** A neutral mode for real places, set up before the next cut and ending with a
-  test message heard by a second phone; places the site names; a power line monitor that reports what it hears on
-  50 or 60 Hz mains, with no warnings until a field test shows they hold; languages, Ukrainian first, shipped only
-  after a native speaker's review; an icon and a recorded voice on every alert; a staff board on a laptop (ranked
-  requests, stale flags, CSV export); a 10-minute offline trainer demo.
-- **District 7 you can check.** A Map | 3D switch (an isometric view of the same simulated state, drawn with no new
-  dependency; the 2D map stays the default and the accessible source of truth), Verify and Tamper buttons that check
-  the ledger's hash chain on screen, a packet inspector, and "announced beside measured" cards.
+- **Shelter mode and the staff board.** Done (2026-12-05): a mode for real places, chosen at first open, with setup
+  "Before the next cut" ending on a test with a second phone; plain words in place of the source chips; places the site
+  names; a site code so a resident can send a need to staff, to the family or both; high-risk mode; no public alerts
+  until trusted senders can sign them; a power line monitor on 50 or 60 Hz mains that reports what it hears and never
+  warns; an icon and Read aloud on every alert; a staff board on a laptop (ranked requests, stale flags, CSV export);
+  a 10-minute offline trainer demo; a field build, a release zip and a partner pack. Still to come: Ukrainian, after a
+  native speaker's review; recorded voice clips in place of the placeholder tone; the power line monitor beside a
+  reference meter on phones; run sheet Part Q on the Fold 7 and an iPhone. Not yet tested on a device or an iPhone.
+- **District 7 you can check.** Done (2026-12-05): a Map | 3D switch (an isometric view of the same simulated state,
+  drawn with no new dependency; the 2D map stays the default and the accessible source of truth), Verify and Tamper
+  buttons that check a copy of the ledger's hash chain on screen, a receipt for the digest sent by sound, a packet
+  inspector, "Directorate says" beside measured cards, and a script that checks a ledger file with Node alone. Still
+  to come: a ledger export from the page, and the 3D view on the Fold 7's screens.
 
 ## Next
 
@@ -67,8 +72,9 @@ labelled fictional.
   pattern, paper for when phones die, "RED in about N min" only when the data supports it, fair-share depth in
   District 7, a shared terminal for people without a phone, and a one-time ration ticket.
 - **More hops on real devices.** A third phone hearing a relayed copy, then a field test in a real tunnel or basement.
-- **Tests with the people it is for.** Deaf, blind, low-vision and non-reading users on real phones, and an outside
-  security review of the packet format before any pilot.
+- **Tests with the people it is for.** Deaf, blind, low-vision and non-reading users on real phones, an outside WCAG
+  2.1 AA audit after the [self-audit](docs/accessibility-audit.md), and an outside security review of the packet
+  format before any pilot.
 
 ## Not planned
 

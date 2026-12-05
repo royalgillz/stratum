@@ -2,6 +2,73 @@
 
 What changed in STRATUM, newest first. Live site: https://stratum-nine-swart.vercel.app
 
+## 2026-12-05: Shelter mode and the staff board
+
+STRATUM now has a mode for a real place, a board for shelter staff and a practice page for training. All of it is
+tested in browsers only: not yet tested on a device and not yet tested on an iPhone. The run sheet for both is
+[Part Q](rung-test.md). Every decision below was answered by the maker (D-31 on Dec 3; D-02, D-03, D-10, D-11, D-12,
+D-18, D-19, D-25 (a) and D-26 on Dec 4, each recommendation accepted); none is a default.
+
+- **Two modes.** The first open asks "Set up for a real place" or "Try the Hollow demo" (D-02); Settings switches
+  between them. The field build, made for partners to host, has shelter mode only and leaves the demo, District 7 and
+  judge mode out (D-18). Shelter mode shows the same rule as the Hollow's LIVE, REPLAY and SIMULATED chips in plain
+  words, such as "measured on this phone" (D-03), and has four tabs: Family, Report, Listen and Care.
+- **Before the next cut.** A setup flow walks through joining the site, the family words, a meeting place, what to
+  know before relying on the app, alerts, an optional PIN and a test with a second phone. Every step can be skipped,
+  and Settings runs it again.
+- **Places are optional.** A report can say "Place not given". In shelter mode places have names: the site's, typed by
+  staff, and the family's own.
+- **The site code** (D-25 (a)). Staff make a site code on the board: six words, or their numbers, with the number of
+  places. A phone that joins can send a need to the family, to shelter staff or to both. Staff read only what is sent
+  to them. Anyone with the site code can read those requests and send false ones, and both screens say so. **Use
+  another site code** replaces a code that may have leaked.
+- **High-risk mode** (D-26), offered in setup and in Settings: receive only, no logs, and every send, the Family
+  replies and Care's request included, needs a 1 s hold or a second press.
+- **No public alerts in shelter mode** (D-10): the phone and the board show no public HOLD WATER or ROUTE alert until
+  trusted senders can sign them. Report in shelter mode offers OK, the replies and each need and problem.
+- **A neutral name and icon** (D-19), in the field build only, once the app is added to the Home Screen again. The
+  field build is checked for any of the Hollow's story words before it ships.
+- **The family words as numbers.** The six words also show as six numbers, for a phone where typing the words is
+  hard, and a family can join by words, numbers or both, in any script's digits (D-11). The phone reads the same code
+  in Spanish words but does not offer Spanish yet.
+- **Languages.** Settings has a Language section. It offers English only until a translation has been reviewed by a
+  native speaker (D-12); the Ukrainian, Arabic and Spanish files exist and are empty. Pages laid out right to left
+  mirror, and names and times keep their order there. Every phone string now comes from one string layer (English
+  unchanged).
+- **The power line monitor.** In shelter mode Listen looks for the mains hum, 50 or 60 Hz, and says "Power line heard:
+  50.01 Hz" with how it was measured, or "I can't hear the power line". It is research only and never warns, until a test beside a reference
+  meter. Where the browser says the phone stopped charging as the hum went, it asks whether the power looks off and
+  prefills a "Power cut here" report to check and send. Research mode (off by default) keeps a per-second log with
+  marks for 30 days at most, saved as a CSV.
+- **Care in shelter mode** is the breath counter alone. Each step can play a clip, once recorded clips are bundled;
+  today's are a short placeholder tone.
+- **Alerts you can hear.** Alerts carry icons, a **Read aloud** button and a Voice section in Settings. The phone's own
+  voice (off unless turned on) can read an alert, and setup asks whether a spoken alert may start by itself.
+- **Messages show their picture.** Each message shows its codebook picture, and a report at place 0 reads "Place not
+  given".
+- **The staff board** (`/src/board/`): the site code as words and numbers, each place named, site requests ranked
+  most urgent first, public reports counted with their one-source and STALE flags, "2 messages" on a row heard twice,
+  and the lists saved as a CSV labelled LIVE. It keeps nothing in the browser. Its Listen now opens the microphone.
+- **The trainer demo** (`/src/board/trainer.html`): two phones side by side and an eight-step script for a 10-minute
+  practice. Messages pass inside the page, marked "simulated, not heard"; nothing is played or kept.
+- **For partners.** A release zip to host on the partner's own server, the [partner pack](partner-pack/README.md)
+  (data flow, retention table, DPIA template, lawful-basis notes, do-no-harm checklist, harm report, incident
+  procedure, notice template, hosting), an English picture guide and [shelter-mode.md](shelter-mode.md).
+- **District 7 you can check.** A **Map | 3D** switch draws the same moment in 3D from four fixed views (Turn left and
+  Turn right, Q and E, or a drag); the map stays the default and the record. **Verify**, **Tamper one entry** and
+  **Reset** check a copy of the shown rule's ledger, and a receipt shows once the digest has played by sound. Case
+  cards set "Directorate says" beside what was measured, a packet inspector splits each heard packet into its fields and says what a listener without the words can read, and
+  a report with no place given counts in its claim's total line. `node scripts/verify-ledger.mjs` checks a ledger file
+  with Node alone. At 1366 x 768 the control bar stays on one row while the week plays.
+- **At 200% zoom** on a phone, a long alert banner lets its first lines scroll away so **Read aloud** and **Seen** stay
+  above the tab bar.
+- **Corrected.** An earlier entry said phones would switch to sending packet v4 once most of them can read it. They
+  switch only after a v4 retest on devices and the maker's explicit yes, and that entry now says so.
+- **For contributors.** CI runs the full ten-project end-to-end suite and the evidence check on every `wave*/all`
+  push (D-31). New: `npm run build:field`, `npm run release:zip`, the `?lang=pseudo` and `?lang=pseudo-rtl` seams, a
+  translator file from `node scripts/strings.mjs`, and an [accessibility self-audit](accessibility-audit.md) against
+  WCAG 2.1 AA with a draft EN 301 549 statement.
+
 ## 2026-12-03: iPhone
 
 The phone app is now meant to work on an iPhone or iPad: in Safari, and as the Home Screen app (Safari, Share, Add to
@@ -71,7 +138,7 @@ None of this is tested on a device yet; the run sheet for it is [Part O](rung-te
 - **Odds** (the tab was called Ledger): six level rows with a bar and a percentage, your level tinted, AMBER or RED to choose, and the reports heard with Worse, Better or Cleared and "not re-heard for 12 min".
 - **Breath Count is a counter.** Every live count gives only "38 breaths in 60 s. Compare with your chart.", with no colour and no advice, on a count ring with the timer and Stop held at the top. The WHO chart's colours appear only on "Try Ana's count (fictional)", a scripted count labelled SIMULATED (D-16, default, reversible); its medicine request says who gets it before the button and plays the plain Medicine request out loud, with no count or colour.
 - **Times in your language.** Times on the phone follow the app's language setting, and every phone string sits in one catalogue per screen, ready for translation.
-- **The packet, explained.** A new [packet anatomy page](packet.md) walks through all 25 bytes with a worked example. Packet version 4 is designed, not built: AES-CTR with an 8-byte HMAC, the type inside the encryption, day keys that roll forward, a slower key derivation and eight words for new families; phones switch to sending it only once most of them can read it (D-06, default, reversible). The device bench page that will set its key-derivation cost runs on the phone itself (results pending).
+- **The packet, explained.** A new [packet anatomy page](packet.md) walks through all 25 bytes with a worked example. Packet version 4 is designed, not built: AES-CTR with an 8-byte HMAC, the type inside the encryption, day keys that roll forward, a slower key derivation and eight words for new families; phones switch to sending it only after a v4 retest on devices and the maker's explicit yes (D-06). The device bench page that will set its key-derivation cost runs on the phone itself (results pending).
 - **District 7's gateway says why.** Each packet heard is listed as authenticated (family) or unverified (public), each reject with its reason, requests ranked most urgent first with how long each has waited, and reports counted by senders per day, with "1 of 3 senders", a one-source flag, and STALE ("last heard 11:02", "at least 2") after 60 minutes with nothing newer. A tapped reply is logged, not added to the board, and a place off the map is rejected.
 - **Passing on, rate-limited.** A phone or a District 7 node passes on at most 5 public or unknown messages a minute, and a grid alert is passed on like any public message, whatever the phone's own hum reading. In District 7 every relay is a stranger's phone, so this slows family messages too: messages delivered within 60 min, seven-day week, STRATUM fell from 48% to 36%, mean hours until status known rose from 2.2 to 2.6, and the 30-day figure fell from 0.88 to 0.85 (SIMULATED, 20 seeds). No parameter was tuned to win the old figures back.
 

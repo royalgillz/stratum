@@ -118,6 +118,24 @@ tested on a device".
 | Breath Count's counter-only card on a live count | L1 | Not tested on a device |
 | The heard-packet log CSV after the K4 run | O9 (FT-26) | Not tested on a device |
 
+## Not tested on a device yet: wave 4 (Dec 5 2026)
+
+Everything below shipped in wave 4 and passes in browsers only. Until the founder's runs (FT-39a and FT-39b, run sheet
+Part Q) are recorded here, each is "not tested on a device", and every iPhone line is not yet tested on an iPhone.
+
+| Check | Run sheet | Result |
+| --- | --- | --- |
+| District 7's 3D view on the Fold 7's cover and inner screens: fits, turns, Map comes back | Q1 (FT-39a) | Not tested on a device |
+| Setup "Before the next cut" on one phone, every step skipped, then run again from Settings | Q2 (FT-39a) | Not tested on a device |
+| "Power line heard" near a charger, and "Power looks off" after unplugging (research log CSV) | Q3 (FT-39a) | Not tested on a device |
+| A placeholder clip, then a send, heard by the laptop at 1 m | Q4 (FT-39a) | Not tested on a device |
+| Setup end to end on two phones: joining a site by words and by numbers, a family, the second-phone test | Q5 (FT-39b) | Not tested on a device |
+| A site request on the staff board at its place, the family copy only on the family phone, the forgeability line on both screens | Q6 (FT-39b) | Not tested on a device |
+| High-risk mode: a short press arms, a 1 s hold sends, no log kept | Q7 (FT-39b) | Not tested on a device |
+| A clip and Read aloud on the iPhone (Home Screen app) with Silent on and off, listening on | Q8 (FT-39b) | Not yet tested on an iPhone |
+| The power line monitor beside a reference meter on 3 or more phones | FT-10 | Not tested on a device |
+| The neutral name and icon after adding the field build to the Home Screen | none yet | Not tested on a device |
+
 ## iPhone: not tested on a device yet (wave 3i, Dec 3 2026)
 
 Since wave 3i the phone app is meant to run on an iPhone in two ways: in a Safari tab, and as the Home Screen app

@@ -53,7 +53,7 @@ phones' keys for the site are made from it with their own label, so they never e
 same words.
 
 **Anyone who has the site code can read the requests sent to staff, and can send a false one.** The board says so
-beside the code, and the phone must say so where it joins a site. To replace a code that may have leaked, choose **Use
+beside the code, and the phone says so where it joins a site and where it sends to staff. To replace a code that may have leaked, choose **Use
 another site code** on the board and give the new code out in person (the [incident
 procedure](partner-pack/incident-procedure.md)).
 
@@ -69,13 +69,17 @@ offline once the app has been opened.
 
 | Part | Status |
 | --- | --- |
-| The shelter profile above, chosen with `?profile=shelter` | Built |
+| The shelter profile above, chosen at first open (or with `?profile=shelter`), and setup "Before the next cut" | Built (not yet tested on a device) |
 | The field build and the release zip | Built |
 | The staff board and the site code on the board | Built |
 | The trainer demo | Built |
-| The [partner pack](partner-pack/README.md) | Templates written; no partner has used them yet |
+| The [partner pack](partner-pack/README.md) and the English picture guide | Templates written; no partner has used them yet |
 | Phones joining a site code and sending requests to staff | Built (not yet tested on a device) |
 | A first-open choice between shelter mode and the demo; plain words in place of the LIVE, REPLAY and SIMULATED chips | Built |
+| High-risk mode; the neutral name and icon (field build) | Built (not yet tested on a device) |
+| The power line monitor on Listen, research only | Built; not yet tested beside a reference meter (FT-10) |
+| Read aloud, spoken alerts and Care's step clips | Built; the clips are placeholders until recorded (FT-11) |
+| A second language | English only until a translation is reviewed; Ukrainian first (FT-12) |
 | Used at a real site, or by a partner | Not yet |
 | On an iPhone | Not yet tested on an iPhone |
 

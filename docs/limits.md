@@ -68,6 +68,15 @@ Stated plainly, so nobody finds them for us.
   carries that label. **Verify** checks a copy of the shown rule's ledger taken at the press; the copy is kept only
   from **Tamper one entry** to the next **Verify**. The receipt of a digest played by sound is dropped when the run
   restarts or seeks back while it plays.
+- **Verify** checks a copy, not the run as it moves on, and it cannot catch a rewrite: a ledger whose every hash was
+  recomputed after an edit passes. Only a digest sent before the edit, by sound, shows the rewrite, and a sound digest
+  is 6 bytes of the head (48 bits). `scripts/verify-ledger.mjs` needs a ledger JSON file, and the page has no export
+  yet.
+- The 3D view draws the same SIMULATED state as the maps, from four fixed views a quarter turn apart; there is no free
+  camera and nothing to explore. The maps, the level table and the results stay the full record, and the canvases are
+  hidden from screen readers.
+- A report with no place given counts in its claim's total line and never gets a row; a report at a place the district
+  does not have makes no row.
 - A run that receives a live packet from a phone is no longer reproducible from its seed alone.
 - Shift sharing counts sleeping floor only. People awake still crowd the common rooms, and the extra
   contacts from sharing a sleeping space are counted by the census, not fed into the outbreak model.
@@ -235,6 +244,60 @@ an iPhone: no Silent switch, no audio route, no Home Screen storage, no VoiceOve
   microphone needs the `auto` session): use a laptop. District 7 is a judge page built for a laptop: below 700 px tall
   (iPhone SE, iPhone 17) only the top of the first map is above the fold.
 
+## Shelter mode and the staff board
+
+Shelter mode, setup, the site code and the staff board are built and tested in browsers only: not yet tested on a
+device, and not yet tested on an iPhone (run sheet Part Q, FT-39a and FT-39b).
+
+- **The site code is shared.** Anyone holding it can read messages sent to shelter staff and can send false ones; both
+  the board and the phone say so where the code is used. A site send carries the phone's public member number for the
+  day (it changes daily), not its family member number, so staff cannot link one phone's sends across days or to its
+  family. Sending to both the family and staff plays two packets, so it takes twice the air time.
+- **Site packets prove no more than public ones** to a relaying phone: they share the limit of 5 unchecked packets in
+  any 60 s (RELAY-010).
+- **No public alerts in shelter mode,** on the phone or on the board, until trusted senders can sign them (D-10).
+  Report in shelter mode offers civilian messages only (OK, the replies, each need and problem).
+- **Places are numbers on air.** A site's place names live on the board and on each phone that joined; a family's own
+  place names live only on the phone that named them, so another phone shows "Place 17" unless it named place 17
+  too. Places are optional; place 0 reads "Place not given".
+- **The staff board's "N messages"** on a row counts every copy heard, real resends included, not N people.
+- **The neutral name and icon** (field build only, D-19) apply only once the app is added to the Home Screen again,
+  and hide nothing from anyone who opens the app.
+- **High-risk mode** keeps no heard-packet log, listening log or research log; a receive-only phone still shows alerts
+  on screen. Every send needs a 1 s hold or a second press.
+- **English only until reviewed** (D-12). The Ukrainian, Arabic and Spanish catalogues exist and are empty, and a
+  language is offered only after a native speaker's review; the family code reads Spanish words but does not offer
+  them.
+- **The trainer demo** is a practice page: its two phone frames pass messages through the page, never by sound, and
+  say "simulated, not heard". Its full round is not run on Playwright's WebKit here.
+- **Care in shelter mode** is the breath counter alone. Its step clips, and the alert clips, are placeholders (a short
+  tone) until recorded clips are bundled (FT-11).
+
+## Power line monitor (shelter mode)
+
+- In shelter mode Listen is a power line monitor: it looks for the mains hum at 50 or 60 Hz, harmonic 2 or 3. It is
+  research only and never warns, in either profile, until a test beside a reference meter (FT-10).
+- Whether phones filter out sound below about 120 Hz (the 2nd harmonic of 50 Hz is 100 Hz) is NOT CHECKED: FT-10
+  settles it. The phone keeps harmonic 3 only where its median SNR in the probe is higher (a tie goes to 2); on ENF-WHU
+  (REPLAY) harmonic 3's median error beat harmonic 2's on only 19 of 129 clips, so the meter test has to show whether
+  that choice holds on phones.
+- **Power looks off** only asks and prefills a "Power cut here" report; the user checks and sends it. It needs the
+  browser to say the phone stopped charging, so it shows only in Chromium browsers: no iPhone browser has the battery
+  API.
+- Research mode (off by default) keeps one row a second, the latest 6 hours, for up to 30 days, and a CSV with a blank
+  `meter_hz` column for the tester to fill in.
+
+## Voice and alert icons
+
+- The clips are placeholders until recorded (FT-11). The phone's own voice (off unless turned on) uses voices on the
+  phone only, so a phone with only network voices reads nothing. A browser with no Web Audio offers no Read aloud or
+  Try it unless the phone's own voice is on.
+- A spoken alert that starts by itself (only when chosen in setup or Settings) is read once and cannot be stopped
+  part way: **Seen** leaves it playing (`docs/accessibility-audit.md`, A-2).
+- Silent mode and listening at the same time are not tested on an iPhone.
+- At 200% zoom on a phone, a long alert banner lets its first lines scroll away so **Read aloud** and **Seen** stay
+  above the tab bar. Not yet tested on an iPhone.
+
 ## Fair sharing
 
 - The Directorate holds the breakers. The tool proves the pattern of who gets cut and lets a level
@@ -275,8 +338,9 @@ an iPhone: no Silent switch, no audio route, no Home Screen storage, no VoiceOve
   (`src/phone/alerts.ts`). iPhone browsers and Firefox for Android have no web vibration; where a phone cannot buzz,
   Settings offers **Alert sound**, tones in place of the buzz, off by default (see iPhone above). The app was not tested with
   deaf, blind or non-reading users.
-- Listen's **Do now** line at NO HUM points to judge mode, not to "a fridge or charger": the tracker follows the
-  Hollow's 400 Hz hum, which mains appliances do not make.
+- In the Hollow, Listen's **Do now** line at NO HUM points to judge mode, not to "a fridge or charger": the tracker
+  follows the Hollow's 400 Hz hum, which mains appliances do not make. Shelter mode's Listen is the power line monitor
+  above.
 - **Your level** on the Listen tab says Safe only with a GREEN hum, a fan state heard (not STOPPED), no family need in
   the last 30 min and the cut odds not past even under strain. A room with no fan stays "Fan: listening" and still
   counts as fine; the cut-odds row needs a level chosen on Report, and those odds come from neighbours' unverified
@@ -292,13 +356,13 @@ an iPhone: no Silent switch, no audio route, no Home Screen storage, no VoiceOve
   kept by default; **Copy** puts them on the clipboard, which keeps them until something else is copied. The PIN is a
   screen lock only: it encrypts nothing, a copy of the files lets someone try every short PIN, and clearing the
   browser's site data removes it. **Remove everything** deletes what the app keeps under its name; it is not a
-  forensic wipe and cannot reach backups or the browser's own files. The shelter profile's defaults (the listening
-  log kept in memory only, the heard-packet log off) are recorded in the registry but wait for wave 4's profiles: every
-  build today uses the Hollow's.
+  forensic wipe and cannot reach backups or the browser's own files. Shelter mode keeps only the latest listening gap,
+  in memory, and the heard-packet log off by default.
 - Breath Count's live checks (250 ms double taps, 10 to 120 breaths, a gap over 3 typical intervals) are copied from
   the core on the phone, not shared code, so a change to one must be made in both. The WHO chart runs only on the
   scripted fictional count.
-- The app is in English only, announcements included. It was not translated or tested with non-English readers.
+- The app is in English only, announcements included, until a translation is reviewed (D-12). It was not tested with
+  non-English readers.
 
 ## Results that go against us
 

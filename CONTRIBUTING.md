@@ -23,14 +23,27 @@ Security problems go through [SECURITY.md](SECURITY.md), not a public issue.
 | `npm run test:slow` | wall-clock budgets and the checked multi-week runs (`speed.test.ts`, `adapters/index.test.ts`, `district.test.ts`) | about 4 to 7 min |
 | `npm run check` | spec links, `[x]` specs cited by a test, `src/core` rules, no em-dash in any tracked text file | seconds |
 | `npm run build`, then `npm run guard:dist` | the build, then the release guard: no key material, `.env` files, spike pages or locally excluded paths in `dist/` | under a minute |
-| `npm run e2e` | Playwright on ten projects (below), 2,257 tests (165 skipped, 157 of them in WebKit on Windows) | about 1 h 40 min with two workers |
+| `npm run e2e` | Playwright on ten projects (below), 3,135 tests, 201 of them on `zoom200`; the skips are mostly WebKit lacking an API on Windows | not timed locally at this size: run the specs you touched and let CI run the rest |
 | `npm run evidence:check` | regenerates every file in `public/evidence/` and fails on any byte difference | about 26 min with two jobs |
+| `npm run build:field` | the field build in `dist-field/`: the phone app, the staff board and the trainer only, the field manifest, no Hollow-only strings; then the release guard and the fiction scan (`scripts/fiction-scan.mjs`: no word of the Hollow's story ships) | under a minute |
+| `npm run release:zip` | the field build zipped as `site/` with the host-it-yourself readme and `SHA256SUMS`, in `dist/release/`; the same files give the same zip, byte for byte | under a minute |
 
-CI runs typecheck, both unit tiers, `check`, the build and the guard in one job, `evidence:check` in its own job, the
-seven Chromium e2e projects in three shards on Linux, and the three WebKit projects in three shards on macOS
-(`e2e-webkit`, a 60-minute limit; Playwright calls its macOS WebKit the closest to Safari). The WebKit job time is
-recorded at its first run; if it takes over 30 minutes it moves to pushes on `main` and `wave*/all` only. Run CI by
+CI runs on every push to `main` and to a `wave*/all` integration branch, and on pull requests: typecheck, both unit
+tiers, `check`, the build and the guard in one job, `evidence:check` in its own job, the seven Chromium e2e projects in
+three shards on Linux, and the three WebKit projects in three shards on macOS (`e2e-webkit`, a 60-minute limit;
+Playwright calls its macOS WebKit the closest to Safari). On 5 Dec 2026 its slowest job took under 11 minutes. Run CI by
 hand on any branch (`workflow_dispatch`) to get the WebKit job before a merge.
+
+Other scripts, run by hand:
+
+- `node scripts/strings.mjs [--lang <code>] [--out <file.csv>]`: the translator's file (key, English, where it shows,
+  a length limit, an empty translation column; with `--lang`, only the keys that language lacks). Never committed.
+- `node scripts/verify-ledger.mjs <ledger.json> [--digest <hex>]`: checks a ledger's two hash chains with Node alone.
+- `node scripts/perf-iso.mjs [url]`: District 7's 3D frame rate in headless Chromium, against a built page being served.
+- `node src/guide.mjs`: the residents' picture guide in `docs/partner-pack/guide/<lang>/`, against the field build being
+  served; run at release.
+- `UPDATE=1 npx vitest run docs/partner-pack`: regenerates the partner pack's retention table from the registry, after
+  a store is registered or changed.
 
 **Claims are tests.** `claims.test.ts` reads the README, the home page, judge mode's script and `docs/coverage.md` and
 checks each headline number against `public/evidence/*.json`. When it fails, a stated number no longer matches the
@@ -67,17 +80,32 @@ PW_PORT=8650 npx playwright test --workers=1               # a second worktree o
 
 **Fonts differ by system.** The web pages use the system font. CI runs on Linux, where that font is DejaVu Sans, a good
 deal wider than Segoe UI on Windows or SF on a Mac, so a row that just fits on your machine can wrap or scroll sideways
-in CI. Leave room: let text wrap, give grid and flex children `min-width: 0`, and do not size a row to its text.
+in CI. Leave room: let text wrap, give grid and flex children `min-width: 0`, and do not size a row to its text. Check
+tight rows (District 7's control bar at 1366 px, the phone at 200% zoom, the pseudo-locale) in DejaVu Sans before you
+push: install it, or serve it to the page with an `@font-face` you do not commit.
 
-`playwright.config.ts` seeds `stratum.firstrun`, so the phone app opens straight on its screens; a spec that wants the
-first-run card uses `FIRST_VISIT` from `e2e/layout.ts`. Specs reach the app through its real event path: an init script
-keeps the object that gets the app's `reading` or `packet` listener, and the test dispatches events to it
-(`e2e/phone.spec.ts`, `e2e/family-board.spec.ts`). With `?test` in the address the phone also exposes
+**Clocks.** A test that counts seconds on screen pauses the page clock (`page.clock.pauseAt`) and waits for the page's
+IntersectionObserver to report before `clock.runFor`, so time does not move before the page can see it.
+
+**Where every spec starts.** `playwright.config.ts` seeds `STARTED` from `e2e/layout.ts` (the first-run card dismissed,
+setup done, the Hollow, English), so the phone app opens straight on its screens. A spec that wants the first-run card
+uses `FIRST_VISIT`; `test.use({ start: { profile: 'shelter', lang: 'pseudo' } })`, or `PW_PROFILE` and `PW_LANG` for a
+whole run, starts the phone in another profile or language. Specs reach the app through its real event path: an init
+script keeps the object that gets the app's `reading` or `packet` listener (`hookApp` in `e2e/listen.spec.ts` and the
+specs that copy it), and the test dispatches events to it. With `?test` in the address the phone also exposes
 `window.phoneTest.hear(bytes)`, which feeds 25 bytes into the path the modem feeds (`e2e/self-hear.spec.ts`,
-`e2e/report.spec.ts`). The newest specs: `self-hear.spec.ts` (the self-hear line), `wipe.spec.ts` (Remove everything)
-and `retention.spec.ts` (every stored key is registered and listed in About); all three also run on `zoom200`. From
-wave 3i: `iphone.spec.ts` (what a stubbed iPhone shows in a Safari tab and in the Home Screen app) and
-`platform.spec.ts` (the stub itself, on every project).
+`e2e/report.spec.ts`).
+
+**Which spec covers what.** The phone's shell is `shell.spec.ts` and Listen is `listen.spec.ts`. Wave 3:
+`self-hear.spec.ts`, `wipe.spec.ts` (Remove everything), `retention.spec.ts` (every stored key is registered and listed
+in About), `iphone.spec.ts` (what a stubbed iPhone shows in a Safari tab and in the Home Screen app) and
+`platform.spec.ts` (the stub itself). Wave 4: `setup.spec.ts`, `profile.spec.ts` (the Hollow and shelter mode),
+`i18n.spec.ts` (every tab and sheet in `?lang=pseudo` and `?lang=pseudo-rtl` fits and shows no plain English, and
+Settings offers English only), `mains.spec.ts` (the power line monitor), `voice.spec.ts` (Read aloud and the Voice
+section), `board.spec.ts` (the staff board), `trainer.spec.ts`, `site-path.spec.ts` (the site path end to end, phone to
+board), `iso.spec.ts` (District 7's 3D view) and `ledger-trust.spec.ts` (Verify, Tamper and the receipt); the packet
+inspector is in `district.spec.ts`. `zoom200` runs the phone app's specs only (the list is in `playwright.config.ts`),
+so `iso.spec.ts` sets the 200% size itself.
 
 **Known load flakes.** Under parallel load (several workers, or another worktree's suite running), the p10 harness test
 in `src/core/adapters` and SCEN-009's speed budget can time out. Run the file alone before chasing either.
@@ -91,8 +119,20 @@ seven-day,gecco` (any of seven-day, stress-week, 30-day, ablations, sweeps, gecc
 ## The phone app's seams
 
 - **Strings.** Every phone string goes through `t()` (`src/phone/i18n.ts`), from one catalogue per screen in
-  `src/phone/i18n/en/<namespace>.ts` (listen, report, family, odds, care, alerts, settings, shell). Times go through
-  `time()`, which follows the app's language. Never put a user-facing string in a screen file.
+  `src/phone/i18n/en/<namespace>.ts` (listen, report, family, odds, care, alerts, settings, setup, board, shell). Text
+  in the page's HTML carries `data-t` (or `data-t-label` for an `aria-label`); a report code's name comes from
+  `codeLabel()` and the `report.code.<n>` keys. Strings only the Hollow shows sit in `<namespace>.hollow.ts`, which the
+  field build leaves out. Pass numbers to `t()` as numbers so they print in the language's digits, with `count()` for
+  a large count; times go through `time()`. Never put a user-facing string in a screen file. A language is offered only
+  once it is in `REVIEWED` after a native speaker's review (D-12); never put a machine translation in a catalogue.
+  `?lang=pseudo` (longer, accented) and `?lang=pseudo-rtl` (the same, right to left) are test seams, never offered.
+  District 7's gateway text is in `src/district/gateway-en.ts`.
+- **Profiles and test seams.** `?profile=hollow` or `?profile=shelter` picks the profile (`src/phone/profile.ts`);
+  `?memory` keeps nothing on disk; `?bridge=<name>` joins phones in one browser without sound (the trainer and the
+  picture guide). The seams other screens use (`app.quiet`, `app.playBuffer`, `app.trackerConfig`, `app.autoSounds`,
+  `app.heardLabel`, `placeLabel` and `PLACE_NONE`, `playClip`, `createFamily` and `joinFamily`, `requestNotice`,
+  `setPin`, and District 7's `createGateway` and `placeGiven`) each have a contract test beside them (`app.test.ts`,
+  `places.test.ts`, `voice.test.ts`, `profile.test.ts`, `family.test.ts`, `gateway.test.ts`).
 - **What the phone keeps.** Every `localStorage` key and IndexedDB store is registered with a maximum age, in
   `src/phone/vault.ts` or with `app.registerStore`, and listed in `docs/privacy.md`. `src/phone/vault.test.ts` fails on
   a registered store the notice does not list, and `e2e/retention.spec.ts` fails on a stored key that is not
@@ -105,7 +145,8 @@ seven-day,gecco` (any of seven-day, stress-week, 30-day, ablations, sweeps, gecc
   The `mic` event carries `app.micReport()` (the microphone's settings, rates and warnings). Screens talk through app events (`app.on`, `app.emit`: `reading`, `packet`,
   `arrival`, `sent`, `echo`, `reply`, `relaying`, `noise`, `selfheard` and more, typed in `AppEvents`); what each send
   event does to the alert surface is the `CUES` table in `src/phone/alerts.ts`. Settings has one slot per section
-  (`#set-listen`, `#set-send`, `#set-protect`, `#set-about`, `#set-wipe`) that each screen fills.
+  (`#set-setup`, `#set-lang`, `#set-listen`, `#set-voice`, `#set-send`, `#set-protect`, `#set-install`, `#set-about`,
+  `#set-wipe`) that each screen fills.
 
 - **What the browser can do.** `src/shared/platform.ts` asks the browser (`canVibrate`, `canNotify`, `hasAudioSession`,
   `isStandalone`, `isIphoneWeb` and more), never the user agent, and holds `setAudioType` and `saveCsv` (the share
@@ -163,9 +204,9 @@ check fails. Ask the maintainer for the list. The same check runs at every relea
 
 ## Build-machine tools (not npm dependencies)
 
-- **ffmpeg with the GIF encoder** (`palettegen`, `paletteuse`, `xfade`) to re-record the README's hero GIF:
-  `FFMPEG=<path> node docs/media/src/hero.mjs http://localhost:<port>` against `npm run preview`. Playwright's own
-  ffmpeg lacks those filters. See [docs/media/README.md](docs/media/README.md).
+- **ffmpeg with the GIF encoder** (`palettegen`, `paletteuse`, `xfade`) to re-record the README's hero GIF and the 3D
+  GIF: `FFMPEG=<path> node docs/media/src/hero.mjs http://localhost:<port>` (and `iso-gif.mjs` the same way) against
+  `npm run preview`. Playwright's own ffmpeg lacks those filters. See [docs/media/README.md](docs/media/README.md).
 - **Android Studio and `apksigner`** for the native Android shell, once it exists (see the [roadmap](ROADMAP.md)).
 - **Android platform tools (`adb`)**, optional, for USB port forwarding without Chrome's own (see
   [docs/phone-testing.md](docs/phone-testing.md)).

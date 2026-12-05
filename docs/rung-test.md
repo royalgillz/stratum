@@ -5,7 +5,9 @@ checks. Do them in order: later parts reuse the setup of earlier ones.
 
 Parts A to N were first run on the Nov 19 and 20 builds (results at the end); their steps follow today's screens.
 Part O is the wave 3 run sheet (founder task FT-09): sending, passing on, protection and TalkBack. Part P is the
-iPhone run sheet (founder task FT-25): an iPhone beside the Fold 7, in a Safari tab and as the Home Screen app.
+iPhone run sheet (founder task FT-25): an iPhone beside the Fold 7, in a Safari tab and as the Home Screen app. Part Q
+is the wave 4 run sheet: shelter mode, the site code, the staff board and the 3D view, first on the Fold 7 alone
+(FT-39a), then with a second phone and the iPhone (FT-39b).
 
 Site: `https://stratum-nine-swart.vercel.app` (all links below start with it).
 
@@ -655,7 +657,57 @@ authenticated count on the board for each browser.
 - The iPhone model and iOS version, Safari's tab layout, the Fold 7's Chrome version, and whether Low Power Mode or a
   Focus was on.
 
-## Results
+## Part Q (wave 4, founder tasks FT-39a and FT-39b): shelter mode, the staff board and the 3D view
+
+Two sessions. **FT-39a** needs only the Fold 7 and the laptop (about 45 minutes). **FT-39b** adds a second Android
+phone and the iPhone in its Home Screen app (about 90 minutes). Results go in the wave 4 rows of
+`docs/device-results.md`. As in Part P, every result comes from a saved CSV file or a yes or no on the answer sheet
+(the step, the start and end time from the phone's clock, the answer), never from a screenshot.
+
+**The CSV files.** The heard-packet log (**Settings**, **Sending and passing on**, **Download the log (CSV)**; not kept
+in high-risk mode), the research log (**Settings**, **Listen and alerts**, **Research mode (power line log)** on, then
+**Save research log** on Listen) and the staff board's lists (**Save as CSV**).
+
+### FT-39a: the Fold 7 alone
+
+1. **Q1, District 7 in 3D.** On the Fold 7 in Chrome, cover screen: `/src/district/`, **3D**. Does the view fit with no
+   sideways scroll? Turn it with **Turn left**, **Turn right** and a drag. Open the phone: the same on the inner
+   screen. Then **Map**: is the map back where it was? Answers: yes or no for each screen.
+2. **Q2, setup on one phone.** Clear the site's data in Chrome (or use a new profile), open `/src/phone/`, choose
+   English, then **Set up for a real place**. Walk every step of setup; skip **Join your site** and **Test with a second
+   phone**. Then **Settings**, **Setup**, **Run setup again**, and skip every step. Answers: did each step fit the cover
+   screen and the inner screen, and did any step stop you?
+3. **Q3, the power line near a charger.** Shelter mode, **Listen**, with **Research mode** on. Hold the phone 10 cm from
+   a phone charger plugged into the mains for 2 minutes, then 2 m away for 2 minutes; press **Mark this moment** at each
+   move and write down which it was. Then plug the Fold 7 into that charger for a minute and unplug it. Save the
+   research log. Answers: did Listen say "Power line heard" near the charger, and did "Power looks off" show after the
+   unplug?
+4. **Q4, a placeholder clip during a send.** The laptop on `/src/district/` with **Listen for phones** on, 1 m away.
+   Shelter mode, **Care**: start a count (its start clip, a short tone today, plays), then on **Report** send **I am
+   OK** straight away. Save the heard-packet log. Answers: did the tone play, and did the laptop hear the OK?
+
+### FT-39b: two phones, the laptop board and the iPhone
+
+5. **Q5, setup end to end.** On the laptop, `/src/board/`: **Create a site code** with 4 places and name them. On
+   phone 1 (the Fold 7) and phone 2: clear the site's data, **Set up for a real place**, join the site with the code
+   (phone 2 types the numbers, not the words), create a family on phone 1 and join it on phone 2, and run **Test with a
+   second phone** at 1 m. Answers: did both phones join the site and the family, and did the test pass?
+6. **Q6, a site request on the board.** On the board press **Listen**. Phone 2, **Report**: a need, **Send to**
+   **Shelter staff**, place 2, at 1 m from the laptop. Then the same with **Family and shelter staff (two messages)**.
+   Save the board's CSV and phone 1's heard-packet log. Answers: did the request show on the board at place 2, did
+   phone 1 show only the family copy, and did both the board and the phone show the line that anyone with the site
+   code can read and fake these requests?
+7. **Q7, high-risk mode.** Phone 2, **Settings**, turn on **High-risk mode**. Send **I am OK** with one short press
+   (it must not send), then hold **Send now** for 1 second. Answers: did the short press only arm it, did the hold
+   send, and is the heard-packet log gone?
+8. **Q8, the iPhone (Home Screen app, listening on).** With Silent off, then on: a Care step clip, and **Read aloud**
+   on an alert (judge mode's hum at 30 cm brings AMBER). Answers for each: heard or not, loud enough at arm's length,
+   and from which speaker. Not yet tested on an iPhone until this step passes.
+
+### What to send back (Part Q)
+
+- The research log from Q3, the heard-packet logs from Q4 and Q6, and the board's CSV from Q6.
+- The answer sheet with its times, the phones' models and Chrome or iOS versions.
 
 Fill in this table, then copy it into docs/device-results.md with the laptop's gateway log text under it. Filled in below from the runs of Nov 19 and Nov 20; details in docs/device-results.md.
 

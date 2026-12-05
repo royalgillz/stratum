@@ -6,7 +6,7 @@
 
 **Tell your family you are OK, by sound, with no network.**
 
-A free phone app for shelters, metro stations and basements in a long blackout. Phone to phone: no server, no account.
+A free phone app for shelters, metro stations and basements in a long blackout. Phone to phone: no server, no account, no language model.
 
 [![CI](https://github.com/royalgillz/stratum/actions/workflows/ci.yml/badge.svg)](https://github.com/royalgillz/stratum/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -24,14 +24,16 @@ A free phone app for shelters, metro stations and basements in a long blackout. 
 
 </div>
 
-When the network is cut, STRATUM turns "I am OK" or a request for help into 2 to 3 seconds of sound, sealed with the family's key, that phones in earshot can pass on. It also hears the mains hum sag and shares supply by a checkable rule. The demo is the Hollow, a fictional city: every number is LIVE (a real phone), REPLAY (real recordings) or SIMULATED (District 7).
+With the network cut, STRATUM turns "I am OK" or a call for help into 2 to 3 seconds of sound, sealed with the family's key, that nearby phones can pass on. Every number is LIVE (a real phone), REPLAY (real recordings) or SIMULATED (District 7).
 
-**Who it helps.** Designed for a deaf resident (a buzz and flash per alert, repeated until Seen), a blind resident (each arrival said person first), someone who cannot move alone (the NEED "Help moving someone") and anyone whose screen goes off (a "not listening" notice). Not yet tested with deaf, blind or non-reading users.
+**Two modes.** [Shelter mode](docs/shelter-mode.md), for a real place: plain words, a staff board for requests sent with a site code, a trainer, and a release zip with a partner pack. The Hollow, a fictional city, is the demo: judge mode, and District 7 in Map or 3D with on-screen ledger checks.
+
+**Who it helps.** Deaf residents (a buzz and flash per alert, until Seen), blind residents (each arrival said person first), someone who cannot move alone and anyone whose screen goes off (a notice). Not yet tested with deaf, blind or non-reading users.
 
 <table><tr>
 <td width="33%"><img src="docs/screenshots/phone-red.png" alt="Judge mode at RED: the drawn phone's tier card, the hum gauge 199.9 mHz below normal, the grid fed in beside the phone's reading, and the story's chapter bar. SIMULATED."><br><sub>Judge mode (SIMULATED)</sub></td>
 <td width="33%"><img src="docs/screenshots/district.png" alt="District 7 at the day-4 cut: under the Directorate's rule level 5 goes dark and 3,500 people are at risk; under STRATUM's rule every sector is trimmed to 75% and none is at risk. SIMULATED."><br><sub>District 7 (SIMULATED)</sub></td>
-<td width="33%"><img src="docs/screenshots/fairness.png" alt="Results at a glance on the evidence page: one dumbbell per problem, the Directorate's value beside STRATUM's, for problems 1 to 6. SIMULATED."><br><sub>The evidence (SIMULATED)</sub></td>
+<td width="33%"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/media/iso.png"><img src="docs/media/iso.gif" alt="District 7 in 3D as the hum sags: the same simulated state as the map, drawn as stacked levels and turned through its four fixed views. SIMULATED."></picture><br><sub>District 7 in 3D (SIMULATED)</sub></td>
 </tr><tr>
 <td width="33%"><img src="docs/screenshots/phone-listen.png" alt="The phone app's Listen tab at AMBER: the alert banner with Seen, Your level: Be ready, the tier card with Power may go soon and a Do now line, the needle gauge and a 5-minute strip, 84.0 mHz below normal. Readings fed in by a test script, labelled SIMULATED."><br><sub>Listen (SIMULATED readings)</sub></td>
 <td width="33%"><img src="docs/screenshots/phone-report.png" alt="The phone app's Report tab: I am OK across the top, level and sector as buttons, then the Needs card: medicine, clean water, food, a medic visit, help moving someone."><br><sub>Report</sub></td>
@@ -56,7 +58,7 @@ Two phones and offline install: [docs/rung-test.md](docs/rung-test.md).
 ## How it works
 
 1. **Hear.** The phone tracks the grid hum: GREEN, AMBER, RED, or NO HUM, never a guess.
-2. **Pass on.** A 25-byte packet authenticated to its family, who alone can read it. The phone says only "Played your OK out loud"; phones with Pass on (off by default) relay it once, at most 4 hops.
+2. **Pass on.** 25 bytes only the family can read; the phone says only "Played your OK out loud". Phones with Pass on (off by default) relay it, at most 4 hops.
 3. **Share fairly.** Life floors first, then the worst-off, scored in District 7.
 
 ```mermaid
@@ -67,7 +69,6 @@ flowchart LR
   relay -- sound --> gw["District 7 gateway"] --> d7["District 7 (SIMULATED)"]
 ```
 
-No language model, no network call while it runs.
 
 ## Results
 
@@ -90,11 +91,11 @@ No language model, no network call while it runs.
 - District 7 is simulated; ten of the fifteen problems are scored only there.
 - Sound carries a few metres; more than one relay hop is simulated.
 - The power warning is research: false warnings on real grids, nothing during a cut.
-- Public alerts are unverified: anyone can send them ([threat model](docs/threat-model.md)).
+- Public alerts, and requests to staff from anyone with the site code, can be faked ([threat model](docs/threat-model.md)).
 - One test phone (Android Chrome), English. Screens since Dec 2: not tested on a device.
-- iPhone (Safari or Home Screen app, iOS 16.4 or later): not yet tested on an iPhone.
+- iPhone (Safari or Home Screen app): not yet tested on an iPhone.
 - A phone with its screen off stops listening (and says so).
-- A seized phone: keys no script can read back, words not kept, a screen-lock PIN, **Remove everything** ([privacy](docs/privacy.md)).
+- A seized phone: unreadable keys, words not kept, a screen-lock PIN, **Remove everything** ([privacy](docs/privacy.md)).
 
 Every limit: [docs/limits.md](docs/limits.md).
 
@@ -104,6 +105,8 @@ Every limit: [docs/limits.md](docs/limits.md).
 npm ci && npm run dev    # Node 24
 npm test
 npm run e2e              # Playwright
+npm run release:zip      # shelter mode only (phone, staff board, trainer) as a zip to host yourself
+node scripts/verify-ledger.mjs <ledger.json> [--digest <hex>]   # check a ledger with Node alone
 ```
 
 More: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SECURITY.md](SECURITY.md).
@@ -169,19 +172,23 @@ On one Windows laptop (Dec 3 2026): `npm test` 2 min 25 s (719 tests); `npm run 
 
 ```text
 src/core/        pure TypeScript shared by the phone, the District 7 worker and the harness:
-                 tracker, packet, relay, queue, tally, shed, witness, fairshare, care, air, kernel, world, scenario, adapters p01 to p15
+                 tracker, mains, packet, familycode, site, relay, queue, tally, shed, witness, fairshare, care, air, kernel, world,
+                 scenario, adapters p01 to p15
 src/shared/      the design tokens, icons, site bar, tier card and hum gauge every page uses, and the browser checks (platform.ts)
 src/audio/       microphone, audio worklet, ggwave modem
-src/phone/       the phone app: Listen, Report, Family, Odds, Care
+src/phone/       the phone app: Listen, Report, Family, Odds, Care; setup, shelter mode, the string catalogues (i18n/)
+src/board/       the staff board and the trainer demo (shelter mode, in the field build)
 src/home/        the home page
 src/district/    District 7, judge mode, the evidence page, the gateway
 harness/         Node runners that write public/evidence/*.json
 public/evidence/ the evidence files the pages read
-docs/            write-up, coverage, limits, device results, run sheet, threat model, design and specs (docs/intent)
+docs/            write-up, coverage, limits, device results, run sheet, threat model, privacy, shelter mode, the partner
+                 pack, the accessibility self-audit, design and specs (docs/intent)
 e2e/             Playwright tests on ten projects: seven in Chromium, three in WebKit at iPhone and iPad sizes
 data/            ENF-WHU fetch steps and licence, GECCO 2018 data
 spikes/          early test pages, served by npm run dev only
-scripts/         repo checks, the release guard, the evidence check, the word check
+scripts/         repo checks, the release guard, the fiction scan, the release zip, the evidence check, the word check,
+                 the translator file, verify-ledger.mjs (checks a ledger file with Node alone), perf-iso.mjs
 ```
 
 </details>

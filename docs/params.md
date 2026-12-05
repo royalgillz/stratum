@@ -27,7 +27,7 @@ or `assumption: true`.
 | Relay back-off slots | 4 | slots | relay | | true | Delay is floor(rng() x 4) x 3 s, so 0 to 9 s. Tune in the multi-hop simulation |
 | Relay identities kept | 4096 | packets | relay | | true | Same as the packet seen-set; least recently heard evicted first |
 | Relay silence count | 2 | hearings | relay | | true | From docs/plan.md: a relay stays silent once it has heard a message twice |
-| Key words | 6 of 2048 | words | packet | | true | 66 bits. Word list and its licence still to choose |
+| Key words | 6 of 2048 | words | packet | https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt | true | 66 bits, from the BIP-39 English list (MIT, `CREDITS.md`). The same six can be read as numbers 1 to 2,048 or as BIP-39 Spanish words (FCODE) |
 | Fast breathing, age 2 to 12 months | 50 | breaths/min | care/breath | https://iris.who.int/handle/10665/44398 | false | WHO/UNICEF chart booklet for the community health worker (ISBN 978 92 4 154804 5), "Sick but NO Danger Sign": "In a child age 2 months up to 12 months, 50 breaths or more per minute" |
 | Fast breathing, age 12 months to 5 years | 40 | breaths/min | care/breath | https://iris.who.int/handle/10665/44398 | false | Same chart: "In a child age 12 months up to 5 years, 40 breaths or more per minute". An age of exactly 12 months takes 40 |
 | Breath count length | 60 | s | care/breath | https://iris.who.int/handle/10665/44398 | false | Same chart, "Identify problems: ASK and LOOK": "If cough, count breaths in 1 minute". A shorter count gives no rate (no extrapolation) |
@@ -113,6 +113,20 @@ or `assumption: true`.
 | Bluetooth microphone label (BLUETOOTH) | `/bluetooth\|airpods\|beats\|buds\|hands-?free/i` | regular expression | phone (app) | | true | A microphone whose label matches warns that STRATUM may hear and play through it. Not "headset", which wired and USB microphones also say. English and brand words only. Not yet tested on an iPhone (Part P, B6) |
 | Readings log window (READINGS_MS) | 10 | min | phone (Listen) | | true | One row a second, in memory only. A silent block is one whose samples are all under 2^-15, the microphone silence level above |
 | ggwave decode frame | 4096 at 44.1 kHz; 1024 at every other rate | samples | audio (modem) | | true | At 44.1 kHz (what iPhones report) ggwave decodes nothing fed 1,024 or 2,048 samples at a time; 4,096-sample frames decode at 48, 44.1, 24 and 16 kHz (`src/audio/audio.test.ts`) |
+| Quiet tail (QUIET_TAIL_MS) | 2500 | ms | phone (app) | | true | Readings wait this long after a packet or a clip in `app.quiet()`, so the phone's own sound is never read as hum or fan; the value packets already used |
+| High-risk send hold (HOLD_MS) | 1000 | ms | phone (send) | | true | `src/phone/send.ts` (D-26): in high-risk mode a press held this long and released sends; any shorter press, Enter or an assistive press arms the button and a second press sends |
+| Places (MAX_PLACES) | 24 | places | site, phone (places) | | true | `src/core/site/types.ts`, from PKT-012: place n is level floor((n - 1) / 4) + 1 and sector (n - 1) mod 4 on air, so 24 fill District 7's 6 x 4; place 0 is "not given" |
+| Place name length | 40 | characters | staff board, phone (places) | | true | Long enough for "Hall B, second floor, by the stairs" |
+| Site key derivation salt | `STRATUM-v3-site` | - | site | | true | PKT-003's HKDF derivation with its own salt, so a site code and a family code with the same words give different keys |
+| Shelter mode tracker setting | f0 50, h 2, w 1.5 | Hz, -, Hz | phone (profile) | | true | `src/phone/profile.ts`: the ENF-WHU setting until the power line monitor chooses; the Hollow's 400, 2, 2.5 stays TRACK-002's default |
+| Power line candidates | 50 and 60 Hz, each at harmonic 2 and 3; w = max(1.5, 3 / h) | Hz, -, Hz | mains | | true | From `harness/enf.ts`: ENF-WHU was scored at w 1.5 (h 2); 3 / h keeps the tone band (w x h) at least ±3 Hz, as the tracker's band row above asks, so harmonics 2 and 3 both get w 1.5. Harmonic 3 is kept only where its median SNR in the probe is higher; a tie goes to 2 |
+| Power line hum held | at least half | of a probe's readings | mains | | true | A candidate holds hum when at least half its probe readings carry a frequency (NO HUM carries none) |
+| Power line probe (PROBE_READINGS) | 8 | readings per candidate | phone (mains) | | true | About 6 s each with the tracker's first 2 s window; 8 readings in a row not heard start a new probe |
+| Fresh reading after a setting change (FRESH_T) | 2.25 | s of samples | phone (mains) | | true | A new tracker's first reading comes at 2 s (TRACK-003); a later one in the same block is the old tracker's |
+| Charger window (CHARGER_WINDOW_S) | 10 | s | mains | | true | Charging stopping and the hum going within this long of each other, either order, reads as "power looks off" |
+| Research log | one row a second; the latest 6 h (21,600 rows); up to 30 days; written every 30 rows | -, rows, days, rows | phone (mains) | | true | Also written at once on a mark, a pause or a Stop. Off by default; turning research mode off deletes it |
+| Speech hold | 2 s plus 100 ms a character | ms | phone (voice) | | true | Speech that never says it ended stops holding the phone after this long |
+| Placeholder clip tone | three 80 ms pips at 1,780 Hz with 60 ms gaps; 16 kHz mono | ms, Hz, - | phone (voice), `public/voice/en/placeholder-tone.wav` | | true | Stands in for every clip until recorded clips are bundled (FT-11); the alert tone's pitch |
 | District 7 worker slices | 120 per 200; 30 | ms of work per ms tick | District 7 (worker) | | true | 120 ms per 200 ms tick while a jump fast-forwards or the pre-pass runs paused; 30 ms while the week plays, so playing stays smooth |
 | District 7 time-lapse speeds | 1, 2, 5, 10 | x the kernel's time-lapse scale | District 7 | | true | Time-lapse acts only; REAL TIME acts always run at 1x |
 | Witness baseline window | 48 | readings | witness | | true | Per (kind, where) stream. Tune on GECCO |
@@ -138,7 +152,13 @@ or `assumption: true`.
 | Kernel time-lapse scale | 3600 | world s per real s | kernel | | true | One simulated hour per real second, from docs/plan.md |
 | Kernel steps per advance, cap | 600 | steps | kernel | | true | Excess owed time is dropped so a stalled tab cannot freeze on resume |
 | Kernel overhead budget | 10 | % of T5 budget | kernel | | true | 1 s of the 10 s in spike T5 (docs/spikes.md) |
-| 3D view frame budget | 60 on a desktop, 30 on a phone slowed 4x | frames per s | district (iso), scripts/perf-iso.mjs | | true | The desktop run is checked as at least 57 measured: headless Chromium caps at 60, so 5% is left for a busy machine. The phone run is checked as at least 30 |
+| 3D view frame budget | 60 on a desktop, 30 on a phone slowed 4x | frames per s | district (iso), scripts/perf-iso.mjs | | true | The desktop run is checked as at least 57 measured: headless Chromium caps at 60, so 5% is left for a busy machine. The phone run is checked as at least 30. Dec 5 2026, three runs on a laptop with the grid pulsing: desktop 59.6 to 60.1 calm (pass), phone 4x 55.1 to 59.1 calm (pass); turning, with no budget, 59.2 to 60 and 26.7 to 30.7; no static layer redrawn while calm, two per turn |
+| 3D view turning run | a quarter turn every 250 | ms | scripts/perf-iso.mjs | | true | The turning frame rate is reported with no budget: a key press every 250 ms is faster than anyone turns |
+| 3D drag per quarter turn (DRAG_PX) | 160 | CSS px | district (iso) | | true | A sideways drag this long turns one view; the buttons and Q and E do the same |
+| 3D pulse | 1.6 s period, 0.13 s between levels | s | district (iso) | | true | The hum tier's ring runs down the levels while the grid is AMBER or RED and the page is visible; none under reduced motion |
+| 3D canvas text | 12 to 15 | CSS px | district (iso) | | true | 0.2 of the drawing unit, kept between the 2D map's 12 px floor and 15 px |
+| 3D and map minimum width below 300 px | 340 | CSS px | district (iso.css, district.css) | | true | Below 300 px wide each map or canvas keeps 340 px and scrolls inside its pair, so its words stay readable |
+| Ledger digest by sound | 6 | bytes | District 7, packet | | true | A LEDGER_HEAD packet carries 6 bytes (48 bits) of the measured chain head, the packet's whole payload |
 | 3D view pixel ratio cap | 1.5 under 700 px wide, 2 wider | device pixels per CSS px | district (iso) | | true | A phone repaints two full-size canvases on each pulse frame; 1.5 keeps that inside the 30 fps budget. Only a canvas on screen is repainted |
 
 Mapping suits, domes and outposts onto respirator protection factors is an assumption. Label it in the UI.
