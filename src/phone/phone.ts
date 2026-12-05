@@ -170,8 +170,9 @@ function firstRun() {
 }
 
 // The first open and setup, a page of their own over the tabs. The web app asks first: a real place (shelter mode, then
-// setup) or the Hollow demo (D-02); the field build is shelter only and goes straight into setup. A page with its
-// storage in memory (the trainer's phones) has neither. Setup left half way goes on from where it stopped.
+// setup) or the Hollow demo (D-02); the field build is shelter only and goes straight into setup. A page that keeps
+// nothing (the trainer's in-memory phones, or a browser that blocks storage) would ask again at every open: it has
+// neither, and opens in its profile as before. Setup left half way goes on from where it stopped.
 const setupRoot = $('#setup');
 function onSetupPage(name: string) {
   document.body.classList.add('in-setup');
@@ -218,8 +219,8 @@ function welcome() {
   };
   $('#welcomeTitle').focus();
 }
-const begun = store.get(SETUP);
-if (inMemory) firstRun();
+const begun = store.get(SETUP), keeps = (() => { try { return !inMemory && Boolean(localStorage); } catch { return false; } })();
+if (!keeps) firstRun();
 else if (begun === null) FIELD ? enterSetup() : welcome();
 else if (setupRunning()) enterSetup(begun);
 else firstRun();
