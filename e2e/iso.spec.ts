@@ -6,10 +6,10 @@ import { expectSoundLayout, test } from './layout.ts';
 
 const RULES = ['directorate', 'stratum'] as const;
 const narrow = (page: Page) => page.viewportSize()!.width < 700;
-interface IsoSeam { view: number; frames: number; at(i: number, x: number, y: number): number }
+interface IsoSeam { view: number; frames: number; builds: number; at(i: number, x: number, y: number): number }
 const iso = (page: Page) => page.evaluate(() => {
   const i = (window as unknown as { districtTest: { iso: IsoSeam } }).districtTest.iso;
-  return { view: i.view, frames: i.frames };
+  return { view: i.view, frames: i.frames, builds: i.builds };
 });
 
 /** The switch is in the bar on a wide screen and under More on a phone, as the week is. */
@@ -138,7 +138,14 @@ test('3D pulses only while the grid is unsteady and the page is visible', async 
     await page.waitForTimeout(700);
     return (await iso(page)).frames - a;
   };
-  expect(await moving(), 'the hum tier pulses').toBeGreaterThan(5);
+  expect(await moving(), 'the hum tier pulses').toBeGreaterThan(5); // and the pause's last snapshot has landed
+  const built = (await iso(page)).builds;
+  expect(await moving()).toBeGreaterThan(5);
+  expect((await iso(page)).builds, 'a pulse frame redraws no static layer').toBe(built);
+  await page.getByRole('button', { name: 'Turn right' }).click();
+  await expect.poll(async () => (await iso(page)).builds, { message: 'a turn redraws each canvas once' }).toBe(built + 2);
+  expect(await moving()).toBeGreaterThan(5);
+  expect((await iso(page)).builds).toBe(built + 2);
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     document.dispatchEvent(new Event('visibilitychange'));

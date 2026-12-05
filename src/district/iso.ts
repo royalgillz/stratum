@@ -205,11 +205,12 @@ function paint(g: CanvasRenderingContext2D, sc: Scene, view: number, w: number, 
  * or RED), the page is visible and motion is allowed. Under reduced motion every frame is static.
  */
 export function createIso(canvases: HTMLCanvasElement[]) {
-  let view = 0, on = false, frames = 0, raf = 0, scenes: Scene[] = [];
+  let view = 0, on = false, frames = 0, builds = 0, raf = 0, scenes: Scene[] = [];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)'), dark = matchMedia('(prefers-color-scheme: dark)');
   const layers = canvases.map((cv, i) => {
     const off = document.createElement('canvas'), size = { w: 0, h: 0, dpr: 1 };
     const L = { cv, off, size, faces: [] as Face[], f: fit(1, 1), layer: createLayer(() => {
+      builds++;
       off.width = cv.width;
       off.height = cv.height;
       const g = off.getContext('2d')!;
@@ -272,6 +273,8 @@ export function createIso(canvases: HTMLCanvasElement[]) {
     get view() { return view; },
     /** Frames painted so far (a test seam: a still view paints no more). */
     get frames() { return frames; },
+    /** Static layers redrawn so far, one per canvas for each change it shows (a test seam). */
+    get builds() { return builds; },
     show(yes: boolean) { on = yes; if (yes) kick(); else stop(); },
     draw(next: Scene[]) { scenes = next; kick(); },
     turn(d: number) { view = (((view + d) % VIEWS) + VIEWS) % VIEWS; kick(); },
