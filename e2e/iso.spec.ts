@@ -189,3 +189,12 @@ test('3D in dark mode keeps the layout', async ({ page }) => {
   await expect(page.locator('#iso-stratum')).toBeVisible();
   await expectSoundLayout(page);
 });
+
+test('3D at 200% zoom on a phone (195 px wide): the canvases scroll inside their pair, as the maps do, never the page', async ({ page }) => {
+  await page.setViewportSize({ width: 195, height: 422 });
+  await view(page, '3D');
+  await expect(page.locator('#iso-directorate')).toBeVisible();
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await expect.poll(wide).toBe(0);
+  expect((await page.locator('#iso-directorate').boundingBox())!.width, 'its words kept readable').toBeGreaterThanOrEqual(340);
+});
