@@ -25,8 +25,9 @@ export const speechOn = () => store.get(SPEECH_KEY) === 'on';
 export const speakMaxMs = (text: string) => 2000 + 100 * text.length;
 
 const base = (lang: string) => lang.split(/[-_]/)[0].toLowerCase();
-/** The UI language's clip list (pseudo-locales read the English one). */
+/** The UI language's clip list (the pseudo-locale en-XA reads the English one). */
 export const clipList = (): ClipList | undefined => CLIP_LISTS[base(uiLang())];
+const clipFor = (id: string) => clipList()?.clips.find((c) => c.id === id);
 /** Voices for the UI language that run on the phone itself (`localService`), never one that sends the text away. */
 export const localVoices = (voices: readonly SpeechSynthesisVoice[] = globalThis.speechSynthesis?.getVoices() ?? []) =>
   voices.filter((v) => v.localService && base(v.lang) === base(uiLang()));
@@ -38,6 +39,8 @@ export function way(clip: Clip | undefined, o: { speech: boolean; voice: boolean
   if (o.speech && o.voice) return 'speech';
   return clip && o.asked ? 'placeholder' : null;
 }
+/** Whether a tap to hear `id` plays anything on this phone, in this language: where nothing would, no button offers it. */
+export const canPlay = (id: string) => way(clipFor(id), { speech: speechOn(), voice: localVoices().length > 0, asked: true }) !== null;
 
 /** Plays the voice of `id` (an alert class or a Care step): see `way`. `text`: what the phone's own voice says (the
  *  catalogue words t(id) by default); `auto`: by itself, not on a tap, so only while app.autoSounds allows (rule 10:
@@ -45,7 +48,7 @@ export function way(clip: Clip | undefined, o: { speech: boolean; voice: boolean
  *  resolves when it has ended or did not play, and never throws. */
 export async function playClip(id: string, o: { text?: string; auto?: boolean; asked?: boolean } = {}): Promise<void> {
   if (app.heardLabel === 'SIMULATED') return; // the trainer's bridge plays no sound at all
-  const clip = clipList()?.clips.find((c) => c.id === id), [voice] = localVoices();
+  const clip = clipFor(id), [voice] = localVoices();
   const how = way(clip, { speech: speechOn(), voice: Boolean(voice), asked: Boolean(o.asked) });
   try {
     if (how === 'speech') await speak(o.text ?? t(id), voice, Boolean(o.auto));

@@ -21,7 +21,7 @@ import { t } from './i18n.ts';
 import { placeLabel } from './places.ts';
 import { says } from './screens/family.ts';
 import { doNow, humLine, type DoState, type HumState } from './tiers.ts';
-import { clipList, localVoices, playClip, SPEECH_KEY, speechOn } from './voice.ts';
+import { canPlay, clipList, localVoices, playClip, SPEECH_KEY, speechOn } from './voice.ts';
 
 /** `urgent`: said at once over anything else, and buzzed again every 30 s until Seen. `voice`: the alert whose voice
  *  plays by itself as it starts, where the user allowed that (RED and a fan stop; rule 10). */
@@ -340,7 +340,7 @@ export function mountAlerts() {
     const words = heard ? esc(e.text!) : on ? esc(onLine(e)).replace(/^([●▲■○]) /, '<span aria-hidden="true">$1</span> ') : `${glyph(e.kind)}${esc(historyLine(e))}`;
     const html = `${icon(e.icon ?? KIND_ICON[e.kind], 20)}${words}`;
     if (drawn !== html) text.innerHTML = drawn = html; // only on a change: readings come many times a second
-    read.hidden = !(on || heard); // an alert still on, or a message heard once; not a line of history
+    read.hidden = !(on || heard) || !canPlay(`alerts.clip.${e.kind}`); // an alert still on, or a message heard once, with a voice to play
     banner.dataset.tier = !(on || heard) ? '' : e.kind === 'AMBER' ? 'AMBER' : e.kind === 'NOISE' || e.kind === 'PUBLIC' ? '' : 'RED';
     banner.dataset.kind = on && !heard ? e.kind : ''; // a hum tier still on: the Listen card below says the same (shell.css)
     const a = e.act ?? ACT[e.kind];
@@ -490,6 +490,7 @@ function mountVoice() {
     speech.checked = speechOn();
     $('#voiceSpeechWhy', slot).textContent = localVoices().length ? t('alerts.voice.speechWhy') : `${t('alerts.voice.speechWhy')} ${t('alerts.voice.noVoice')}`;
     $('#voiceClips', slot).textContent = t(!clips.length ? 'alerts.voice.clipsNone' : clips.every((c) => c.placeholder) ? 'alerts.voice.clips' : 'alerts.voice.clipsReady');
+    $('#voiceTry', slot).hidden = !canPlay('alerts.voice.sample');
   };
   draw();
   auto.onchange = () => (app.autoSounds = auto.checked);

@@ -1,8 +1,12 @@
 /* The alert banner's icon and Read aloud, and Try it in the Voice section of Settings (alerts.ts, which imports this). */
 #alertBannerText .icon { vertical-align: -4px; margin-inline-end: var(--space-2); } /* beside the words, before the tier shape */
-/* Read aloud and Seen stay together, at the end of the alert's row, or on a row of their own once it is too narrow. */
-.banner-acts { display: flex; flex: none; gap: var(--space-1); margin-inline-start: auto; }
+/* Read aloud and Seen stay together on one row, at the end of the alert's row, or on a row of their own once it is too
+   narrow. Never one above the other: the banner sticks to the top, so a second row could end up under the tab bar. */
+.banner-acts { display: flex; flex: 0 1 auto; min-width: 0; gap: var(--space-1); margin-inline-start: auto; }
 .banner-acts button { margin: var(--space-1) 0; }
+.banner-acts .readbtn { flex: none; }
+/* 200% zoom: Seen gives up its wider minimum (shell.css) so both fit; a long word in it wraps. */
+@media (max-width: 299px) { .banner-acts #seenBtn { min-width: 44px; } }
 .readbtn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 44px; }
 .readbtn .icon { flex: none; }
 /* A phone: the speaker alone on the banner, its name kept for screen readers (as the app bar's Settings). */

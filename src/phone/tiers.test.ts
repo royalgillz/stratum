@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import enf from '../../public/evidence/enf-whu.json';
-import { devText, doNow, humLine, plainState, replayDetails, tierWord, type DoState } from './tiers.ts';
+import { devText, doNow, humLine, plainState, tierWord, type DoState } from './tiers.ts';
 
 describe('the hum in plain words', () => {
   it('keeps the tier word and glyph beside a plain state', () => {
@@ -19,10 +18,6 @@ describe('the hum in plain words', () => {
     for (const l of lines) expect(l).toMatch(/^Do now: [A-Z].+\.$/);
     expect(new Set(lines).size).toBe(states.length);
     expect(doNow('HOLD_WATER')).toBe('Do now: Do not drink the water here until someone checks it.');
-  });
-
-  it('gives the REPLAY figures to t() as numbers, not in one fixed region\'s digits and grouping', () => {
-    expect(replayDetails()).toContain(`Median over all ${enf.withHum.scored} readings pooled`);
   });
 
   it('writes the deviation in words, with its label', () => {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from './app.ts';
 import { KIND_ICON } from './alerts.ts';
 import { CATALOGUES } from './i18n.ts';
-import { CLIP_LISTS, clipList, localVoices, playClip, SPEECH_KEY, speakMaxMs, way, type Clip } from './voice.ts';
+import { canPlay, CLIP_LISTS, clipList, localVoices, playClip, SPEECH_KEY, speakMaxMs, way, type Clip } from './voice.ts';
 
 let ls: Map<string, string>;
 beforeEach(() => {
@@ -65,6 +65,15 @@ describe('which voice plays', () => {
     expect(way(stand, { speech: true, voice: false, asked: true })).toBe('placeholder');
     expect(way(stand, { speech: false, voice: true, asked: false })).toBeNull(); // never a tone by itself
     expect(way(undefined, { speech: false, voice: true, asked: true })).toBeNull();
+  });
+
+  it('offers a tap to hear a voice only where something would play', () => {
+    expect(canPlay('alerts.clip.RED')).toBe(true); // the placeholder, on a tap
+    expect(canPlay('no-such-clip')).toBe(false); // no clip, and the phone's own voice off
+    ls.set(SPEECH_KEY, 'on');
+    expect(canPlay('no-such-clip')).toBe(false); // on, but no voice on this phone (Node)
+    vi.stubGlobal('speechSynthesis', { getVoices: () => [voice('en-GB', true)] });
+    expect(canPlay('no-such-clip')).toBe(true);
   });
 
   it('uses only voices on the phone itself, for the UI language', () => {
