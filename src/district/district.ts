@@ -17,6 +17,16 @@ import { LEVEL_NAMES, SECTOR_NOTES } from './names.ts';
 import { badges, NOISE, PROBLEMS, show, ZERO_BY_RULE } from './problems.ts';
 import { counted, lead, scored, type Cell, type LedgerRow, type MarkerId, type ScriptName, type Snapshot, type ToWorker } from './snapshot.ts';
 import { BANDS } from '../core/adapters/p13.ts';
+// The 3D view, the chain checks and the packet inspector: kept apart from the page's own imports above.
+import { airTimeMs } from '../audio/modem.ts';
+import { createDecoder, payloadDigest } from '../core/packet/codec.ts';
+import { esc } from '../shared/tiercard.ts';
+import { say } from './district-text.ts';
+import { placeGiven, type Hearing } from './gateway.ts';
+import { split } from './inspector.ts';
+import { createIso, dragTurns } from './iso.ts';
+import type { LedgerCopy, View } from './snapshot.ts';
+import { audit, biggestGap, casesPerOfficial, tamper } from './trust.ts';
 
 const RULES = ['directorate', 'stratum'] as const;
 const NOTES: Record<ScriptName, string> = {
@@ -26,6 +36,8 @@ const NOTES: Record<ScriptName, string> = {
 const SCRIPTS = { 'seven-day': sevenDay, 'stress-week': stressWeek };
 const DEMO_ID = sevenDay.demo.id;
 const letter = (sector: number) => String.fromCharCode(65 + sector);
+/** A packet's place in words: level 0 with sector 0 is place 0, which the sender did not give (PKT-012). */
+const placeText = (p: { level: number; sector: number }) => (placeGiven(p) ? say('place', { level: p.level, sector: letter(p.sector) }) : say('placeNone'));
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
@@ -64,13 +76,14 @@ const seedIn = () => {
   box.value = String(n);
   return n;
 };
-const restart = (script?: ScriptName) => { sought = null; send({ type: 'restart', seed: seedIn(), script }); };
+const restart = (script?: ScriptName) => { sought = null; forgetChecks(true); send({ type: 'restart', seed: seedIn(), script }); };
 $('restart').onclick = () => restart();
 $('step').onclick = () => send({ type: 'step' });
 $<HTMLSelectElement>('lapse').onchange = (e) => send({ type: 'lapse', n: Number((e.target as HTMLSelectElement).value) });
 for (const k of ['seven-day', 'stress-week'] as const) $(`script-${k}`).onclick = () => restart(k);
 for (const p of RULES) {
   $(`show-${p}`).onclick = () => {
+    if (shown !== p) forgetChecks(false);
     shown = p;
     for (const q of RULES) $(`show-${q}`).setAttribute('aria-pressed', String(q === p));
     if (snap) render(snap);
@@ -125,6 +138,7 @@ const pick = (l: number) => {
   level = level === l ? 0 : l;
   for (let i = 1; i <= 6; i++) $(`lv-${i}`).setAttribute('aria-pressed', String(i === level));
   if (snap) render(snap);
+  drawIso();
   if (level) $('levelPanel').scrollIntoView({ block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' });
 };
 for (let i = 1; i <= 6; i++) $(`lv-${i}`).onclick = () => pick(i);
@@ -135,6 +149,58 @@ $('maps').addEventListener('click', (e) => {
 put($('levelNames'), LEVEL_NAMES.map((n, i) => `L${i + 1} ${n}`).join(', '));
 for (const r of RULES) $(`map-${r}`).setAttribute('viewBox', VIEWBOX);
 
+// Map | 3D (iso.ts). The 2D maps are the default and the accessible source: in 3D they leave the screen but not the
+// accessibility tree, and an aria-hidden canvas per rule takes each one's place, both turned together.
+const iso = createIso(RULES.map((r) => $<HTMLCanvasElement>(`iso-${r}`)));
+let in3d = false;
+function setView(on3d: boolean) {
+  in3d = on3d;
+  $('view-map').setAttribute('aria-pressed', String(!on3d));
+  $('view-3d').setAttribute('aria-pressed', String(on3d));
+  $('maps').classList.toggle('in3d', on3d);
+  for (const r of RULES) $(`iso-${r}`).hidden = !on3d;
+  $('isoCtl').hidden = !on3d;
+  iso.show(on3d);
+  drawIso();
+}
+$('view-map').onclick = () => setView(false);
+$('view-3d').onclick = () => setView(true);
+const surfaceLine = (v: View) => (v.surface === 'unknown' ? say('iso.surfaceNone') : say('iso.surface', { band: v.surface }));
+function drawIso() {
+  if (!in3d || !snap) return;
+  const s = snap;
+  iso.draw(RULES.map((r) => ({ cells: s.views[r].cells, tier: s.views[r].tier, surface: surfaceLine(s.views[r]), level, demo: DEMO })));
+  put($('isoView'), say('iso.view', { n: iso.view + 1 }));
+}
+/** Turns the view: right moves its near side to the right, as a drag to the right does; left the other way. */
+const turn = (right: number) => { iso.turn(-right); drawIso(); };
+$('turn-left').onclick = () => turn(-1);
+$('turn-right').onclick = () => turn(1);
+// Q and E act only while a control of the view has focus: a one-letter shortcut never fires from elsewhere (WCAG 2.1.4).
+for (const id of ['view', 'isoCtl']) {
+  $(id).addEventListener('keydown', (e) => {
+    const d = ({ q: -1, e: 1 } as Record<string, number>)[e.key.toLowerCase()];
+    if (!in3d || !d || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    turn(d);
+  });
+}
+// A drag sideways turns to the nearest view (never a free camera); a tap picks the level under it, as on the 2D map.
+RULES.forEach((r, i) => {
+  const cv = $<HTMLCanvasElement>(`iso-${r}`);
+  let from: number | null = null;
+  cv.addEventListener('pointerdown', (e) => { from = e.clientX; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointercancel', () => { from = null; });
+  cv.addEventListener('pointerup', (e) => {
+    if (from === null) return;
+    const dx = e.clientX - from, n = dragTurns(dx);
+    from = null;
+    if (n) return turn(n);
+    const s = Math.abs(dx) < 8 ? iso.at(i, e.offsetX, e.offsetY) : -1;
+    if (s >= 0) pick(Math.floor(s / 4) + 1);
+  });
+});
+
 // Tabs (WAI-ARIA, automatic activation): Results, Ledger, Phones in this room.
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')];
 const select = (tab: HTMLButtonElement, focus = false) => {
@@ -144,6 +210,7 @@ const select = (tab: HTMLButtonElement, focus = false) => {
     t.tabIndex = on ? 0 : -1;
     $(t.getAttribute('aria-controls')!).hidden = !on;
   }
+  if (tab.id === 'tab-ledger') void caseRatio();
   if (focus) tab.focus();
 };
 tabs.forEach((t, i) => {
@@ -177,10 +244,16 @@ const KINDS: Record<string, string> = {
 };
 const band = (k: string) => k === 'surface.band';
 const num = (k: string, x: number | undefined) => (x === undefined ? 'none' : band(k) ? BANDS[x] ?? String(x) : Number.isInteger(x) ? x.toLocaleString() : x.toFixed(2));
+/** A ledger place in words: a level by number and name, level 0 as not given (PKT-012), any other place unnamed. */
+const placeOf = (where: string) => {
+  const l = /^L(\d)$/.exec(where)?.[1];
+  return l === undefined ? '' : l === '0' ? `, ${say('placeNone')}` : `, level ${l} (${LEVEL_NAMES[Number(l) - 1]})`;
+};
+const what = (kind: string, where: string) => `${KINDS[kind] ?? kind}${placeOf(where)}`;
 function ledgerRow({ kind, where, measured: m, official: o }: LedgerRow) {
-  const place = /^L\d$/.test(where) ? `, level ${where.slice(1)} (${LEVEL_NAMES[Number(where.slice(1)) - 1]})` : '';
   const d = m === undefined || o === undefined ? 'none' : `${m - o > 0 ? '+' : ''}${band(kind) ? `${m - o} band${Math.abs(m - o) === 1 ? '' : 's'}` : num(kind, m - o)}`;
-  return `<tr><th scope="row">${KINDS[kind] ?? kind}${place}<br><span class="small muted">SIMULATED</span></th><td class="measured">${num(kind, m)}</td><td class="official">${num(kind, o)}</td><td>${d}</td></tr>`;
+  const top = published?.rule === shown && published.kind === kind && published.where === where; // the gap the sound published
+  return `<tr${top ? ' class="gap-top"' : ''}><th scope="row">${esc(what(kind, where))}${top ? `<br><b class="small">${say('pub.row')}</b>` : ''}<br><span class="small muted">SIMULATED</span></th><td class="measured">${num(kind, m)}</td><td class="official">${num(kind, o)}</td><td>${d}</td></tr>`;
 }
 
 const tierWord = (t: string) => `<span class="tier t-${t}"><span aria-hidden="true">${GLYPH[t as keyof typeof GLYPH]}</span> ${t}</span>`;
@@ -288,13 +361,17 @@ function render(s: Snapshot) {
   put($('ledgerChain'), `${RULE[shown]} rule: ${entries(L.measured, 'measured')}, ${entries(L.official, 'official')}, each chained to the one before by SHA‑256 · SIMULATED`
     + (L.measured ? '' : ". No measured entries: the head digest is the empty chain's starting value, the same on every run, so it proves nothing yet."));
   html($('digest'), `<b>${L.digest.slice(0, 12)}</b>${L.digest.slice(12)}`);
+  // Directorate says, measured: outbreak cases as the STRATUM rule's ledger holds them, whichever rule is shown.
+  const cases = s.views.stratum.ledger.rows.find((r) => r.kind === 'cases'), caseText = (n?: number) => (n === undefined ? say('cases.none') : say('cases.n', { n: Math.round(n).toLocaleString() }));
+  put($('caseOfficial'), caseText(cases?.official));
+  put($('caseMeasured'), caseText(cases?.measured));
 
   // The family board: each member's latest OK, what changed since the gateway last heard them (LIVE only), and STALE once
   // nothing has come for STALE_AFTER minutes (a LIVE row on the wall clock, a SIMULATED one on the world clock).
   const rows = Object.entries(v.board).map(([member, e]) => {
     const live = e.label === 'LIVE', change = live ? changes.get(Number(member)) : undefined;
     const stale = (live ? Math.floor(Date.now() / 60000) : Math.floor(v.t / 60)) - e.minute >= STALE_AFTER;
-    return `<li${stale ? ' class="stale"' : ''}><strong>Member ${member}</strong>: I am OK, ${heardAt(live ? hm(e.minute) : worldTime(e.minute * 60), stale)} · level ${e.level}, sector ${letter(e.sector)} · <span class="chip ${live ? 'live' : 'sim'}">${e.label}</span>${change ? `<div class="change">What changed: ${change}</div>` : ''}</li>`;
+    return `<li${stale ? ' class="stale"' : ''}><strong>Member ${member}</strong>: I am OK, ${heardAt(live ? hm(e.minute) : worldTime(e.minute * 60), stale)} · ${placeText(e)} · <span class="chip ${live ? 'live' : 'sim'}">${e.label}</span>${change ? `<div class="change">What changed: ${change}</div>` : ''}</li>`;
   });
   html($('board'), rows.join('') || `<li class="muted">${needs.size ? 'No OK heard from this family yet; its requests are listed below.' : 'Nothing heard from this family yet. Press Listen for phones, in the Heard by sound tile.'}</li>`);
   renderNeeds();
@@ -302,11 +379,40 @@ function render(s: Snapshot) {
   hum?.set(v.f, soundOn && v.cells[DEMO]!.served > 0); // a dark level hears no hum
 }
 
-worker.onmessage = (e: MessageEvent<Snapshot>) => {
+// The page's own seams: every snapshot the worker posts, and every packet the page hears with what the gateway made of
+// it. Each returns the call that stops it.
+const snapshotFns = new Set<(s: Snapshot) => void>(), heardFns = new Set<(bytes: Uint8Array, h: Hearing) => void>();
+export const onSnapshot = (cb: (s: Snapshot) => void) => (snapshotFns.add(cb), () => void snapshotFns.delete(cb));
+export const onHeard = (cb: (bytes: Uint8Array, h: Hearing) => void) => (heardFns.add(cb), () => void heardFns.delete(cb));
+
+worker.onmessage = (e: MessageEvent<Snapshot | { copy: LedgerCopy }>) => {
+  if ('copy' in e.data) return tookCopy(e.data.copy);
   render((snap = e.data));
+  for (const f of snapshotFns) f(snap);
   if (landing) requestAnimationFrame(showMaps);
   landing = false;
 };
+onSnapshot(drawIso);
+
+// The packet inspector: the last packet heard, split byte by byte as a listener without the family's words sees it. Its
+// payload opens only when it was sent public, which the public keys alone check.
+let listener: ReturnType<typeof createDecoder> | null = null, airMs: Promise<number | null> | null = null;
+onHeard((bytes) => void inspect(bytes));
+async function inspect(bytes: Uint8Array) {
+  if (bytes.length !== 25) return;
+  listener ??= createDecoder([], await publicKeys());
+  airMs ??= airTimeMs(25).catch(() => null); // the modem's own sound for 25 bytes, measured once
+  const r = await listener(bytes, Date.now()), d = 'reject' in r ? null : r, p = d?.payload;
+  const open = !d || !p ? null : d.type === TYPES.LEDGER_HEAD ? say('ins.payloadDigest', { digest: payloadDigest(p) })
+    : say('ins.payloadOpen', { what: say('ins.payloadWhat', { member: p.member, code: p.code, place: placeText(p), value: p.value }) });
+  const bytesOf = (a: number, b: number) => (b - a === 1 ? say('ins.byte', { n: b }) : say('ins.byteRange', { a: a + 1, b }));
+  const rows = split(bytes, open).map((f) => `<tr><th scope="row">${f.name}<br><span class="mono">${f.hex}</span><br><span class="small muted">${bytesOf(f.from, f.to)}</span></th>`
+    + `<td><b>${say(`ins.${f.listener}`)}</b>: ${esc(f.note)}</td></tr>`).join('');
+  const ms = await airMs;
+  html($('inspectorBody'), `<table class="ins"><caption>${say('ins.caption')}</caption><thead><tr><th scope="col">${say('ins.fieldHex')}</th>`
+    + `<th scope="col">${say('ins.listener')}</th></tr></thead><tbody>${rows}</tbody></table>`
+    + (ms === null ? '' : `<p class="small">${say('ins.air', { s: (ms / 1000).toFixed(2) })}</p>`));
+}
 
 // Emitter: hum at f and 2f, as judge mode does. In a REAL TIME act f is on the worker's audio clock.
 let ctx: AudioContext | null = null, soundOn = false;
@@ -387,7 +493,7 @@ function renderNeeds() {
     if (x.urgency) li.append(el('span', `${GLYPH[x.urgency]} `, `tier t-${x.urgency}`)); // the glyph only: needText says RED or AMBER
     li.firstElementChild?.setAttribute('aria-hidden', 'true');
     const change = changes.get(x.member);
-    li.append(el('strong', `Member ${x.member}`), `: ${needText(x)}, waiting ${x.waiting} min (sent ${hm(x.minute)}) · level ${x.level}, sector ${letter(x.sector)} · `, el('span', 'LIVE', 'chip live'), ...(change ? [el('div', `What changed: ${change}`, 'change')] : []));
+    li.append(el('strong', `Member ${x.member}`), `: ${needText(x)}, waiting ${x.waiting} min (sent ${hm(x.minute)}) · ${placeText(x)} · `, el('span', 'LIVE', 'chip live'), ...(change ? [el('div', `What changed: ${change}`, 'change')] : []));
     return li;
   });
   if (rows.length) $('needs').replaceChildren(...rows);
@@ -402,6 +508,7 @@ setInterval(() => {
 async function heard(bytes: Uint8Array) {
   await ready;
   const r = await gateway.hear(bytes, Date.now());
+  for (const f of heardFns) f(bytes, r);
   if (r.counted) renderLive();
   if (r.reported) renderReports();
   if (r.message) {
@@ -441,11 +548,95 @@ $('sendDigest').onclick = async () => {
     src.connect(c.destination);
     await new Promise((r) => { src.onended = r; src.start(); });
     put(status, `Sent by sound: digest ${hexed} of the SIMULATED ${rule} ledger. A listening phone shows it in its Family tab inbox.`);
+    publish(v, hexed);
   } catch {
     put(status, 'Not sent: sound could not play on this device. Try again.');
   }
   busy(btn, false);
 };
+
+// The measured record, published: once the digest has played, a receipt names it and the ledger's biggest gap, and that
+// row is marked in the table. The Official column stays beside it.
+let published: { rule: Rule; seed: number; script: ScriptName; digest: string; kind: string; where: string } | null = null;
+function publish(v: View, digest: string) {
+  if (!snap) return;
+  const gap = biggestGap(v.ledger.rows);
+  published = { rule: shown, seed: snap.seed, script: snap.script, digest, kind: gap?.kind ?? '', where: gap?.where ?? '' };
+  copy = null; // the next Verify takes a copy that holds the entry just sent
+  const li = (k: string, x: string) => `<li><span>${k}</span><span>${x}</span></li>`;
+  html($('published'), `<h3>${say('pub.title')}</h3><ul>${li(say('pub.digest'), `<span class="num">${digest}</span>`)}`
+    + li(say('pub.gap'), gap ? esc(say('pub.gapText', { what: what(gap.kind, gap.where), m: num(gap.kind, gap.measured), o: num(gap.kind, gap.official) })) : say('pub.gapNone'))
+    + `</ul><p class="foot">${esc(say('pub.foot', { rule: RULE[shown], time: worldTime(v.t) }))}</p>`);
+  $('published').hidden = false;
+  render(snap);
+}
+
+// Chain checks (trust.ts) on a copy of the shown rule's ledger, which the worker posts on the first press. Button presses
+// only: nothing here runs on its own, and the run's own ledger is never touched.
+let copy: LedgerCopy | null = null, wanted: 'verify' | 'tamper' | null = null;
+const fresh = () => copy !== null && snap !== null && copy.rule === shown && copy.seed === snap.seed && copy.script === snap.script;
+function want(what: 'verify' | 'tamper') {
+  if (fresh()) return check(what);
+  wanted = what;
+  send({ type: 'ledger', rule: shown });
+}
+function check(act: 'verify' | 'tamper') {
+  const c = copy!, card = $('verifyCard'), status = $('trustStatus'), { measured, official } = c.ledger;
+  if (!measured.length) {
+    card.hidden = true;
+    return put(status, c.rule === 'directorate' ? say('trust.none') : say('trust.empty'));
+  }
+  if (act === 'tamper') {
+    const t = tamper(measured, official)!;
+    c.ledger.measured = t.entries;
+    card.hidden = true;
+    return put(status, say('trust.tampered', { at: t.at, what: what(t.kind, t.where), from: num(t.kind, t.from), to: num(t.kind, t.to), why: t.official ? say('trust.official') : '' }));
+  }
+  const sent = published && published.rule === c.rule && published.seed === c.seed && published.script === c.script ? published.digest : undefined;
+  const a = audit(measured, 'measured', sent), li = (k: string, x: string) => `<li><span>${k}</span><span>${x}</span></li>`;
+  const result = a.broken === null ? say('trust.ok') : say('trust.bad', { at: a.broken, later: a.later });
+  const heard = !sent ? say('trust.sentNone') : a.digestAt === null ? say('trust.missing', { digest: sent }) : say('trust.found', { digest: sent, at: a.digestAt });
+  html(card, `<h3>${say('trust.title')}</h3><ul>${li(say('trust.checked'), `<span class="num">${a.n.toLocaleString()}</span>`)}`
+    + li(say('trust.result'), `<b${a.broken === null ? '' : ' class="broken"'}>${result}</b>`)
+    + li(say('trust.head'), `<span class="num">${a.head}</span>`) + li(say('trust.sent'), heard)
+    + `</ul><p class="foot">${esc(say('trust.foot', { rule: RULE[c.rule], when: worldTime(c.t), seed: c.seed }))}</p>`);
+  card.hidden = false;
+  put(status, a.broken === null ? say('trust.intact', { n: a.n.toLocaleString() }) : say('trust.broken', { at: a.broken, later: a.later }));
+}
+const tookCopy = (c: LedgerCopy) => {
+  copy = c;
+  const w = wanted;
+  wanted = null;
+  if (w && fresh()) check(w);
+};
+$('verify').onclick = () => want('verify');
+$('tamper').onclick = () => want('tamper');
+$('resetCopy').onclick = () => {
+  copy = null;
+  wanted = null;
+  $('verifyCard').hidden = true;
+  put($('trustStatus'), say('trust.reset'));
+};
+/** A new run or another rule: the copy, the check and the published record belong to the old one. */
+const forgetChecks = (run: boolean) => {
+  copy = null;
+  wanted = null;
+  $('verifyCard').hidden = true;
+  put($('trustStatus'), '');
+  if (run) { published = null; $('published').hidden = true; }
+};
+
+// The 30-day run's case counts (public/evidence/30-day.json), fetched the first time the Ledger tab opens.
+let ratioAsked = false;
+async function caseRatio() {
+  if (ratioAsked) return;
+  ratioAsked = true;
+  type P09 = { final: { mean: number; values: number[] } };
+  const e = await fetch('/evidence/30-day.json', { signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as
+    { policies?: { directorate?: { p09?: P09 }; stratum?: { p09?: P09 } } } | null;
+  const d = e?.policies?.directorate?.p09?.final, s = e?.policies?.stratum?.p09?.final;
+  put($('caseRatio'), d && s ? say('cases.ratio', { seeds: d.values.length, d: Math.round(d.mean * 100), s: Math.round(s.mean * 100), k: casesPerOfficial(d.mean).toFixed(1) }) : say('cases.noFile'));
+}
 
 $('listen').onclick = async () => {
   const btn = $('listen'), status = $('listenStatus');
@@ -476,4 +667,4 @@ $('gatewayIphone').hidden = !isIphoneWeb();
 addEventListener('click', (e) => (e.target as Element).closest?.('button')?.focus({ preventScroll: true }), { capture: true });
 
 // Test-only seam: CI has no microphone, so ?test feeds 25 decoded bytes into the same path the modem does.
-if (query.has('test')) Object.assign(window, { districtTest: { hear: (b: number[]) => heard(new Uint8Array(b)), sent } });
+if (query.has('test')) Object.assign(window, { districtTest: { hear: (b: number[]) => heard(new Uint8Array(b)), sent, iso } });

@@ -1,6 +1,7 @@
 /* District 7: judge.css supplies the tokens, themes and buttons; this adds District 7's layout and map (rules scoped to
    its own ids and classes). The evidence page has its own sheet, coverage.css. */
 @import './judge.css'; /* imported, not linked: a built page puts linked sheets after its own, which would undo these overrides */
+@import './iso.css';
 body { max-width: 110rem; }
 /* Focus and the jumps land below the sticky bar, one to three rows tall (--bar-h, district.ts), never under it; the
    bar's own controls are in it already, so focusing one never moves the page. (A scroll padding on the page would.) */
@@ -165,6 +166,28 @@ button:disabled, button[aria-disabled=true] { opacity: 0.6; }
 #ledgerTable .measured { color: var(--measured); }
 #ledgerTable .official { color: var(--official); }
 #ledgerTable th.measured, #ledgerTable th.official { border-top: 3px solid currentColor; }
+/* The row the digest published as the biggest gap: marked in words, and framed so it is found at a glance. */
+#ledgerTable tr.gap-top th { box-shadow: inset 4px 0 var(--measured); padding-left: 10px; }
+/* Directorate says, measured: two cards in the ledger's two hues, side by side, stacked when there is no room. */
+.says h3 { margin: var(--space-3) 0 var(--space-2); font-size: 1rem; }
+.says-pair { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.say { flex: 1 1 12rem; margin: 0; padding: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--line); border-top: 4px solid currentColor; border-radius: var(--radius); }
+.say.official { color: var(--official); }
+.say.measured { color: var(--measured); }
+.say .say-who { display: block; font-size: var(--step--1); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.say .num { font-size: var(--step-2); }
+.say .chip { color: var(--fg); }
+/* The chain check: three buttons and the receipt that answers them. */
+.trust h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--step-1); }
+.trust .row { gap: var(--space-2); }
+.trust .row button { margin: 0; }
+#panel-ledger .receipt .num { overflow-wrap: anywhere; }
+#verifyCard .broken { color: var(--red); }
+/* The packet inspector: every cell wraps, so the table fits a folded phone without a sideways scroll. */
+.inspector h3 { margin: var(--space-4) 0 var(--space-2); }
+.ins caption { text-align: left; font-weight: 700; padding-bottom: var(--space-2); }
+.ins :is(th, td) { white-space: normal; overflow-wrap: break-word; }
+.ins th[scope=row] { width: 40%; }
 
 dialog { max-width: min(36rem, calc(100vw - 32px)); padding: var(--space-4) var(--space-5); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-lg); }
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
