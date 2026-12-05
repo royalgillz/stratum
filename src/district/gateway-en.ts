@@ -2,7 +2,7 @@
 // (src/district/gateway.ts). The staff board has its own neutral table (src/board/), so the field build carries none
 // of this. The bound helpers keep District 7's calls as they were.
 import { TYPES, type Decoded, type Reject } from '../core/packet/codec.ts';
-import type { TallyRow } from '../core/tally/tally.ts';
+import type { SiteTotal, TallyRow } from '../core/tally/tally.ts';
 import * as g from './gateway.ts';
 
 const DAMAGED = 'damaged or not a STRATUM packet';
@@ -56,6 +56,7 @@ export const REJECTED = Object.fromEntries(g.REASONS.map((r) => [r, D7(`rejected
 export const needText = (n: { code: number; value: number }) => g.needText(n, D7);
 export const heardAt = (when: string, stale: boolean) => g.heardAt(when, stale, D7);
 export const reportText = (t: TallyRow, sent: string) => g.reportText(t, sent, D7);
+export const totalText = (s: SiteTotal) => g.totalText(s, D7);
 export const toMessage = (r: Decoded | Reject, bytes: Uint8Array) => g.toMessage(r, bytes, D7);
 export const changeLine = (prev: Parameters<typeof g.changeLine>[0], cur: Parameters<typeof g.changeLine>[1]) => g.changeLine(prev, cur, D7);
 export const createGateway = () => g.createGateway(D7);

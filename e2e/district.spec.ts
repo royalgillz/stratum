@@ -422,7 +422,7 @@ test.describe('District 7 page', () => {
     await expect(rows.nth(4).locator('th')).toContainText('payload, sent public');
     await expect(rows.nth(4).locator('td')).toHaveText('readable: sent public, so anyone can read it: member 2, code 21, place not given, value 3');
     await expect(rows.locator('td')).toHaveText(Array(7).fill(/^readable/));
-    await expect(page.locator('#reports')).toContainText('place not given');
+    await expect(page.locator('#reports')).toContainText(/: 1 report at every place, 1 with no place given · LIVE/); // in no row, only the total (TALLY-008)
     expect(await maps(), 'no cell coloured for a place not given').toBe(before);
     await expectSoundLayout(page);
   });

@@ -2,7 +2,7 @@
 // a timeline with jumps, the hum emitter, and the gateway that turns a real phone's OK, heard by the microphone, into a
 // LIVE board entry. Outside src/core.
 import { digestPayload, encode, TYPES } from '../core/packet/codec.ts';
-import { STALE_AFTER, tally } from '../core/tally/tally.ts';
+import { siteTotals, STALE_AFTER, tally } from '../core/tally/tally.ts';
 import { publicKeys } from '../core/packet/keys.ts';
 import { sevenDay } from '../core/scenario/seven-day.ts';
 import { stressWeek } from '../core/scenario/stress-week.ts';
@@ -11,7 +11,7 @@ import { createModem } from '../audio/modem.ts';
 import { icon } from '../shared/icons.ts';
 import { isIphoneWeb, setAudioType } from '../shared/platform.ts';
 import { GLYPH } from '../shared/tiercard.ts';
-import { createGateway, heardAt, needText, rankNeeds, reportText } from './gateway-en.ts';
+import { createGateway, heardAt, needText, rankNeeds, reportText, totalText } from './gateway-en.ts';
 import { DEMO, levelRows, mapSvg, RULE, VIEWBOX, type Rule } from './map.ts';
 import { LEVEL_NAMES, SECTOR_NOTES } from './names.ts';
 import { badges, NOISE, PROBLEMS, show, ZERO_BY_RULE } from './problems.ts';
@@ -483,6 +483,13 @@ function renderReports() {
     li.append(el('strong', x.what), ` · ${x.detail} · `, el('span', 'LIVE', 'chip live'), ...(x.cases ? [el('div', x.cases, 'cases')] : []));
     return li;
   });
+  // A report with no place given is in no row (TALLY-008), only in its claim's total for the whole district.
+  for (const s of siteTotals(reports)) {
+    if (!s.unplaced) continue;
+    const li = el('li', '');
+    li.append(totalText(s), ' · ', el('span', 'LIVE', 'chip live'));
+    rows.push(li);
+  }
   if (rows.length) $('reports').replaceChildren(...rows);
 }
 
