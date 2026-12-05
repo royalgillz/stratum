@@ -11,15 +11,21 @@ export interface TallyRow {
   confirmed: boolean; oneSource: boolean; stale: boolean;
 }
 
+/** One claim's report packets at every place, place 0 (no place given) included, and how many of them named none. */
+export interface SiteTotal { type: number; code: number; packets: number; unplaced: number }
+
 const REPORTED = new Set<number>([TYPES.REPORT, TYPES.HOLD_WATER, TYPES.ROUTE]);
+type Heard = Pick<Decoded, 'type' | 'payload' | 'minute' | 'duplicate' | 'public'>;
+const counts = (d: Heard) => !d.duplicate && REPORTED.has(d.type);
+const unplaced = (p: { level: number; sector: number }) => p.level === 0 && p.sector === 0; // place 0, PKT-012
 type Latest = Map<number, { minute: number; value: number; family: boolean }>; // member byte -> its latest packet that day
 
 /** Every report packet heard, one row per claim and place: how many packets, from how many senders on the busiest day, how old. */
-// @spec TALLY-001, TALLY-002, TALLY-003, TALLY-004, TALLY-005, TALLY-006, TALLY-007
-export function tally(heard: readonly Pick<Decoded, 'type' | 'payload' | 'minute' | 'duplicate' | 'public'>[], nowMinute: number): TallyRow[] {
+// @spec TALLY-001, TALLY-002, TALLY-003, TALLY-004, TALLY-005, TALLY-006, TALLY-007, TALLY-008
+export function tally(heard: readonly Heard[], nowMinute: number): TallyRow[] {
   const rows = new Map<string, { type: number; code: number; level: number; sector: number; packets: number; newest: number; days: Map<number, Latest> }>();
   for (const d of heard) {
-    if (d.duplicate || !REPORTED.has(d.type)) continue;
+    if (!counts(d) || unplaced(d.payload)) continue; // place 0 names no place: it counts in siteTotals only
     const { member, code, level, sector, value } = d.payload, key = `${d.type}:${code}:${level}:${sector}`;
     const r = rows.get(key) ?? { type: d.type, code, level, sector, packets: 0, newest: d.minute, days: new Map() };
     rows.set(key, r);
@@ -43,4 +49,17 @@ export function tally(heard: readonly Pick<Decoded, 'type' | 'payload' | 'minute
       };
     })
     .sort((a, b) => b.newest - a.newest || a.type - b.type || a.code - b.code || a.level - b.level || a.sector - b.sector);
+}
+
+/** Each claim's report packets at every place together, so a page that lists places still counts those that named none. */
+// @spec TALLY-008
+export function siteTotals(heard: readonly Heard[]): SiteTotal[] {
+  const totals = new Map<string, SiteTotal>();
+  for (const d of heard.filter(counts)) {
+    const key = `${d.type}:${d.payload.code}`, t = totals.get(key) ?? { type: d.type, code: d.payload.code, packets: 0, unplaced: 0 };
+    totals.set(key, t);
+    t.packets++;
+    if (unplaced(d.payload)) t.unplaced++;
+  }
+  return [...totals.values()].sort((a, b) => a.type - b.type || a.code - b.code);
 }
