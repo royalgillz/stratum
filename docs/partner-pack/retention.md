@@ -15,25 +15,38 @@ keeping a log).
 | Store on the phone | What it holds | Kept for | On by default in shelter mode |
 | --- | --- | --- | --- |
 | `idb:stratum-keys/keys` | Family keys (two keys no script can read back) | Until Leave family, or Remove everything | Yes |
+| `idb:stratum-site/keys` | The site's keys, made from the site code (never the code itself) | Until Remove everything | Yes |
 | `stratum.alertsound` | The Alert sound setting (phones that cannot buzz) | Until Remove everything | Yes |
+| `stratum.autosounds` | Whether an alert may be read aloud by itself (your choice in setup) | Until Remove everything | Yes |
 | `stratum.firstrun` | That you closed the first-run card | Until Remove everything | Yes |
 | `stratum.font` | Readable font | Until Remove everything | Yes |
 | `stratum.gaps` | Listening log: when listening stopped and started, when this phone played a sound with the microphone closed, and when the not-listening notice was asked for and posted (latest 20) | 7 days, then deleted (checked when the app opens and every hour); or Remove everything | No |
 | `stratum.heardlog` | Heard-packet log for device reports: time, type, key set, hops and why a packet was turned away; no message contents | 7 days, then deleted (checked when the app opens and every hour); or Remove everything | No |
 | `stratum.heardlog.keep` | Whether the heard-packet log is kept | Until Remove everything | Yes |
+| `stratum.highrisk` | Whether high-risk mode is on | Until Remove everything | Yes |
 | `stratum.keepwords` | Your choice to keep the family words | Until Leave family, or Remove everything | No |
+| `stratum.lang` | The language you chose | Until Remove everything | Yes |
 | `stratum.level` | Your level (Report) | Until Remove everything | Yes |
+| `stratum.meet` | Your meeting place | Until Remove everything | Yes |
 | `stratum.member` | This phone's member number | Until Leave family, or Remove everything | Yes |
+| `stratum.neutral` | Whether the neutral name and icon are on | Until Remove everything | Yes |
 | `stratum.nick.*` | Nicknames you gave family members | Until Leave family, or Remove everything | Yes |
 | `stratum.night` | Night colours | Until Remove everything | Yes |
 | `stratum.notify` | The not-listening notice setting | Until Remove everything | Yes |
 | `stratum.passon` | The Pass on setting (off, on or receive only) | Until Remove everything | Yes |
 | `stratum.pin` | The PIN check value (not the PIN) | Until Remove everything | No |
 | `stratum.pintries` | Wrong PIN tries and the wait | Until Remove everything | No |
+| `stratum.places` | Your family's own places and their numbers | Until Remove everything | Yes |
+| `stratum.profile` | Which mode this phone runs in | Until Remove everything | Yes |
 | `stratum.relay` | The old Pass on setting, deleted when the app opens | Deleted when the app opens (an old setting) | No (deleted) |
-| `stratum.secret` | A random device secret that makes the daily member number for public messages | Until Remove everything | Yes |
+| `stratum.research` | Power line research log, if you turn research mode on: what the power line monitor heard each second, whether the phone was charging, and your marks (latest 6 hours) | 30 days, then deleted (checked when the app opens and every hour); or Remove everything | No |
+| `stratum.secret` | A random device secret that makes the daily member number for public messages and messages to shelter staff | Until Remove everything | Yes |
 | `stratum.sector` | Your sector (Report) | Until Remove everything | Yes |
 | `stratum.selfhear` | Whether this phone checks that it heard its own send | Until Remove everything | Yes |
+| `stratum.setup` | How far setup got | Until Remove everything | Yes |
+| `stratum.setuptime` | How long setup took, only if you chose to keep it | Until Remove everything | No |
+| `stratum.site` | The site's number of places, their names and who to tell about harm there | Until Remove everything | Yes |
+| `stratum.speech` | Whether this phone's own voice reads alerts out (off unless you turn it on) | Until Remove everything | Yes |
 | `stratum.vibrate` | The vibrate setting | Until Remove everything | Yes |
 | `stratum.words` | Family words, if you choose to keep them | Until Leave family, or Remove everything | No |
 <!-- End of the generated table. -->

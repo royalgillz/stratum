@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KeySet } from '../core/packet/keys.ts';
 import { app } from './app.ts';
+import './alerts.ts'; // with the language picker and voice.ts, which register their own stores
+import './mains.ts';
 import { clearPin, covers, hasPin, isLocked, lockNow, pinDelay, setHighRisk, setKeepWords, setPin, STORES, sweep, unlock, young } from './vault.ts';
 
 /** localStorage in Node: items are own properties, so Object.keys lists them as a browser's Storage does. */
@@ -19,7 +21,7 @@ const DAY = 86_400_000, NOW = 1_800_000_000_000;
 /** Stores registered in wave 4's lanes whose docs/privacy.md lines the wave's close-out writes (shared docs are edited
  *  only there): each line comes out of this list as its row goes into the notice. */
 const WAVE4_CLOSE_OUT = ['stratum.profile', 'stratum.highrisk', 'stratum.autosounds', 'idb:stratum-site/keys', 'stratum.site', 'stratum.places',
-  'stratum.meet', 'stratum.setup', 'stratum.setuptime', 'stratum.neutral'];
+  'stratum.meet', 'stratum.setup', 'stratum.setuptime', 'stratum.neutral', 'stratum.lang', 'stratum.research', 'stratum.speech'];
 
 describe('the retention registry', () => {
   it('registers every stratum.* key the source uses, here or through registerStore anywhere', () => {

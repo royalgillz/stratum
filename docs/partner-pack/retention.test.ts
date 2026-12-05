@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import '../../src/phone/alerts.ts';
+import '../../src/phone/mains.ts';
 import { app } from '../../src/phone/app.ts';
 import { t } from '../../src/phone/i18n.ts';
 import { UNTIL_LEAVE } from '../../src/phone/vault.ts';

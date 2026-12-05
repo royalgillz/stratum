@@ -2,7 +2,7 @@
 // setting, each STRATUM key in localStorage and each IndexedDB store is one the registry lists, and About shows the
 // privacy notice built from it.
 import { expect, type Page } from '@playwright/test';
-import { expectSoundLayout, fakeMic, needs, NOT_WRITTEN_YET, test } from './layout.ts';
+import { expectSoundLayout, fakeMic, needs, test } from './layout.ts';
 
 /** Keeps the app on window, so a test can fire its events (as the microphone path would). */
 async function hookApp(page: Page) {
@@ -69,8 +69,7 @@ test.describe(() => {
     ]);
     expect(stored.length, 'the run stored something').toBeGreaterThan(12);
     const covered = (k: string) => registry.some((s) => (s.endsWith('*') ? k.startsWith(s.slice(0, -1)) : s === k));
-    // The start state's keys the app does not write yet are the tests' own (layout.ts), not the app's.
-    expect(stored.filter((k) => !covered(k) && !NOT_WRITTEN_YET.includes(k)), 'stored but not in the registry (src/phone/vault.ts)').toEqual([]);
+    expect(stored.filter((k) => !covered(k)), 'stored but not in the registry (src/phone/vault.ts)').toEqual([]);
     expect(stored).toEqual(expect.arrayContaining(['idb:stratum-keys/keys', 'stratum.words', 'stratum.nick.42', 'stratum.gaps', 'stratum.pin', 'stratum.pintries', 'stratum.level', 'stratum.passon']));
   });
 });

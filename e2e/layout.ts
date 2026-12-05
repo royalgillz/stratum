@@ -4,9 +4,6 @@ import { expect, test as base, type Page } from '@playwright/test';
  *  card dismissed, and the first open answered (setup done, the Hollow, English). Setup (4A.3), the stored profile
  *  (4A.1) and the stored language (4B.1) read these names; FIRST_VISIT starts with none. */
 export const STARTED: Record<string, string> = { 'stratum.firstrun': 'done', 'stratum.setup': 'done', 'stratum.profile': 'hollow', 'stratum.lang': 'en' };
-/** Of those, the keys the app does not write yet, so the retention registry does not list them (retention.spec.ts and
- *  wipe.spec.ts leave them out). The lane that first writes one registers it; vault.test.ts fails until it does. */
-export const NOT_WRITTEN_YET = ['stratum.setup', 'stratum.profile', 'stratum.lang'];
 /** Storage with STARTED in it, for `origin`. */
 export const started = (origin: string) => ({ cookies: [], origins: [{ origin, localStorage: Object.entries(STARTED).map(([name, value]) => ({ name, value })) }] });
 /** No storage at all: a first visit. */
