@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TYPES } from '../packet/codec.ts';
-import { CONFIRM, STALE_AFTER, tally } from './tally.ts';
+import { CONFIRM, siteTotals, STALE_AFTER, tally } from './tally.ts';
 
 const DAY = 1440;
 const pkt = (type: number, member: number, minute: number, o: { code?: number; level?: number; sector?: number; value?: number; duplicate?: boolean; family?: boolean } = {}) => ({
@@ -108,5 +108,27 @@ describe('tally', () => {
     expect(four[0]).toMatchObject({ family: 0, confirmed: true, oneSource: false });
     const two = tally([1, 2].map((m) => pkt(TYPES.REPORT, m, 5)), 5);
     expect(two[0]).toMatchObject({ confirmed: false, oneSource: false });
+  });
+
+  // @spec TALLY-008
+  it("keeps place 0 out of every row and counts it in its claim's site total", () => {
+    const heard = [
+      pkt(TYPES.REPORT, 1, 10, { level: 0, sector: 0 }), pkt(TYPES.REPORT, 2, 11, { level: 0, sector: 0 }),
+      pkt(TYPES.REPORT, 2, 12, { level: 0, sector: 0, duplicate: true }), // a repeat counts nowhere
+      pkt(TYPES.REPORT, 3, 12, { level: 2, sector: 3 }), pkt(TYPES.REPORT, 4, 13),
+      pkt(TYPES.REPORT, 5, 13, { code: 0x10, level: 0, sector: 0 }), // a claim heard only with no place given
+      pkt(TYPES.ROUTE, 6, 13, { code: 0x31 }), pkt(TYPES.NEED, 7, 13, { level: 0, sector: 0 }), // a NEED is not a report
+    ];
+    const rows = tally(heard, 14);
+    expect(rows.some((r) => r.level === 0 && r.sector === 0)).toBe(false);
+    expect(rows.map((r) => [r.type, r.code, r.level, r.sector])).toEqual([[TYPES.REPORT, 0x14, 5, 1], [TYPES.ROUTE, 0x31, 5, 1], [TYPES.REPORT, 0x14, 2, 3]]);
+    expect(siteTotals(heard)).toEqual([
+      { type: TYPES.REPORT, code: 0x10, packets: 1, unplaced: 1 },
+      { type: TYPES.REPORT, code: 0x14, packets: 4, unplaced: 2 },
+      { type: TYPES.ROUTE, code: 0x31, packets: 1, unplaced: 0 },
+    ]);
+    expect(siteTotals([])).toEqual([]);
+    // Level 0 with a sector is not place 0: it stays a row, as before.
+    expect(tally([pkt(TYPES.REPORT, 1, 10, { level: 0, sector: 2 })], 10)).toHaveLength(1);
   });
 });

@@ -1,0 +1,64 @@
+/* The staff board and the trainer demo (src/board/): the shared tokens, laptop first, one column on a phone. Logical
+   properties throughout, so a right-to-left page mirrors. */
+@import '../shared/tokens.css';
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  font-family: var(--font); margin: 0 auto; max-width: 80rem; color: var(--fg); background: var(--bg); line-height: 1.5;
+  padding: var(--space-4) max(var(--space-4), env(safe-area-inset-right)) var(--space-7) max(var(--space-4), env(safe-area-inset-left));
+}
+h1 { font-size: var(--step-2); margin: 0 0 var(--space-2); }
+h2 { font-size: var(--step-1); margin: var(--space-5) 0 var(--space-2); }
+h3 { font-size: 1rem; margin: var(--space-4) 0 var(--space-1); }
+.card h2 { margin-block-start: 0; }
+a { color: var(--link); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button, input { font: inherit; min-height: 44px; }
+button { padding: 0 var(--space-4); margin-block: var(--space-1); margin-inline: 0 var(--space-1); color: var(--fg); background: var(--surface); border: 1px solid var(--muted); border-radius: var(--radius); }
+button.primary { color: var(--bg); background: var(--accent); border: 2px solid transparent; font-weight: 700; }
+button[aria-disabled=true] { opacity: 0.8; }
+input[type=text], input[type=number] { max-width: 100%; padding: 0 var(--space-2); color: var(--fg); background: var(--surface-2); border: 1px solid var(--muted); border-radius: var(--radius); }
+input[type=text] { width: 100%; }
+input[type=number] { width: 6rem; }
+label { display: block; margin-block: var(--space-2) var(--space-1); font-weight: 600; }
+
+.top p { margin: 0; max-width: var(--measure); }
+.cols { display: grid; gap: 0 var(--space-6); }
+.cols > * { min-width: 0; }
+@media (min-width: 60rem) { .cols { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+.card { margin-block: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 var(--space-2); }
+.row label { flex-basis: 100%; }
+.forge { margin-block: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--info); border-inline-start-width: 4px; border-radius: var(--radius); background: var(--bg); }
+.label { margin-block: var(--space-2) 0; font-weight: 600; }
+.code { margin-block: 0 var(--space-2); font-family: var(--mono); font-size: var(--step-1); font-weight: 700; overflow-wrap: anywhere; }
+.muted { color: var(--muted); font-size: 0.9rem; }
+.err { color: var(--red); }
+.err:empty { display: none; }
+.empty { margin-block: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--surface); border-radius: var(--radius-lg); }
+.empty:empty { display: none; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { padding-block: var(--space-2); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.list li.urgent { padding-inline-start: var(--space-3); border-inline-start: 4px solid var(--t); }
+.t-RED { --t: var(--red); } .t-AMBER { --t: var(--amber); }
+.glyph { color: var(--t); }
+.list li.stale { color: var(--muted); }
+.cases { margin-block-start: var(--space-1); font-size: 0.9rem; }
+
+/* The trainer demo (trainer.ts): the script beside two phone frames, stacked on a narrow screen. */
+.trainer { display: grid; gap: var(--space-4); }
+.trainer > * { min-width: 0; }
+@media (min-width: 60rem) {
+  .trainer { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
+  .script { position: sticky; inset-block-start: var(--space-2); } /* beside the frames only: stacked, it would cover them */
+}
+.script ol { margin: 0; padding-inline-start: var(--space-5); }
+.script li { margin-block: var(--space-1); }
+.script li[aria-current=step] { font-weight: 700; }
+.script li:not([aria-current=step]) { color: var(--muted); }
+.step { font-size: var(--step-1); }
+.frames { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.frames figure { flex: 1 1 22rem; min-width: 0; margin: 0; }
+.frames figcaption { font-weight: 700; margin-block-end: var(--space-1); }
+.frames iframe { display: block; width: 100%; height: min(46rem, 85vh); border: 2px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); }
