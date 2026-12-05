@@ -1,0 +1,14 @@
+{
+  "name": "Tones",
+  "short_name": "Tones",
+  "start_url": "/src/phone/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#4a5568",
+  "background_color": "#ffffff",
+  "icons": [
+    { "src": "/neutral-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/neutral-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/neutral-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

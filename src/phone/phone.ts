@@ -145,7 +145,8 @@ document.addEventListener('click', (e) => {
 // what this is and two ways to try it, until dismissed; on an iPhone in a Safari tab, how to add it to the Home Screen.
 const FIRST_RUN = 'stratum.firstrun';
 function firstRun() {
-  if (store.get(FIRST_RUN) === 'done' || !prof.fiction) return;
+  // The mode test is spelled out so the field build drops the card, judge links and all, at build time.
+  if (import.meta.env.MODE === 'field' || store.get(FIRST_RUN) === 'done' || !prof.fiction) return;
   const card = document.createElement('section');
   card.className = 'firstrun';
   card.setAttribute('aria-labelledby', 'firstRunTitle');
