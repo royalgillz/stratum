@@ -43,7 +43,7 @@ export function createMonitor(use: (c: MainsConfig) => void) {
         else {
           const c = choose(probes);
           probes = [];
-          ended = true;
+          ended = !c; // found: still "looking" until the kept setting's first reading
           if (c) { config = c; last = null; misses = 0; set(c); } else probe(0); // heard nowhere: probe again
         }
         return { probing: true, ended };

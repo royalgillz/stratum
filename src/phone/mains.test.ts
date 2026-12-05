@@ -39,7 +39,8 @@ describe('the probe on the phone', () => {
   it('marks the hum lost at the first not heard after a heard one, and probes again after a probe\'s length not heard', () => {
     const used: MainsConfig[] = [], m = createMonitor((c) => used.push(c));
     m.start();
-    for (const r of [...run(PROBE_READINGS), ...run(PROBE_READINGS, 50), ...run(PROBE_READINGS), ...run(PROBE_READINGS)]) m.reading(r);
+    const probed = [...run(PROBE_READINGS), ...run(PROBE_READINGS, 50), ...run(PROBE_READINGS), ...run(PROBE_READINGS)].map((r) => m.reading(r));
+    expect(probed.at(-1)).toEqual({ probing: true, ended: false }); // found: still looking until its first reading
     expect(used.at(-1)).toEqual(CANDIDATES[1]);
     const heard = run(3, 50.01), gone = run(PROBE_READINGS, undefined, 3.5);
     expect(heard.map((r) => m.reading(r))).toEqual(heard.map(() => expect.objectContaining({ probing: false, lost: false })));
