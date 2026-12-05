@@ -45,8 +45,9 @@ export function says(d: Decoded) {
   return careAlert(d)?.text ?? (e ? `${kind(d.type)}: ${codeLabel(e)}${people}` : kind(d.type));
 }
 
-/** A ledger digest's inbox line: its six bytes as hex, to compare with the District 7 screen. Anyone can forge a public packet,
- *  so the line names no sender, and LIVE is the packet's label, not the data's (the digest is of District 7's SIMULATED ledger). */
+/** A ledger digest's inbox line: its six bytes as hex, to compare with the screen that sent it (District 7 today).
+ *  Anyone can forge a public packet, so the line names no sender, and LIVE is the packet's label, not the data's
+ *  (the digest is of District 7's SIMULATED ledger). */
 export const ledgerLine = (d: Decoded) =>
   t('family.ledgerLine', { digest: payloadDigest(d.payload), time: clock(d.minute), label: app.heardLabel }) + (d.duplicate ? ` · ${t('family.heardTimes', { n: d.timesHeard })}` : '');
 

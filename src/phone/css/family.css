@@ -23,6 +23,7 @@
 .board li.stale .dot { background: none; }
 .board .body { flex: 1 1 12rem; min-width: 0; }
 .board .msg { font-weight: 600; }
+.board .msg .icon, #inbox .icon { vertical-align: -0.25em; margin-inline-end: var(--space-1); } /* the codebook picture, set off from its words */
 .board .when { font-size: var(--step--1); }
 .board li.stale .when { font-weight: 700; }
 .board .alert { font-weight: 700; } .board .alert.RED { color: var(--red); } .board .alert.AMBER { color: var(--amber); }
