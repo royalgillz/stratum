@@ -52,6 +52,24 @@ test.describe('shelter mode', () => {
   });
 });
 
+test.describe('shelter mode, right to left', () => {
+  test.use({ start: { profile: 'shelter', lang: 'pseudo-rtl' } });
+
+  test('Report, its own places, the send dialog and Settings lay out right to left in a longer language', async ({ page }) => {
+    await page.goto('/src/phone/#report', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await page.locator('#own > summary').click();
+    await expectSoundLayout(page);
+    await page.locator('#screen-report button[data-code]').first().click();
+    await expect(page.locator('#confirm')).toBeVisible();
+    await expectSoundLayout(page);
+    await page.keyboard.press('Escape');
+    await page.locator('#settingsBtn').click();
+    await expect(page.locator('#set-setup')).toBeVisible();
+    await expectSoundLayout(page);
+  });
+});
+
 test('the Hollow keeps its five tabs, its chips and its home link', async ({ page }) => {
   await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('tab')).toHaveText(['Listen', 'Report', 'Family', 'Odds', 'Care']);

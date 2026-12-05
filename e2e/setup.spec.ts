@@ -129,6 +129,25 @@ test.describe('first open', () => {
   });
 });
 
+test.describe('right to left', () => {
+  test.use({ storageState: FIRST_VISIT, start: { lang: 'pseudo-rtl' } });
+
+  test('the first open and every setup step lay out right to left in a longer language, with no sideways scroll', async ({ page }) => {
+    await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('#welcomeTitle')).toBeFocused();
+    await expectSoundLayout(page);
+    await Promise.all([page.waitForEvent('load'), page.locator('#toReal').click()]);
+    for (let n = 0; n < 12 && await page.locator('.setup-step').count(); n++) {
+      await expect(page.locator('#setupTitle')).toBeFocused();
+      await expectSoundLayout(page);
+      await page.locator('#setupNext').click();
+    }
+    await expect(page.getByRole('tablist')).toBeVisible();
+    await expectSoundLayout(page);
+  });
+});
+
 test.describe('in shelter mode', () => {
   test.use({ start: { profile: 'shelter' } });
 
