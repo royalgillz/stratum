@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDecoder, encode, TYPES } from '../core/packet/codec.ts';
-import { deriveKeys, publicKeys } from '../core/packet/keys.ts';
+import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import { WORDS } from '../core/packet/wordlist.ts';
 import { app } from './app.ts';
 import { siteInfo } from './places.ts';
@@ -35,7 +35,7 @@ describe('the site code on a phone', () => {
     expect(siteInfo()).toEqual({ places: 3, names: ['Front desk', 'Clinic', ''], harm: 'Duty manager' });
     const bytes = await encode(app.site!, need);
     const asSite = await createDecoder([app.site!], await publicKeys())(bytes, need.minute * 60_000);
-    const asFamily = await createDecoder([await deriveKeys(SIX.join(' '), 'family')], await publicKeys())(bytes, need.minute * 60_000);
+    const asFamily = await createDecoder([(await deriveKeys(SIX.join(' '), 'family')) as KeySet], await publicKeys())(bytes, need.minute * 60_000);
     expect(asSite).toMatchObject({ type: TYPES.NEED, keySet: 'site', public: false });
     expect(asFamily).toHaveProperty('reject');
     leaveSite();

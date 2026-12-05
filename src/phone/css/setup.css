@@ -1,0 +1,29 @@
+/* The first open and setup (phone.ts, setup.ts): a page of their own while they run, with the app bar and any alert
+   banner above them; the tabs and screens wait underneath. Also the Settings slot "Setup". */
+body.in-setup .tabs, body.in-setup main { display: none; }
+.setup { padding-bottom: var(--space-5); }
+.setup h2 { margin-top: var(--space-3); }
+.setup .primary, .welcome .primary { color: var(--bg); background: var(--accent); border: 2px solid transparent; font-weight: 700; }
+.setup-step > .muted:first-child { margin: var(--space-3) 0 0; }
+.setup-body p { overflow-wrap: anywhere; }
+/* A form a column at a time: each label over its field, the button under them. */
+.stack { display: flex; flex-direction: column; align-items: flex-start; }
+.stack label { margin: var(--space-2) 0 0; min-height: 0; font-weight: 600; }
+.stack > p { margin: var(--space-1) 0; }
+.stack input, .setup textarea { width: 100%; }
+.setup textarea, .setup input[type=password] { padding: var(--space-2); color: var(--fg); background: var(--surface-2); border: 1px solid var(--muted); border-radius: var(--radius); font: inherit; }
+.setup input[type=password] { padding-block: 0; }
+.setup .info { padding: var(--space-2) var(--space-3); background: var(--accent-bg); border-radius: var(--radius); }
+.setup .words { display: block; margin: var(--space-1) 0; font-size: var(--step-1); overflow-wrap: anywhere; }
+.setup .pubnote { padding-inline-start: var(--space-3); border-inline-start: 4px solid var(--red); }
+.setup .blocklink { display: inline-flex; align-items: center; min-height: 44px; }
+.setup .install { margin: var(--space-2) 0; }
+/* Back, Next and Skip setup: in one row while they fit, each a 44 px target; Skip reads as the lesser choice. */
+.setup-nav { gap: var(--space-2) 0; margin-top: var(--space-4); padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.setup-nav .linkish { margin-inline-start: auto; color: var(--link); background: none; border-color: transparent; text-decoration: underline; }
+/* The first open on the web app: two choices, each with a line under it. */
+.welcome { margin-top: var(--space-4); }
+.welcome h2 { margin: var(--space-3) 0 var(--space-1); }
+.welcome .choice { margin: var(--space-3) 0 0; }
+.welcome .choice p { margin: var(--space-1) 0 0; }
+.welcome .choice button { width: 100%; min-height: 48px; margin: 0; }

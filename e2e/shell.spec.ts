@@ -118,6 +118,7 @@ test.describe('first visit', () => {
 
   test('a first-run card on Listen says what this is and how to try it, once; dismissing keeps focus on the screen', async ({ page }) => {
     await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Try the Hollow demo' }).click(); // the first open asks first (D-02)
     const card = page.getByRole('region', { name: 'New here?' });
     await expect(card).toBeVisible();
     await expect(card).toContainText('STRATUM hears the grid and tells your family you are OK. Sound only: no network needed.');

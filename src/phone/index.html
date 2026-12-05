@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="./css/family.css" />
   <link rel="stylesheet" href="./css/odds.css" />
   <link rel="stylesheet" href="./css/care.css" />
+  <link rel="stylesheet" href="./css/setup.css" />
 </head>
 <body>
   <!-- App bar (phone.ts): the tab's name, the offline chip once every file is saved, and Settings. -->
@@ -36,6 +37,9 @@
     <p id="alertBannerWhen" class="muted"></p>
   </section>
   <div id="flash" aria-hidden="true"></div>
+
+  <!-- The first open and setup (phone.ts, setup.ts): a page of their own, over the tabs and screens, while they run. -->
+  <section id="setup" class="setup" hidden></section>
 
   <!-- One tab per screen, drawn at the bottom; before the screens in the page, so Tab goes from a tab into its
        screen (WAI-ARIA tabs). phone.ts puts each icon above its label. -->

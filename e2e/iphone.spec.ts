@@ -19,6 +19,7 @@ test.describe('first visit', () => {
   test('in a Safari tab the first-run card says how to add STRATUM to the Home Screen and why', async ({ page }) => {
     await stubPlatform(page, IPHONE_TAB);
     await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Try the Hollow demo' }).click(); // the first open asks first (D-02)
     const card = page.getByRole('region', { name: 'New here?' });
     await expect(card.getByRole('heading', { name: INSTALL })).toBeVisible();
     await expect(card).toContainText('Tap Share, then Add to Home Screen, then open STRATUM from its icon.');
@@ -36,6 +37,7 @@ test.describe('first visit', () => {
     test(`in ${where} the first-run card is as before, with no Home Screen block`, async ({ page }) => {
       await stubPlatform(page, stub);
       await page.goto('/src/phone/', { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Try the Hollow demo' }).click();
       await expect(page.getByRole('region', { name: 'New here?' })).toBeVisible();
       await expect(page.getByText(INSTALL)).toHaveCount(0);
     });

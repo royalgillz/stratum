@@ -1,17 +1,23 @@
-// Phone page shell: the app bar, the bottom tabs and routing, the first-run card, the Settings sheet, the offline chip
-// and the Update prompt. Each screen lives in src/phone/screens and talks to the others only through `app` events
+// Phone page shell: the app bar, the bottom tabs and routing (the profile's tabs, in its order), the first open (the
+// web app asks: a real place or the Hollow demo, D-02), setup (setup.ts), the first-run card, the Settings sheet, the
+// offline chip and the Update prompt. Each screen lives in src/phone/screens and talks to the others only through `app` events
 // (src/phone/app.ts). Outside src/core.
 import { icon, type IconName } from '../shared/icons.ts';
 import { canNotify, canVibrate, isIphoneWeb, isStandalone } from '../shared/platform.ts';
-import { chip } from '../shared/tiercard.ts';
+import { chip, esc } from '../shared/tiercard.ts';
 import { familySeen, historyList, mountAlerts, NOTIFY_KEY, requestNotice } from './alerts.ts';
-import { $, app, offlineCopy, onUpdate, store, VERSION } from './app.ts';
+import { $, app, FIELD, inMemory, offlineCopy, onUpdate, store, VERSION } from './app.ts';
 import { setLang, t } from './i18n.ts';
+import { languagePicker } from './lang-picker.ts';
+import { siteInfo } from './places.ts';
+import type { ProfileName, Tab } from './profile.ts';
 import { mountCare } from './screens/care.ts';
 import { mountFamily } from './screens/family.ts';
 import { mountLedger } from './screens/ledger.ts';
 import { mountListen } from './screens/listen.ts';
 import { mountReport } from './screens/report.ts';
+import { runSetup, SETUP, setupRunning } from './setup.ts';
+import { leaveSite } from './site.ts';
 
 // English, the only catalogue so far, or a test seam's pseudo-locale (?lang=pseudo, ?lang=pseudo-rtl: i18n.ts); lang
 // and dir on the page, before any screen draws.
@@ -21,16 +27,32 @@ setLang(asked === 'pseudo' || asked === 'pseudo-rtl' ? asked : 'en');
 // The page's own words (index.html): data-t gives an element its text, data-t-label its accessible name.
 for (const el of document.querySelectorAll<HTMLElement>('[data-t]')) el.innerHTML = t(el.dataset.t!);
 for (const el of document.querySelectorAll<HTMLElement>('[data-t-label]')) el.setAttribute('aria-label', t(el.dataset.tLabel!));
-$('.legend').innerHTML = t('shell.legend', { live: chip('LIVE'), replay: chip('REPLAY'), sim: chip('SIMULATED') });
+// The three labels: chips in the Hollow, plain words in shelter mode (D-03), which has no home page link either.
+const prof = app.profile;
+$('.legend').innerHTML = prof.fiction ? t('shell.legend', { live: chip('LIVE'), replay: chip('REPLAY'), sim: chip('SIMULATED') }) : esc(t('shell.legendPlain'));
+$('.home-link').parentElement!.hidden = !prof.fiction;
 
-const screens: Record<string, (root: HTMLElement) => void> = {
+// The neutral name and icon (D-19, field build only): what the Home Screen shows once added, and the browser tab.
+const NEUTRAL = 'stratum.neutral';
+function applyNeutral() {
+  const on = FIELD && store.get(NEUTRAL) === 'on';
+  document.title = t(on ? 'setup.neutralName' : 'shell.title');
+  if (!FIELD) return;
+  const link = (rel: string, href: string) => document.querySelector(`link[rel=${rel}]`)?.setAttribute('href', href);
+  link('manifest', on ? '/manifest-neutral.webmanifest' : '/manifest-field.webmanifest');
+  link('apple-touch-icon', on ? '/neutral-180.png' : '/apple-touch-icon.png');
+  link('icon', on ? '/neutral-192.png' : '/mark.svg');
+}
+applyNeutral();
+
+const screens: Record<Tab, (root: HTMLElement) => void> = {
   listen: mountListen,
   report: mountReport,
   family: mountFamily,
   ledger: mountLedger,
   care: mountCare,
 };
-for (const [name, mount] of Object.entries(screens)) mount($(`#screen-${name}`));
+for (const name of prof.tabs) screens[name]($(`#screen-${name}`)); // shelter mode has no Odds
 mountAlerts();
 
 // Display (Settings): night colours, and the readable font only while the UI is in a Latin script (it has Latin
@@ -43,10 +65,14 @@ function applyDisplay() {
 }
 applyDisplay();
 
-// Bottom tab bar: icon over label; the page keeps clear of it, whatever its height (it wraps at 200% zoom).
-const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+// Bottom tab bar: the profile's tabs in its order, icon over label; the page keeps clear of it, whatever its height (it
+// wraps at 200% zoom).
+const bar = $('.tabs');
+for (const b of bar.querySelectorAll<HTMLButtonElement>('[role=tab]')) b.hidden = !prof.tabs.includes(b.dataset.screen as Tab);
+const tabs = prof.tabs.map((name) => $<HTMLButtonElement>(`#tab-${name}`));
+bar.prepend(...tabs);
 for (const t of tabs) t.insertAdjacentHTML('afterbegin', icon(t.dataset.icon as IconName));
-const bar = $('.tabs'), banner = $('#alertBanner'), statusLine = $('#statusLine'); // mountAlerts made the status line
+const banner = $('#alertBanner'), statusLine = $('#statusLine'); // mountAlerts made the status line
 // The bar, the alert banner and the status line under it stay on screen: what is scrolled to (a focused control too)
 // lands between them. A hidden one measures 0.
 const sizes = new ResizeObserver(() => {
@@ -90,7 +116,7 @@ window.addEventListener('hashchange', () => {
     tabs.find((t) => t.tabIndex === 0)?.focus();
   }
 });
-show(location.hash.slice(1) || 'listen');
+show(location.hash.slice(1) || prof.tabs[0]);
 
 // An iPhone or iPad in a Safari tab: STRATUM belongs on the Home Screen (Safari deletes a tab's data after 7 days of
 // Safari use with no tap in it; only the Home Screen app shows a notice; it keeps its own copy). Said in the first-run
@@ -118,7 +144,8 @@ document.addEventListener('click', (e) => {
 // First-run card on Listen, under the tier card (which keeps the top 40% of the screen and is the onboarding itself):
 // what this is and two ways to try it, until dismissed; on an iPhone in a Safari tab, how to add it to the Home Screen.
 const FIRST_RUN = 'stratum.firstrun';
-if (store.get(FIRST_RUN) !== 'done') {
+function firstRun() {
+  if (store.get(FIRST_RUN) === 'done' || !prof.fiction) return;
   const card = document.createElement('section');
   card.className = 'firstrun';
   card.setAttribute('aria-labelledby', 'firstRunTitle');
@@ -141,9 +168,91 @@ if (store.get(FIRST_RUN) !== 'done') {
   };
 }
 
+// The first open and setup, a page of their own over the tabs. The web app asks first: a real place (shelter mode, then
+// setup) or the Hollow demo (D-02); the field build is shelter only and goes straight into setup. A page with its
+// storage in memory (the trainer's phones) has neither. Setup left half way goes on from where it stopped.
+const setupRoot = $('#setup');
+function onSetupPage(name: string) {
+  document.body.classList.add('in-setup');
+  setupRoot.hidden = false;
+  $('#tabName').textContent = name;
+}
+function offSetupPage() {
+  setupRoot.hidden = true;
+  setupRoot.replaceChildren();
+  document.body.classList.remove('in-setup');
+  show(location.hash.slice(1) || prof.tabs[0]);
+  firstRun();
+  // Focus on the next step: the first-run card's button when it shows, else the selected tab.
+  const ok = document.querySelector<HTMLElement>('#firstRunOk');
+  (ok?.offsetParent ? ok : tabs.find((b) => b.tabIndex === 0))?.focus();
+}
+const enterSetup = (from?: string | null) => { onSetupPage(t('setup.title')); runSetup({ root: setupRoot, install: iphoneTab ? install : null, done: offSetupPage }, from); };
+/** Keeps the profile chosen and opens the page again in it: shelter mode starts setup, the Hollow skips it. */
+function switchTo(name: ProfileName) {
+  app.keepProfile(name);
+  store.set(SETUP, name === 'shelter' ? 'start' : 'done');
+  const u = new URL(location.href);
+  u.searchParams.delete('profile');
+  u.hash = '';
+  history.replaceState(null, '', u);
+  location.reload();
+}
+function welcome() {
+  onSetupPage(t('shell.welcome.title'));
+  setupRoot.innerHTML = `<section class="firstrun welcome" aria-labelledby="welcomeTitle">
+    <h2 id="welcomeTitle" tabindex="-1">${t('shell.welcome.title')}</h2>
+    <p>${t('shell.welcome.intro')}</p>
+    <div id="welcomeLang"></div>
+    <div class="choice"><button id="toReal" class="primary" aria-describedby="toRealHelp">${t('shell.welcome.real')}</button><p id="toRealHelp" class="muted">${t('shell.welcome.realHelp')}</p></div>
+    <div class="choice"><button id="toDemo" aria-describedby="toDemoHelp">${t('shell.welcome.demo')}</button><p id="toDemoHelp" class="muted">${t('shell.welcome.demoHelp')}</p></div>
+  </section>`;
+  languagePicker.mount($('#welcomeLang'), () => location.reload());
+  $('#toReal').onclick = () => switchTo('shelter');
+  $('#toDemo').onclick = () => {
+    if (prof.name !== 'hollow') return switchTo('hollow');
+    app.keepProfile('hollow');
+    store.set(SETUP, 'done');
+    offSetupPage();
+  };
+  $('#welcomeTitle').focus();
+}
+const begun = store.get(SETUP);
+if (inMemory) firstRun();
+else if (begun === null) FIELD ? enterSetup() : welcome();
+else if (setupRunning()) enterSetup(begun);
+else firstRun();
+
+// Settings, Setup: the mode, run setup again, the switch between a real place and the Hollow (web app only), the site
+// code this phone holds, and the neutral name (field build only).
+function setupSlot() {
+  const slot = $('#set-setup'), s = siteInfo();
+  slot.setAttribute('aria-labelledby', 'set-setup-title');
+  slot.innerHTML = `<h3 id="set-setup-title" tabindex="-1">${t('setup.set.title')}</h3>
+    <p>${t(prof.fiction ? 'shell.set.hollow' : 'setup.set.shelter')}</p>
+    <button id="setupAgain">${t('setup.set.again')}</button>
+    ${FIELD ? '' : `<button id="switchProfile" aria-describedby="switchHelp">${t(prof.fiction ? 'shell.welcome.real' : 'shell.welcome.demo')}</button>
+      <p id="switchHelp" class="muted">${t('shell.set.switchHelp')}</p>`}
+    ${prof.places !== 'site' ? '' : `<p id="siteState">${s ? esc(t(s.places === 1 ? 'setup.site.joined1' : 'setup.site.joined', { n: s.places })) : t('setup.set.siteNone')}</p>
+      ${s ? `<button id="siteLeave">${t('setup.site.leave')}</button>` : ''}`}
+    ${FIELD ? `<label class="check"><input type="checkbox" id="neutralOn" aria-describedby="neutralHelp" /> ${t('setup.set.neutral')}</label>
+      <p id="neutralHelp" class="muted">${t('setup.set.neutralHelp')}</p>` : ''}`;
+  slot.hidden = false;
+  // After the sheet's own close handler (focus back to Settings), so focus lands on the first step's heading.
+  $('#setupAgain', slot).onclick = () => { sheet.addEventListener('close', () => enterSetup('start'), { once: true }); sheet.close(); };
+  slot.querySelector('#switchProfile')?.addEventListener('click', () => switchTo(prof.fiction ? 'shelter' : 'hollow'));
+  slot.querySelector('#siteLeave')?.addEventListener('click', () => { leaveSite(); setupSlot(); $('#set-setup-title').focus(); });
+  const neutral = slot.querySelector<HTMLInputElement>('#neutralOn');
+  if (neutral) {
+    neutral.checked = store.get(NEUTRAL) === 'on';
+    neutral.onchange = () => { store.set(NEUTRAL, neutral.checked ? 'on' : null); applyNeutral(); };
+  }
+}
+
 // Settings: a bottom sheet. Focus stays inside while it is open; Esc or Close shut it and focus goes back to Settings.
 const sheet = $<HTMLDialogElement>('#settings'), settingsBtn = $<HTMLButtonElement>('#settingsBtn');
 function openSettings() {
+  setupSlot();
   about();
   historyList($('#alertLog'));
   showDisplay();

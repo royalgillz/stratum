@@ -72,6 +72,7 @@ test('Remove everything leaves no STRATUM data but the offline copy, and the app
   expect(after.local.filter((k) => !NOT_WRITTEN_YET.includes(k))).toEqual(['stratum.member']);
   expect(await page.evaluate(() => window.caches.keys())).toEqual(caches);
   await page.goto('/src/phone/#family', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Try the Hollow demo' }).click(); // it opens fresh: at the first open's question (D-02)
   await expect(page.getByRole('button', { name: 'Create a family' })).toBeVisible(); // no family, no lock
   await expect(page.getByRole('heading', { name: 'Locked' })).toBeHidden();
 });
