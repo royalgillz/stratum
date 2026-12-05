@@ -17,7 +17,7 @@
 .yourlevel[data-level=WATCH] #levelWord { color: var(--amber); }
 .yourlevel[data-level=ACT] #levelWord { color: var(--red); }
 .level-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-1) var(--space-2); }
-.level-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; margin: 0; padding: var(--space-1) var(--space-2); text-align: left; background: var(--bg); border-color: var(--line); overflow-wrap: anywhere; }
+.level-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; margin: 0; padding: var(--space-1) var(--space-2); text-align: start; background: var(--bg); border-color: var(--line); overflow-wrap: anywhere; }
 /* The dot backs up the row's words, which say the state: a filled shape when known, a ring when unknown. */
 .dot { flex: none; width: 12px; height: 12px; border: 2px solid var(--muted); border-radius: 50%; }
 [data-sev="0"] > .dot, .dot[data-sev="0"] { background: var(--green); border-color: var(--green); }
@@ -43,14 +43,14 @@
 .strip .s-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; } /* AMBER at 50 mHz below normal, RED at 150 */
 .strip .s-dev { stroke: var(--fg); stroke-width: 2; stroke-linejoin: round; }
 #dev { margin: var(--space-1) 0; font-family: var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-#dev.words { font-family: inherit; } /* a sentence (NO HUM, a pause), not a reading */
+#dev.words { padding: 0; font: inherit; word-spacing: normal; background: none; border: 0; } /* a sentence (NO HUM, a pause), not a reading; not family.css's .words card either */
 #why { margin: var(--space-1) 0; }
 #listenBtn { margin-top: var(--space-2); }
 /* Stop and the busy "Listening" are secondary: the accent stays for starting and resuming. */
 #listenBtn[data-act=stop], #listenBtn[aria-disabled=true] { color: var(--fg); background: var(--surface); border: 1px solid var(--muted); font-weight: 600; }
 /* On an iPhone: what stops when the screen locks, and a warning when the screen cannot be kept on. */
 #lockLine { margin: var(--space-1) 0; overflow-wrap: anywhere; }
-.awake { margin: var(--space-1) 0; padding-left: var(--space-2); border-left: 4px solid var(--amber); font-weight: 600; overflow-wrap: anywhere; }
+.awake { margin: var(--space-1) 0; padding-inline-start: var(--space-2); border-inline-start: 4px solid var(--amber); font-weight: 600; overflow-wrap: anywhere; }
 #relayCount { margin: var(--space-1) 0; font-size: var(--step--1); }
 #relayCount:empty { display: none; }
 .listen-card .threat { margin: var(--space-1) 0 0; }
@@ -65,6 +65,15 @@
 #fan:focus-visible { outline: 3px solid var(--accent); }
 #fan.STOPPED { font-size: 1.3rem; font-weight: 700; color: var(--red); } /* an alert, like the RED tier */
 /* The gap line after a pause: a notice that hides itself once seen for a minute, or on a tap. */
-.notice { display: block; width: 100%; margin: 8px 0; padding: 8px 12px; text-align: left; color: var(--fg); background: none; border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 6px; overflow-wrap: anywhere; }
+.notice { display: block; width: 100%; margin: 8px 0; padding: 8px 12px; text-align: start; color: var(--fg); background: none; border: 1px solid var(--line); border-inline-start: 6px solid var(--accent); border-radius: 6px; overflow-wrap: anywhere; }
 .notice span { display: block; }
 #gapText { font-weight: 600; }
+
+/* The power line monitor: "power looks off", a question with two answers (never an alert), the line where the browser
+   cannot say the phone is charging, and research mode's mark and save. */
+.tiercard #state.note { font-size: inherit; font-weight: 400; color: var(--muted); } /* "research only", under what is heard */
+#powerOff { margin: var(--space-2) 0; overflow-wrap: anywhere; }
+#powerOffText { margin: 0 0 var(--space-1); font-weight: 600; }
+#noBattery { margin: var(--space-1) 0; overflow-wrap: anywhere; }
+.research { margin: var(--space-3) 0; overflow-wrap: anywhere; }
+#marked:empty { display: none; }

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { anaResult, countCard, counted } from './care.ts';
+import { CATALOGUES } from '../i18n.ts';
+import { anaResult, CARE_CLIPS, countCard, counted } from './care.ts';
+
+describe('the Care step clips', () => {
+  it('name each step by the care catalogue key whose words the clip speaks, in every build (none is Hollow-only)', () => {
+    const shown = { ...CATALOGUES.en.care };
+    for (const id of Object.values(CARE_CLIPS)) {
+      expect(id.startsWith('care.')).toBe(true);
+      expect(shown[id.slice(5)], id).toBeTruthy();
+    }
+    expect(CARE_CLIPS).toEqual({ start: 'care.counting', valid: 'care.compare', invalid: 'care.missed' });
+  });
+});
 
 const even = (n: number, every: number, from = 500) => Array.from({ length: n }, (_, i) => from + every * i);
 

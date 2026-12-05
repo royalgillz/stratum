@@ -38,4 +38,11 @@ export default {
   'listen.readingsLog': 'Readings log (for testers)',
   'listen.readingsBody': "For device tests: saves the last 10 minutes, second by second (the hum state, signal to noise, frequency, and the sound blocks the microphone sent and how many were silent) as a CSV file, with the microphone's settings on the first line. Held in memory only, gone when the page closes. Nothing is uploaded.",
   'listen.readings': 'Save readings',
+
+  // The power line monitor (shelter mode): no hum warning to feel, and research mode, the power line log (4C.1).
+  'listen.feelAgainMains': 'A fan stop buzzes again every 30 s until you tap Seen. A phone without a vibration motor skips the buzz; the alert still shows and a screen reader reads it out.',
+  'listen.toneAgainMains': 'A fan stop flashes again every 30 s until you tap Seen, and sounds again with Alert sound on.',
+  'listen.research': 'Research mode (power line log)',
+  'listen.researchBody': 'For a test beside a reference meter: keeps each second of what the power line monitor hears (frequency, signal, whether the phone is charging, your marks) on this phone for up to 30 days, and saves it as a CSV file. Off unless you turn it on; turning it off deletes the log. Nothing is uploaded.',
+  holdsResearch: 'Power line research log, if you turn research mode on: what the power line monitor heard each second, whether the phone was charging, and your marks (latest 6 hours)',
 } satisfies Record<string, string>;

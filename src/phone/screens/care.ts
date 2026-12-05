@@ -1,7 +1,8 @@
 // Breath Count (problem 10): a breath counter, not a medical device. Every live count gives the counter-only output
 // (the number, no colour, no advice). The WHO-chart classifier (src/core/care/breath.ts) runs only on the Hollow's
 // scripted fictional count, "Try Ana's count", labelled SIMULATED (D-16), never beside a live count, and nothing it
-// works out leaves the phone: Ana's request is the plain codebook "Medicine" need. Outside src/core.
+// works out leaves the phone: Ana's request is the plain codebook "Medicine" need. Only a profile with the scripted
+// count (the Hollow) shows Ana's card; shelter mode has the counter alone. Outside src/core.
 import { classify, DISCLAIMER, needRequest, type BreathResult } from '../../core/care/breath.ts';
 import { TYPES } from '../../core/packet/codec.ts';
 import { esc, tierCard, type CardTier } from '../../shared/tiercard.ts';
@@ -10,8 +11,12 @@ import { $, app } from '../app.ts';
 import { MEDICINE } from '../codebook.ts';
 import { codeLabel, t, time } from '../i18n.ts';
 import { send } from '../send.ts';
+import { playClip } from '../voice.ts';
 
 const MINUTE = 60000;
+/** The recorded clip for each Care step, by the care catalogue key whose words it speaks: the count starting, a count
+ *  that is valid, and one that is not. Played on the user's own tap (Start, or the count they started ending). */
+export const CARE_CLIPS = { start: 'care.counting', valid: 'care.compare', invalid: 'care.missed' } as const;
 // shortcut: the core's count checks (breath.ts) copied here, since classify() needs an age; move them to a core count
 // export under a BREATH spec when src/core is next opened (LID).
 const DEBOUNCE_MS = 250, RATE_MIN = 10, RATE_MAX = 120, GAP_FACTOR = 3;
@@ -108,6 +113,10 @@ export function mountCare(root: HTMLElement) {
   new MutationObserver(showNeeds).observe(root, { attributeFilter: ['hidden'] }); // back from the Report or Family tab
   document.getElementById('settings')?.addEventListener('close', showNeeds); // Alert sound may have changed
   app.on('family', showNeeds);
+  // Ana's fictional count only where the profile has the scripted count (the Hollow), never in shelter mode (D-16).
+  const careMode = () => ($('#ana', root).hidden = app.profile.care !== 'scripted');
+  careMode();
+  app.on('profile', careMode);
 
   const tryAna = $<HTMLButtonElement>('#tryAna', root);
   let ana: BreathResult | null = null; // Ana's scripted result, while it is shown
@@ -127,6 +136,7 @@ export function mountCare(root: HTMLElement) {
     $('#ringN', root).textContent = '0';
     announce.textContent = t('care.counting');
     tap.focus();
+    void playClip(CARE_CLIPS.start); // a recorded step, where one is bundled; nothing plays where none is
 
     const tick = () => {
       const ms = Math.min(MINUTE, performance.now() - t0), left = Math.ceil((MINUTE - ms) / 1000);
@@ -149,8 +159,10 @@ export function mountCare(root: HTMLElement) {
     const finish = () => {
       stopCount();
       start.textContent = t('care.again');
-      result.innerHTML = countCard(counted(taps, performance.now() - t0));
+      const c = counted(taps, performance.now() - t0);
+      result.innerHTML = countCard(c);
       result.hidden = false;
+      void playClip(c.why ? CARE_CLIPS.invalid : CARE_CLIPS.valid);
       rhythm(COUNT_BUZZ); // the alert cue map: a buzz, or the tone where the phone cannot buzz and Alert sound is on
       result.focus(); // the focused tap target is hidden: the card is read out once, from focus
     };

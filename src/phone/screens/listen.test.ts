@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { NOT_ALLOWED_AFTER_OPEN } from '../app.ts';
 import { t } from '../i18n.ts';
-import { awakeCsv, awakeKey, lockKey, micError, STRIP_H, STRIP_S, STRIP_W, stripPath, yourLevel } from './listen.ts';
+import { PROFILES } from '../profile.ts';
+import { awakeCsv, awakeKey, listensToMains, lockKey, micError, STRIP_H, STRIP_S, STRIP_W, stripPath, yourLevel } from './listen.ts';
+
+describe('which card Listen shows', () => {
+  it('is the power line monitor, which never warns, wherever the profile listens to 50 or 60 Hz mains; the Hollow keeps its tier card', () => {
+    expect(listensToMains(PROFILES.shelter)).toBe(true);
+    expect(listensToMains(PROFILES.hollow)).toBe(false);
+    expect(listensToMains({ listen: { f0: 60, h: 3, w: 1.5 } })).toBe(true);
+  });
+
+  it('words the monitor with no warning: heard with its label, not heard, looking, research only', () => {
+    expect(t('listen.mains.heard', { hz: '50.02', label: 'LIVE' })).toBe('Power line heard: 50.02 Hz · LIVE');
+    expect(t('listen.state.NO_HUM')).toBe("I can't hear the power line");
+    for (const k of ['mains.heard', 'mains.looking', 'mains.note', 'mains.intro', 'mains.words', 'mains.detail', 'mains.off', 'mains.offAsk']) {
+      expect(t(`listen.${k}`), k).not.toMatch(/AMBER|RED|warning:|likely to go|may go soon|Hollow|judge|District/);
+    }
+  });
+});
 
 describe('what Listen says on an iPhone', () => {
   it('says what stops with the screen locked, by where it runs: the Home Screen app stops, a Safari tab may not (untested); elsewhere nothing', () => {
