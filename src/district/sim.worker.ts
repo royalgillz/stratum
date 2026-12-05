@@ -7,7 +7,7 @@ import { TYPES } from '../core/packet/codec.ts';
 import { createRun, type Run } from '../core/scenario/run.ts';
 import { sevenDay } from '../core/scenario/seven-day.ts';
 import { stressWeek } from '../core/scenario/stress-week.ts';
-import { audioClock, createPrepass, eventMarkers, stepTo, view, type AudioClock, type MarkerId, type ScriptName, type Snapshot, type ToWorker } from './snapshot.ts';
+import { audioClock, createPrepass, eventMarkers, stepTo, view, type AudioClock, type LedgerCopy, type MarkerId, type ScriptName, type Snapshot, type ToWorker } from './snapshot.ts';
 
 const POST_MS = 200; // snapshots per second: 5
 const MAX_TICK_S = 1; // a backgrounded tab resumes with at most 1 s of real time, so it never freezes catching up
@@ -55,6 +55,10 @@ function post() {
 
 onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data, busy = target !== null || pending !== null; // during a jump, play and pause set the state it lands in
+  if (m.type === 'ledger') { // a copy for the page's chain checks; the run keeps its own
+    const { measured, official } = runs[m.rule === 'directorate' ? 0 : 1].kernel.world.ledger;
+    return postMessage({ copy: { rule: m.rule, seed, script, t: now(), ledger: { measured, official } } satisfies LedgerCopy });
+  }
   if (m.type === 'play' || m.type === 'pause') {
     if (busy) resume = m.type === 'play';
     else playing = m.type === 'play';

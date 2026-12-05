@@ -68,7 +68,12 @@ export type ToWorker =
   | { type: 'lapse'; n: number } // the page's speed select: time-lapse acts only
   | { type: 'seek'; to: number | MarkerId; play: boolean } // a world time, or a mark the pre-pass finds
   | { type: 'step' } // pause, then forward to the next whole hour, never past the next act's start
-  | { type: 'inject'; message: MeshMessage };
+  | { type: 'inject'; message: MeshMessage }
+  | { type: 'ledger'; rule: 'directorate' | 'stratum' }; // a copy of that rule's whole ledger, posted as { copy }
+
+/** One rule's whole ledger as the worker posts it for the page's chain checks: a structured clone, so nothing the page
+ *  does to it reaches the run. `t` is the world time it was taken. */
+export interface LedgerCopy { rule: 'directorate' | 'stratum'; seed: number; script: ScriptName; t: number; ledger: World['ledger'] }
 
 /** Grid frequency on the audio clock: `t` is the world time it last saw, `sub` the real seconds since that step. */
 export interface AudioClock { t: number; sub: number; f: number; tier: Tier }
