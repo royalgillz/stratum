@@ -2,6 +2,8 @@ import { expect, type Page } from '@playwright/test';
 import { createDecoder, encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../src/core/packet/keys.ts';
 import { WORDS } from '../src/core/packet/wordlist.ts';
+import { readSite, siteKeys } from '../src/core/site/site.ts';
+import type { SiteCode } from '../src/core/site/types.ts';
 import { CODEBOOK, HEARD_YOU, ON_MY_WAY, refOf, replyMessage } from '../src/phone/codebook.ts';
 import { expectSoundLayout, needs, test } from './layout.ts';
 
@@ -307,16 +309,9 @@ test.describe('report screen', () => {
 });
 
 // The site code (D-25 (a), 4A.7) and high-risk mode (D-26, 4A.6). The site's key set as the staff board derives it, here
-// in Node: HKDF-SHA-256 over the six words with the site's own salt (SITE-003), a fixture until the board's site
-// component and its end-to-end check join this branch at the merge.
+// in Node through the site component (SITE-003); the phone-to-board path is site-path.spec.ts.
 const SITE_WORDS = WORDS.slice(200, 206);
-async function siteFixture(): Promise<KeySet> {
-  const utf8 = (s: string) => new TextEncoder().encode(s);
-  const base = await crypto.subtle.importKey('raw', utf8(SITE_WORDS.join(' ')), 'HKDF', false, ['deriveKey']);
-  const key = (info: string) => crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: utf8('STRATUM-v3-site'), info: utf8(info) },
-    base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign']);
-  return { id: 'site', tag: await key('tag'), enc: await key('enc'), mac: await key('mac') };
-}
+const siteFixture = () => siteKeys(readSite(`${SITE_WORDS.join(' ')} 3`) as SiteCode);
 /** Keeps every packet this phone sends, in order, on window.sent. */
 const keepSent = (page: Page) => page.addInitScript(() => {
   const add = EventTarget.prototype.addEventListener;
