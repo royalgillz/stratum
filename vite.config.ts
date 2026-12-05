@@ -137,7 +137,7 @@ export const FIELD_PAGES = ['src/phone/index.html', 'src/board/index.html', 'src
  *  (D-19; phone.ts swaps the links). Not the evidence files (the phone bundles the one it shows), the home page's QR
  *  code or the web manifest. */
 export const FIELD_PUBLIC = ['vendor/ggwave', 'fonts', 'mark.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'manifest-field.webmanifest',
-  'manifest-neutral.webmanifest', 'neutral-180.png', 'neutral-192.png', 'neutral-512.png'];
+  'manifest-neutral.webmanifest', 'neutral-180.png', 'neutral-192.png', 'neutral-512.png', 'voice'];
 
 // Multi-page: the home page, the phone page, the District 7 page, its coverage matrix, judge mode, the staff board and
 // the trainer demo; npm run build:field (--mode field) builds FIELD_PAGES only, into dist-field.
