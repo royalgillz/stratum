@@ -155,6 +155,14 @@ The project holds nothing about you: there is no server to ask. On the phone:
 
 The staff board's CSV is the partner's: ask the site's staff to see or delete what it holds.
 
+## Your rights
+
+To see what STRATUM keeps about you, open Settings, About STRATUM on your phone: it lists every item above. To correct
+or delete it, change the setting or use the removals above; nobody else holds a copy to ask for. What a partner holds
+(the board's CSV files, its own notes) is the partner's to show, correct or delete on request, and the partner's notice
+names who to ask. Data protection law where you live (in the EU, the GDPR) may give you further rights against the
+partner, and the right to complain to a data protection authority.
+
 ## A phone taken from you
 
 - **Family keys at rest.** The words are turned into two Web Crypto keys marked non-extractable and kept in the
