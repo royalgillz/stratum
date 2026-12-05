@@ -66,4 +66,13 @@ export default {
   'notice.app': 'In the Home Screen app, listening stops when you lock the screen or leave STRATUM. STRATUM can then put a notice on this phone, with no buzz, so you know it is not listening. Your browser asks for permission first. Not yet tested on an iPhone.',
   'notice.tab': 'In a Safari tab, listening may go on with the screen locked; not yet tested on an iPhone. A notice when listening stops needs the Home Screen app.',
   noticeIphoneTab: 'On iPhone the notice needs Add to Home Screen first. Not yet tested on an iPhone.',
+
+  // Shelter mode's plain words for the three labels (D-03): app.labelText says a number's source with these where the
+  // Hollow shows the LIVE, REPLAY and SIMULATED chips; About explains them.
+  'label.LIVE': 'measured on this phone',
+  'label.REPLAY': 'a recording played back',
+  'label.SIMULATED': 'simulated, not heard',
+  legendPlain: 'Every number says where it comes from: measured on this phone, a recording played back, or simulated (not heard).',
+  // The retention registry (Settings, About).
+  holdsProfile: 'Which mode this phone runs in',
 } satisfies Record<string, string>;

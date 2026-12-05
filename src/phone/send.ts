@@ -78,10 +78,11 @@ export interface SendOptions {
  *  has finished (then emits `sent`). A public packet carries today's public member number, not the family one.
  *  Rejects when the family key is gone, sound cannot play, or more urgent packets push it out of the queue. */
 export async function send(m: Outgoing, { unlock, playing, waiting }: SendOptions = {}) {
-  // shortcut: a site send finds no key set and fails as no family, until the phone holds a site key set (4A.7).
-  const keys = m.keys === 'public' ? await publicKeys() : m.keys === 'family' ? app.family : null;
-  if (!keys) throw new Error(t('report.noFamily'));
-  const member = m.keys === 'public' ? await app.publicMember() : m.payload.member;
+  const keys = m.keys === 'public' ? await publicKeys() : m.keys === 'family' ? app.family : app.site;
+  if (!keys) throw new Error(t(m.keys === 'site' ? 'report.noSite' : 'report.noFamily'));
+  // Only the family sees the family's member number; anyone at the site reads a site packet, so it carries today's
+  // public number, as a public one does: a resident's messages cannot be linked across days.
+  const member = m.keys === 'family' ? m.payload.member : await app.publicMember();
   const bytes = await encode(keys, { type: m.type, minute: Math.floor(Date.now() / 60000), nonce: app.nonce(), hops: HOPS, payload: { ...m.payload, member } });
   await (unlock ?? app.audio()); // rejects after 5 s if sound is blocked
   await app.send(bytes, { waiting, starting: () => { playing?.(); return new Promise((ok) => setTimeout(ok, SPEAK_LEAD_MS)); } });
@@ -96,25 +97,63 @@ export function reply(to: Heard, code: number, opts?: SendOptions) {
   return send(replyMessage(code, refOf(to.decoded.payload.member, to.bytes), app.member, placed ? Number(level) : 0, placed ? Number(sector) : 0), opts);
 }
 
-/** What the status line knows about the last own send; `code`: its codebook entry, said in the UI language when shown. */
+/** What the status line knows about the last own send; `code`: its codebook entry, said in the UI language when shown.
+ *  `both`: sent twice, to the family and to shelter staff (`keys` is the family's, whose replies it counts). */
 export interface SendStatus {
-  code: number; type: number; keys: KeyChoice; at: number;
+  code: number; type: number; keys: KeyChoice; at: number; both?: boolean;
   self?: SelfHeard['result'];
   echo?: { hops: number; at: number };
   replies: { member: number; code: number }[];
 }
 
 const SELF = { heard: 'report.selfHeard', 'not-heard': 'report.selfNotHeard', 'not-checked': 'report.selfNotChecked', closed: 'report.selfNotCheckedClosed' } as const;
+const PLAYED = { family: 'report.playedFamily', site: 'report.playedSite', public: 'report.playedPublic' } as const;
 
 /** The status line after a send: only what happened. The sound was played, who could get it, then whether this phone
  *  heard itself, a relay and family replies as they come. Never "sent to your family": nothing confirms delivery. */
 export function statusText(s: SendStatus) {
   const vars = { what: codeLabel(s), time: time(s.at) };
-  const out = [t(s.type === TYPES.OK ? 'report.playedOk' : s.keys === 'family' ? 'report.playedFamily' : 'report.playedPublic', vars)];
+  const out = [t(s.type === TYPES.OK ? 'report.playedOk' : s.both ? 'report.playedBoth' : PLAYED[s.keys], vars)];
   if (s.self) out.push(t(SELF[s.self]));
-  const label = app.heardLabel;
+  const label = app.labelText(app.heardLabel);
   if (s.echo) out.push(t(s.echo.hops === 1 ? 'report.echo1' : 'report.echoN', { n: s.echo.hops, time: time(s.echo.at), label }));
   const r = replyTally(s.replies);
   if (r.heard) out.push(t(`report.heard${r.heard === 1 ? '1' : 'N'}${s.type === TYPES.NEED ? 'Need' : ''}`, { n: r.heard, m: r.onWay, label }));
   return out.join(' ');
+}
+
+/** High-risk mode's press (4A.6): a send waits for a press held this long, in ms (docs/params.md, assumption: true). */
+export const HOLD_MS = 1000;
+
+/** High-risk mode's guard on a send button (D-26), for every screen's send buttons. `pass(ev)`, called in the button's
+ *  click handler, says whether this activation sends; one that does not is cancelled. Outside high-risk mode every
+ *  press sends, as always. In it, a press held HOLD_MS and then released sends at once, inside the user's gesture (one
+ *  press, under 2 s); any other activation (a short tap, Enter, a screen reader's or a switch's) only arms the button
+ *  and `say`s so, and a second activation sends. `reset()` disarms it (when its sheet opens again). */
+export function holdToSend(btn: HTMLButtonElement, say: (text: string) => void) {
+  let down = 0, held = false, armed = false, sent = false;
+  const reset = () => { held = armed = sent = false; btn.classList.remove('holding', 'armed'); };
+  const stop = () => { down = 0; btn.classList.remove('holding'); };
+  btn.addEventListener('contextmenu', (e) => { if (app.highRisk) e.preventDefault(); }); // a long press is the send, not a menu
+  btn.addEventListener('pointerdown', () => {
+    down = performance.now();
+    sent = false;
+    if (app.highRisk) btn.classList.add('holding');
+  });
+  btn.addEventListener('pointerleave', stop);
+  btn.addEventListener('pointercancel', stop);
+  btn.addEventListener('pointerup', () => {
+    const long = down > 0 && performance.now() - down >= HOLD_MS;
+    stop();
+    if (app.highRisk && long) { held = true; btn.click(); } // released after the hold: this click sends
+  });
+  const pass = (ev: Event) => {
+    if (!app.highRisk) return true;
+    const go = !sent && (held || armed);
+    if (go) { reset(); sent = true; } // the browser's own click after a hold that sent is not a new press
+    else if (!sent) { armed = true; btn.classList.add('armed'); say(t('report.holdAgain')); }
+    if (!go) ev.preventDefault();
+    return go;
+  };
+  return { pass, reset };
 }

@@ -133,9 +133,11 @@ export const FIELD_ALIAS = { find: /^\.\/i18n\/hollow\.ts$/, replacement: resolv
 /** The field build's pages (D-18): the phone app, the staff board and the trainer demo; no home page, District 7, judge
  *  mode, coverage matrix or spike page. */
 export const FIELD_PAGES = ['src/phone/index.html', 'src/board/index.html', 'src/board/trainer.html'];
-/** What the field build copies from public/: what its pages load. Not the evidence files (the phone bundles the one it
- *  shows), the home page's QR code or the web manifest. */
-export const FIELD_PUBLIC = ['vendor/ggwave', 'fonts', 'mark.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'manifest-field.webmanifest'];
+/** What the field build copies from public/: what its pages load, and the neutral name and icon a user can choose
+ *  (D-19; phone.ts swaps the links). Not the evidence files (the phone bundles the one it shows), the home page's QR
+ *  code or the web manifest. */
+export const FIELD_PUBLIC = ['vendor/ggwave', 'fonts', 'mark.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'manifest-field.webmanifest',
+  'manifest-neutral.webmanifest', 'neutral-180.png', 'neutral-192.png', 'neutral-512.png'];
 
 // Multi-page: the home page, the phone page, the District 7 page, its coverage matrix, judge mode, the staff board and
 // the trainer demo; npm run build:field (--mode field) builds FIELD_PAGES only, into dist-field.

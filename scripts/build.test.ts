@@ -1,11 +1,11 @@
 // The build's security steps (vite.config.ts): the CSP each page gets, and ggwave without string-built functions,
 // run here in Node with Function taken away, through a full sound loop.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createDecoder, encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../src/core/packet/keys.ts';
 import { createModem } from '../src/audio/modem.ts';
-import { csp, FIELD_ALIAS, patchGgwave } from '../vite.config.ts';
+import { csp, FIELD_ALIAS, FIELD_PUBLIC, patchGgwave } from '../vite.config.ts';
 
 describe('csp', () => {
   it('allows each inline script and style block by its hash, and nothing else inline', async () => {
@@ -55,5 +55,13 @@ describe('the field build', () => {
     expect(FIELD_ALIAS.replacement.replaceAll('\\', '/')).toMatch(/src\/phone\/i18n\/hollow\.field\.ts$/);
     expect((await import('../src/phone/i18n/hollow.field.ts')).default).toEqual({});
     expect(Object.keys((await import('../src/phone/i18n/hollow.ts')).default).length).toBeGreaterThan(0); // what it leaves out
+  });
+
+  it('copies every file its pages and its neutral name and icon need, and both manifests are neutral (D-19)', () => {
+    for (const f of FIELD_PUBLIC) expect(existsSync(`public/${f}`), f).toBe(true);
+    const field = JSON.parse(readFileSync('public/manifest-field.webmanifest', 'utf8')), neutral = JSON.parse(readFileSync('public/manifest-neutral.webmanifest', 'utf8'));
+    expect(JSON.stringify(field)).not.toMatch(/grid|cut|Hollow/i);
+    expect([neutral.name, neutral.short_name, neutral.description]).toEqual(['Tones', 'Tones', undefined]); // nothing says what it is
+    for (const i of neutral.icons) expect(FIELD_PUBLIC).toContain(i.src.slice(1));
   });
 });

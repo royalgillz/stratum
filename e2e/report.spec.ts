@@ -1,10 +1,11 @@
 import { expect, type Page } from '@playwright/test';
-import { encode } from '../src/core/packet/codec.ts';
-import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
+import { createDecoder, encode, TYPES } from '../src/core/packet/codec.ts';
+import { deriveKeys, publicKeys, type KeySet } from '../src/core/packet/keys.ts';
+import { WORDS } from '../src/core/packet/wordlist.ts';
 import { CODEBOOK, HEARD_YOU, ON_MY_WAY, refOf, replyMessage } from '../src/phone/codebook.ts';
 import { expectSoundLayout, needs, test } from './layout.ts';
 
-/** Level and sector have no default (a guess would go on air as a false place): pick them as a user would. */
+/** Level and sector have no default (a guess would go on air as a false place): pick them as a user would, or none. */
 async function place(page: Page, level = '5', sector = 'A') {
   await page.getByRole('radio', { name: level, exact: true }).check();
   await page.getByRole('radio', { name: sector, exact: true }).check();
@@ -17,19 +18,26 @@ async function createFamily(page: Page) {
 }
 const STATUS = '#sent';
 
-test('with no level and sector chosen, nothing can be sent and the sheet says why', async ({ page }) => {
+test('a place is optional: with none chosen a message says so, and No place clears one, across a reload', async ({ page }) => {
   await page.goto('/src/phone/#report', { waitUntil: 'domcontentloaded' });
-  for (const r of await page.getByRole('radio').all()) await expect(r).not.toBeChecked();
+  const radios = page.getByRole('group', { name: 'Where you are' }).getByRole('radio');
+  for (const r of await radios.all()) await expect(r).not.toBeChecked();
   await page.getByRole('button', { name: 'Flooding or route blocked' }).click();
   const dlg = page.getByRole('dialog');
-  await expect(dlg).toContainText('Choose your level and sector first');
-  await expect(dlg.getByRole('button', { name: 'Send now' })).toBeHidden();
+  await expect(dlg).toContainText('Place not given, power on.');
+  await expect(dlg.getByRole('button', { name: 'Send now' })).toBeVisible();
   await expectSoundLayout(page);
   await dlg.getByRole('button', { name: 'Cancel' }).click();
   await place(page);
   await page.getByRole('button', { name: 'Flooding or route blocked' }).click();
   await expect(dlg).toContainText('Level 5, sector A, power on.');
-  await expect(dlg.getByRole('button', { name: 'Send now' })).toBeVisible();
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'No place' }).click();
+  for (const r of await radios.all()) await expect(r).not.toBeChecked();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  for (const r of await radios.all()) await expect(r).not.toBeChecked();
+  await page.getByRole('button', { name: 'Flooding or route blocked' }).click();
+  await expect(dlg).toContainText('Place not given, power on.');
 });
 
 test('level and sector are segmented controls, 44 px each, moved by arrow keys and remembered', async ({ page }) => {
@@ -295,5 +303,160 @@ test.describe('report screen', () => {
     await expectSoundLayout(page);
     await page.getByRole('button', { name: 'Check and send' }).click();
     await expect(page.getByRole('dialog').getByRole('heading')).toHaveText('Fan stopped or air hot');
+  });
+});
+
+// The site code (D-25 (a), 4A.7) and high-risk mode (D-26, 4A.6). The site's key set as the staff board derives it, here
+// in Node: HKDF-SHA-256 over the six words with the site's own salt (SITE-003), a fixture until the board's site
+// component and its end-to-end check join this branch at the merge.
+const SITE_WORDS = WORDS.slice(200, 206);
+async function siteFixture(): Promise<KeySet> {
+  const utf8 = (s: string) => new TextEncoder().encode(s);
+  const base = await crypto.subtle.importKey('raw', utf8(SITE_WORDS.join(' ')), 'HKDF', false, ['deriveKey']);
+  const key = (info: string) => crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: utf8('STRATUM-v3-site'), info: utf8(info) },
+    base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign']);
+  return { id: 'site', tag: await key('tag'), enc: await key('enc'), mac: await key('mac') };
+}
+/** Keeps every packet this phone sends, in order, on window.sent. */
+const keepSent = (page: Page) => page.addInitScript(() => {
+  const add = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: [EventListenerOrEventListenerObject | null, (boolean | AddEventListenerOptions)?]) {
+    const w = window as unknown as { app?: EventTarget; sent: number[][] };
+    if (type === 'packet' && !w.app) {
+      w.app = this;
+      w.sent = [];
+      add.call(this, 'sent', (e) => w.sent.push([...(e as CustomEvent<{ bytes: Uint8Array }>).detail.bytes]));
+    }
+    return add.call(this, type, ...rest);
+  };
+});
+const sentPackets = (page: Page) => page.evaluate(() => (window as unknown as { sent: number[][] }).sent);
+
+test.describe('shelter mode with a site code', () => {
+  test.use({ start: { profile: 'shelter' } });
+  needs('AudioContext'); // these play packets
+
+  test('a need goes to the family, to shelter staff or to both; staff read theirs, the family theirs', async ({ page }) => {
+    await keepSent(page);
+    await page.goto('/src/phone/?test#family', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Create a family' }).click();
+    const words = (await page.locator('.words').textContent())!.trim();
+    // Join the site in setup, run again from Settings.
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Run setup again' }).click();
+    await page.getByLabel('Site code').fill(`${SITE_WORDS.map((w) => WORDS.indexOf(w) + 1).join(' ')} 3`); // by its numbers
+    await page.getByLabel('Place names (optional)').fill('Front desk\nClinic');
+    await page.getByRole('button', { name: 'Join the site' }).click();
+    await expect(page.getByText('This phone holds the site code: 3 places.')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip setup' }).click();
+    await page.getByRole('tab', { name: 'Report' }).click();
+    await expect(page.locator('#place option')).toHaveText(['No place: say place not given', 'Front desk', 'Clinic', 'Place 3']);
+    await page.getByLabel('Where you are (optional)').selectOption({ label: 'Clinic' });
+
+    const dlg = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'Medicine' }).click();
+    await expect(dlg).toContainText('Clinic.');
+    await expect(dlg.getByRole('radio')).toHaveCount(4);
+    await expect(dlg.getByLabel('Family only')).toBeChecked();
+    await expect(dlg.getByText('Anyone with the site code can read messages sent to shelter staff, and can send false ones.')).toBeHidden();
+    await dlg.getByLabel('Shelter staff', { exact: true }).check();
+    await expect(dlg.getByText('Anyone with the site code can read messages sent to shelter staff, and can send false ones.')).toBeVisible();
+    await expectSoundLayout(page);
+    await dlg.getByRole('button', { name: 'Send now' }).click();
+    const status = page.locator(STATUS);
+    await expect(status).toContainText(/^Played "Medicine" out loud at .+\. A staff laptop or phone within a few metres that is listening will get it\./, { timeout: 15_000 });
+
+    await page.getByRole('button', { name: 'Medicine' }).click();
+    await dlg.getByLabel('Family and shelter staff (two messages)').check();
+    await expect(dlg).toContainText('Plays two messages, one after the other: twice the sound, and twice as long.');
+    await dlg.getByRole('button', { name: 'Send now' }).click();
+    await expect(status).toContainText('message 1 of 2: to your family');
+    await expect(status).toContainText(/^Played "Medicine" out loud twice at .+: once for your family, once for shelter staff\./, { timeout: 25_000 });
+
+    const site = await siteFixture(), family = (await deriveKeys(words, 'family')) as KeySet;
+    const staff = createDecoder([site], await publicKeys()), home = createDecoder([family], await publicKeys());
+    const [toStaff, toFamily, toStaff2] = await sentPackets(page);
+    for (const b of [toStaff, toStaff2]) {
+      const d = await staff(new Uint8Array(b), Date.now());
+      expect(d).toMatchObject({ type: TYPES.NEED, keySet: 'site', public: false, payload: { level: 1, sector: 1 } }); // place 2
+      expect(await home(new Uint8Array(b), Date.now())).toHaveProperty('reject');
+    }
+    expect(await home(new Uint8Array(toFamily), Date.now())).toMatchObject({ type: TYPES.NEED, keySet: 'family' });
+  });
+
+  test('Report offers no public alerts and no place picker of District levels; a family adds and removes its own places', async ({ page }) => {
+    await page.goto('/src/phone/#report', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Public alerts' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Water looks or smells wrong: hold, do not drink' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Level' })).toHaveCount(0);
+    await page.locator('#own > summary').click();
+    await page.getByLabel('New place').fill('Home');
+    await page.getByRole('button', { name: 'Add place' }).click();
+    await page.getByLabel('New place').fill('School');
+    await page.getByRole('button', { name: 'Add place' }).click();
+    await expect(page.locator('#place option')).toHaveText(['No place: say place not given', 'Home', 'School']);
+    await expectSoundLayout(page);
+    await page.getByLabel('Where you are (optional)').selectOption({ label: 'School' });
+    await page.getByRole('button', { name: 'I am OK' }).click();
+    await expect(page.getByRole('dialog')).toContainText('School, power on.');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Remove Home' }).click();
+    await expect(page.locator('#place option')).toHaveText(['No place: say place not given', 'School']);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByLabel('Where you are (optional)')).toHaveValue('23'); // School kept its number
+  });
+});
+
+test.describe('high-risk mode', () => {
+  needs('AudioContext');
+
+  test('turns Pass on to receive only and keeps no log; a send then needs a 1 s hold or a second press', async ({ page }) => {
+    await keepSent(page);
+    await page.goto('/src/phone/?test#family', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Create a family' }).click();
+    const hear = (b: number[]) => page.evaluate((b) => (window as unknown as { phoneTest: { hear(b: number[]): Promise<void> } }).phoneTest.hear(b), b);
+    await hear(new Array(25).fill(0)); // turned away, and logged: the Hollow keeps the heard-packet log
+    expect(await page.evaluate(() => localStorage.getItem('stratum.heardlog'))).not.toBeNull();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('checkbox', { name: 'High-risk mode' }).check();
+    await expect(page.getByRole('radio', { name: /^Receive only/ })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: /^Keep a log of packets heard/ })).toBeDisabled();
+    await expect(page.getByRole('checkbox', { name: /^Keep a log of packets heard/ })).not.toBeChecked();
+    await expect(page.locator('#set-send')).toContainText('High-risk mode keeps no log.');
+    await page.getByRole('button', { name: 'Close settings' }).click();
+    await hear(new Array(25).fill(0));
+    expect(await page.evaluate(() => [localStorage.getItem('stratum.heardlog'), localStorage.getItem('stratum.gaps')])).toEqual([null, null]);
+
+    await page.getByRole('tab', { name: 'Report' }).click();
+    const dlg = page.getByRole('dialog'), go = dlg.getByRole('button', { name: 'Send now' });
+    // A press: armed, not sent; the second sends.
+    await page.getByRole('button', { name: 'I am OK' }).click();
+    await expect(dlg).toContainText('High-risk mode: hold Send now for 1 second, then let go. Or press it twice.');
+    await expectSoundLayout(page);
+    await go.click();
+    await expect(dlg).toBeVisible();
+    await expect(dlg.locator('#holdSay')).toHaveText('Not sent yet: press again to send, or hold for 1 second.');
+    expect(await sentPackets(page)).toEqual([]);
+    await go.click();
+    await expect(dlg).toBeHidden();
+    await expect(page.locator(STATUS)).toContainText('Played your OK out loud', { timeout: 15_000 });
+    // By keyboard: Enter arms, Enter again sends.
+    await page.getByRole('button', { name: 'I am OK' }).click();
+    await go.focus();
+    await page.keyboard.press('Enter');
+    await expect(dlg).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(dlg).toBeHidden();
+    await expect.poll(async () => (await sentPackets(page)).length, { timeout: 15_000 }).toBe(2);
+    // Held for 1 s and let go: one press sends.
+    await page.getByRole('button', { name: 'I am OK' }).click();
+    await go.scrollIntoViewIfNeeded(); // at 200% zoom the dialog scrolls; the mouse presses where the button is on screen
+    const box = (await go.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(1200);
+    await page.mouse.up();
+    await expect(dlg).toBeHidden();
+    await expect.poll(async () => (await sentPackets(page)).length, { timeout: 15_000 }).toBe(3);
   });
 });

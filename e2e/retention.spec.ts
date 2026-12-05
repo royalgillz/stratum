@@ -45,7 +45,7 @@ test.describe(() => {
     page.once('dialog', (d) => void d.accept('Grandma'));
     await page.getByRole('button', { name: 'Nickname for member 42' }).click();
     await page.getByRole('button', { name: 'Settings' }).click();
-    for (const c of await page.locator('#settings input[type=checkbox]:visible').all()) await c.check();
+    for (const c of await page.locator('#settings input[type=checkbox]:visible:not(#highRisk)').all()) await c.check(); // high-risk mode keeps no log
     await page.getByRole('radio', { name: /^Receive only/ }).check(); // Pass on
     for (const name of ['Turn on the notice']) await page.getByRole('button', { name }).click();
     await page.getByLabel('New PIN (at least 4 characters)').fill('2468');

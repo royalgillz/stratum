@@ -30,12 +30,12 @@ a { color: var(--link); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 button, select, input { font: inherit; min-height: 44px; }
 /* Secondary by default: the surface, a visible edge, the theme's text. */
-button { padding: 0 16px; margin: 4px 4px 4px 0; color: var(--fg); background: var(--surface); border: 1px solid var(--muted); border-radius: var(--radius); }
+button { padding: 0 16px; margin: 4px 0; margin-inline-end: 4px; color: var(--fg); background: var(--surface); border: 1px solid var(--muted); border-radius: var(--radius); }
 button:disabled { color: var(--muted); border-color: var(--line); }
 select, input[type=text], input[type=number] { color: var(--fg); background: var(--surface-2); border: 1px solid var(--muted); border-radius: var(--radius); }
 select { min-width: 64px; }
 input[type=text] { width: 100%; padding: 0 8px; }
-label { display: inline-flex; align-items: center; gap: 6px; margin: 4px 12px 4px 0; min-height: 44px; }
+label { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0; margin-inline-end: 12px; min-height: 44px; }
 .check input { width: 24px; height: 24px; min-height: 0; flex: none; } /* the label row is the 44 px target */
 .row { display: flex; flex-wrap: wrap; }
 .muted { color: var(--muted); font-size: 0.9rem; }
@@ -56,7 +56,7 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 
 /* App bar: 48 px, the mark, the tab's name, the offline chip and Settings; it wraps rather than overlap at 200% zoom. */
 .appbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-height: 48px; margin: 0 calc(-1 * var(--space-2)); padding: env(safe-area-inset-top) 0 0; border-bottom: 1px solid var(--line); }
-.appbar h1 { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 auto; min-width: 0; margin: 0; padding-left: var(--space-2); font-size: var(--step-1); overflow-wrap: anywhere; }
+.appbar h1 { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 auto; min-width: 0; margin: 0; padding-inline-start: var(--space-2); font-size: var(--step-1); overflow-wrap: anywhere; }
 .appbar h1 img { flex: none; }
 .appbar .chip { display: inline-flex; align-items: center; gap: var(--space-1); border-color: transparent; background: var(--surface); font-weight: 600; letter-spacing: 0; white-space: normal; } /* a status, not a source label: no outlined pill; its longer iPhone text wraps */
 .appbar .chip .icon { width: 16px; height: 16px; }
@@ -67,7 +67,7 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 .updatebar p { margin: var(--space-1) 0; }
 
 /* The alert banner (alerts.ts): under the app bar, and held at the top of the screen on every tab while scrolled. */
-.banner { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin: var(--space-2) 0 0; padding: var(--space-1) var(--space-3); color: var(--fg); background: var(--surface); border: 2px solid var(--muted); border-left-width: 8px; border-radius: var(--radius); }
+.banner { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin: var(--space-2) 0 0; padding: var(--space-1) var(--space-3); color: var(--fg); background: var(--surface); border: 2px solid var(--muted); border-inline-start-width: 8px; border-radius: var(--radius); }
 .banner[data-tier=RED] { background: var(--red-bg); border-color: var(--red); }
 .banner[data-tier=AMBER] { background: var(--amber-bg); border-color: var(--amber); }
 .banner p { flex: 1 1 12rem; margin: var(--space-1) 0; overflow-wrap: anywhere; }
@@ -94,13 +94,13 @@ body:has(#screen-listen:not([hidden])) .banner:is([data-kind=RED], [data-kind=AM
 
 /* Bottom tab bar: icon over label, at least 56 px plus the safe area, in thumb reach. A label never shrinks below its
    own width: at 200% zoom the bar wraps to a second row instead of overlapping. */
-.tabs { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; margin: 0; padding: 0 max(var(--space-1), calc((100% - 34rem) / 2)) env(safe-area-inset-bottom); background: var(--surface-2); border-top: 1px solid var(--line); }
+.tabs { position: fixed; z-index: 2; inset-inline: 0; bottom: 0; display: flex; flex-wrap: wrap; margin: 0; padding: 0 max(var(--space-1), calc((100% - 34rem) / 2)) env(safe-area-inset-bottom); background: var(--surface-2); border-top: 1px solid var(--line); }
 .tabs [role=tab] { position: relative; flex: 1 1 0; min-width: min-content; min-height: 56px; margin: 0; padding: var(--space-1) var(--space-1) 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: var(--step--1); font-weight: 600; line-height: 1.2; }
 .tabs .icon { padding: 2px 14px; box-sizing: content-box; border-radius: 999px; }
 .tabs [role=tab][aria-selected=true] { color: var(--accent); font-weight: 700; box-shadow: inset 0 3px var(--accent); } /* a 7:1 bar on top, not hue alone */
 .tabs [role=tab][aria-selected=true] .icon { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .tab-label { white-space: nowrap; }
-.badge { position: absolute; top: 2px; left: calc(50% + 10px); min-width: 20px; padding: 0 5px; border-radius: 999px; color: var(--bg); background: var(--red); font-size: 0.8rem; font-weight: 700; line-height: 20px; text-align: center; }
+.badge { position: absolute; top: 2px; inset-inline-start: calc(50% + 10px); min-width: 20px; padding: 0 5px; border-radius: 999px; color: var(--bg); background: var(--red); font-size: 0.8rem; font-weight: 700; line-height: 20px; text-align: center; }
 /* Forced colours drop the indicator fill: the selected tab keeps a frame. */
 @media (forced-colors: active) { .tabs [role=tab][aria-selected=true] .icon { outline: 2px solid Highlight; } .badge { border: 1px solid CanvasText; } }
 
@@ -109,26 +109,26 @@ body:has(#screen-listen:not([hidden])) .banner:is([data-kind=RED], [data-kind=AM
 .sheet::backdrop { background: rgb(0 0 0 / 0.6); }
 /* The sticky head is one 48 px row at every zoom: a control scrolled into view (Shift+Tab) lands below it. */
 .sheet { scroll-padding-top: 4rem; }
-.sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--space-4)); padding: var(--space-1) var(--space-2) 0 var(--space-4); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--space-4)); padding: var(--space-1) 0 0; padding-inline: var(--space-4) var(--space-2); background: var(--surface-2); border-bottom: 1px solid var(--line); }
 .sheet-head h2 { margin: 0; }
 .sheet section { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
 .sheet section:last-child { border-bottom: 0; }
-.sheet .legend .chip { margin-right: var(--space-1); }
+.sheet .legend .chip { margin-inline-end: var(--space-1); }
 .sheet .home-link { display: flex; align-items: center; min-height: 44px; } /* a 44 px block link back to the site */
 /* Whole rows tap: a checkbox row and a disclosure are 48 px across the sheet. */
 .sheet .check { display: flex; width: 100%; min-height: 48px; margin: 0; }
 .sheet summary { min-height: 48px; }
-.sheet .feel { margin: var(--space-1) 0; padding-left: 1.2rem; }
+.sheet .feel { margin: var(--space-1) 0; padding-inline-start: 1.2rem; }
 
 /* First-run card on Listen (phone.ts): once, until dismissed. */
 .firstrun { margin: var(--space-3) 0; padding: var(--space-1) var(--space-4) var(--space-3); background: var(--accent-bg); border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .firstrun h3 { margin-top: var(--space-3); font-size: var(--step-1); }
-.firstrun ul { margin: var(--space-2) 0; padding-left: 1.2rem; }
+.firstrun ul { margin: var(--space-2) 0; padding-inline-start: 1.2rem; }
 .firstrun li { margin: var(--space-1) 0; }
 .firstrun .wide { display: none; } /* the laptop hint */
 /* Add to Home Screen (phone.ts), in the card and in Settings, on an iPhone or iPad in a Safari tab. */
 .firstrun .install { margin: var(--space-2) 0; padding-top: var(--space-1); border-top: 1px solid var(--line); }
 .firstrun h4 { margin: var(--space-2) 0 var(--space-1); }
-.why { margin: var(--space-1) 0; padding-left: 1.2rem; }
+.why { margin: var(--space-1) 0; padding-inline-start: 1.2rem; }
 .check:has(input:disabled) { color: var(--muted); } /* a switch that cannot act here: its reason is read with it */
 @media (min-width: 900px) { .firstrun .wide { display: block; } }

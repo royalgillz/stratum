@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app, type RelayMode } from './app.ts';
+import { CODEBOOK } from './codebook.ts';
 import { addGap, gaps, type Gap } from './gaps.ts';
 import { PROFILES } from './profile.ts';
 import './vault.ts'; // registers the stores whose defaults the profiles apply
@@ -23,7 +24,7 @@ describe('the Hollow profile', () => {
     expect(app.profile).toBe(PROFILES.hollow);
     expect(PROFILES.hollow).toEqual({
       name: 'hollow', tabs, places: 'district', care: 'scripted', publicAlerts: true, relay: 'off' satisfies RelayMode,
-      autoSounds: true, fiction: true,
+      autoSounds: true, fiction: true, codes: CODEBOOK.map((e) => e.code), // every message, as before
       listen: { f0: 400, h: 2, w: 2.5 }, // TRACK-002's defaults, the tracker the app has always made
     });
     expect(app.trackerConfig).toEqual(PROFILES.hollow.listen);
@@ -62,6 +63,16 @@ describe('the shelter profile', () => {
     app.keepLog = true; // the user's own choice comes first
     expect(app.keepLog).toBe(true);
     app.keepLog = false;
+  });
+
+  it('offers civilian messages only: OK and the replies, every need and every problem report, no public alert (4A.5, D-10)', () => {
+    const offered = CODEBOOK.filter((e) => PROFILES.shelter.codes.includes(e.code));
+    expect(new Set(PROFILES.shelter.codes).size).toBe(PROFILES.shelter.codes.length);
+    expect(offered).toHaveLength(PROFILES.shelter.codes.length); // every code is a real entry
+    expect(offered.filter((e) => e.type === 'HOLD_WATER' || e.type === 'ROUTE')).toEqual([]);
+    expect(CODEBOOK.filter((e) => e.type === 'OK' || e.type === 'NEED' || e.type === 'REPORT').every((e) => offered.includes(e))).toBe(true);
+    expect(offered.map((e) => e.label)).toEqual(['I am OK', 'Heard you', 'On my way', 'Medicine', 'Clean water', 'Food', 'Medic visit', 'Help moving someone',
+      'Power cut here', 'Power back', 'Water looks wrong', 'Flooding or route blocked', 'Fan stopped or air hot', 'People coughing or sick']);
   });
 
   it('a tracker setting TRACK-002 refuses is turned away, and the setting stays', () => {

@@ -7,13 +7,14 @@
 // carry their Unix ms time in `at`, or in `to` for a span, or are rows (arrays) with their time first; the sweep drops
 // the entries older than the age. A value with no time (a setting) is kept until the user changes it, leaves the family
 // or wipes the phone.
-import { baseKeys, familyKeys } from '../core/packet/keys.ts';
+import { baseKeys, familyKeys, type KeySet } from '../core/packet/keys.ts';
 import { isIphoneWeb } from '../shared/platform.ts';
 import { app, inMemory, random, store, type StoreSpec } from './app.ts';
 
 const DAY = 86_400_000, HOUR = 3_600_000;
 const BOTH = { hollow: true, shelter: true }, OFF = { hollow: false, shelter: false };
-const KEYS_DB = 'stratum-keys', KEYS_STORE = 'keys';
+// The site's key set lives in its own database: leaving the family drops the family's, never the site's.
+const KEYS_DB = 'stratum-keys', KEYS_STORE = 'keys', SITE_DB = 'stratum-site';
 export const KEEP_WORDS = 'stratum.keepwords', PIN_KEY = 'stratum.pin', TRIES_KEY = 'stratum.pintries';
 
 /** Everything this module and the screens before wave 3 keep. Other modules register theirs with app.registerStore
@@ -36,6 +37,15 @@ export const STORES: StoreSpec[] = [
   { key: 'stratum.font', holds: 'family.holdsFont', maxAgeMs: Infinity, on: BOTH },
   { key: PIN_KEY, holds: 'family.holdsPin', maxAgeMs: Infinity, on: OFF },
   { key: TRIES_KEY, holds: 'family.holdsTries', maxAgeMs: Infinity, on: OFF },
+  // The site code (D-25 (a)): its key set, never the words, and the site's place count, place names and harm contact.
+  { key: `idb:${SITE_DB}/${KEYS_STORE}`, holds: 'setup.holdsSiteKeys', maxAgeMs: Infinity, on: BOTH },
+  { key: 'stratum.site', holds: 'setup.holdsSite', maxAgeMs: Infinity, on: BOTH },
+  // Setup (4A.3) and places (4A.2): local only, never sent.
+  { key: 'stratum.places', holds: 'setup.holdsPlaces', maxAgeMs: Infinity, on: BOTH },
+  { key: 'stratum.meet', holds: 'setup.holdsMeet', maxAgeMs: Infinity, on: BOTH },
+  { key: 'stratum.setup', holds: 'setup.holdsSetup', maxAgeMs: Infinity, on: BOTH },
+  { key: 'stratum.setuptime', holds: 'setup.holdsSetupTime', maxAgeMs: Infinity, on: OFF },
+  { key: 'stratum.neutral', holds: 'setup.holdsNeutral', maxAgeMs: Infinity, on: BOTH },
 ];
 for (const s of STORES) app.registerStore(s);
 
@@ -60,15 +70,16 @@ export const young = <T>(entries: T[], maxAgeMs: number, now: number) => entries
 const lsKeys = () => store.keys();
 const idb = () => (inMemory || typeof indexedDB === 'undefined' ? null : indexedDB);
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-async function openKeys() {
-  const r = idb()!.open(KEYS_DB, 1);
+async function openKeys(name: string) {
+  const r = idb()!.open(name, 1);
   r.onupgradeneeded = () => r.result.createObjectStore(KEYS_STORE);
   const db = await req(r);
   db.onversionchange = () => db.close(); // a wipe elsewhere is never blocked by this phone's own connection
   return db;
 }
-async function withKeys<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>) {
-  const db = await openKeys();
+/** One request on the keys store of database `name` (the family's, or the site's). */
+async function withKeys<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>, name = KEYS_DB) {
+  const db = await openKeys(name);
   try { return await req(f(db.transaction(KEYS_STORE, mode).objectStore(KEYS_STORE))); } finally { db.close(); }
 }
 /** Whether a database exists (opening one that does not would create it); true where the browser cannot list them. */
@@ -163,17 +174,38 @@ app.on('family', (k) => {
   }
 });
 
+// The site's key set (site.ts): kept as its three non-extractable keys, so the site code itself is never stored; gone
+// when the user leaves the site or wipes the phone. With no IndexedDB it lasts until the page closes.
+app.on('site', (k) => void queue(async () => {
+  if (!idb()) return;
+  if (!k) return dropDb(SITE_DB);
+  await withKeys('readwrite', (s) => s.put({ tag: k.tag, enc: k.enc, mac: k.mac, at: Date.now() }, 'site'), SITE_DB);
+}));
+
 app.loadVaultKeys = async () => {
   void sweep();
   setInterval(() => void sweep(), HOUR);
   const words = store.get('stratum.words');
   const kept = (await exists(KEYS_DB)) ? await withKeys<{ hkdf?: CryptoKey } | undefined>('readonly', (s) => s.get('family')).catch(() => undefined) : undefined;
+  const site = (await exists(SITE_DB)) ? await withKeys<Omit<KeySet, 'id'> | undefined>('readonly', (s) => s.get('site'), SITE_DB).catch(() => undefined) : undefined;
+  if (site?.tag) app.site = { id: 'site', tag: site.tag, enc: site.enc, mac: site.mac };
   if (kept?.hkdf) {
     app.family = await familyKeys(kept.hkdf, 'family'); // a new key set rebuilds the decoder
     app.familyWords = words;
     app.emit('family', app.family);
   } else if (words) await app.join(words); // a phone from before keys at rest: its words move into the vault
 };
+
+/** High-risk mode on or off (D-26: offered in setup and in Settings). On: Pass on becomes receive-only and every log
+ *  goes, kept and future (app.keptByDefault, app.keepLog); the user may still change Pass on afterwards. Off: the
+ *  heard-packet log stays off until the user turns it on; the listening log follows the profile again. */
+export async function setHighRisk(on: boolean) {
+  store.set('stratum.highrisk', on ? 'on' : null);
+  if (!on) return;
+  app.setRelayMode('receive-only');
+  app.keepLog = false; // also empties the log the app holds in memory
+  for (const s of app.stores.values()) if (Number.isFinite(s.maxAgeMs) && s.maxAgeMs > 0) await remove(s);
+}
 
 /** Removes everything STRATUM keeps on this phone by walking the registry; anything left under `stratum.` goes too.
  *  The offline copy (the service worker's cache) stays, so the app still opens. */
