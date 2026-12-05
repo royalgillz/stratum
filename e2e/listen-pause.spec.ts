@@ -119,7 +119,8 @@ test.describe('a microphone that stops', () => {
     await expect(tier).toHaveText('PAUSED');
     await expect(page.locator('#dev')).toHaveText(/^Stopped .+\. Reason: screen off or app in background\.$/);
     await page.waitForTimeout(500); // sound keeps arriving: packets are still decoded, so the line will not say "not heard"
-    await page.clock.fastForward('26:00');
+    // 26 min on, and paused there: no real second counts toward the line's 60 s on screen, only runFor's below.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 26 * 60_000));
     await setHidden(page, false);
     await expect(page.locator('#gapText')).toHaveText(/^Hum not checked (.+) to (.+) \(26\smin\) · LIVE$/);
     await expect(gap).toBeVisible();
@@ -131,10 +132,14 @@ test.describe('a microphone that stops', () => {
     await expect(gap).toBeVisible();
     // Gone once it has been on screen for 60 s (on a small screen Start listening scrolled the page: back to it first).
     await gap.scrollIntoViewIfNeeded();
+    // The app counts a second only once its IntersectionObserver has said the line is on screen. One made now reports
+    // in the same task as the app's, so once it has, the app's has too.
+    await gap.evaluate((el) => new Promise<void>((on) => new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); on(); } }).observe(el)));
     await page.clock.runFor(58_000);
     await expect(gap).toBeVisible();
     await page.clock.runFor(3_000);
     await expect(gap).toBeHidden();
+    await page.clock.resume();
 
     // A tap hides it at once.
     await setHidden(page, true);

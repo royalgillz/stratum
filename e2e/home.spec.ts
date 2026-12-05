@@ -116,8 +116,8 @@ test('results: the LIVE phone test before any simulated number; the loss tile be
   await expect(proof).toContainText('10 of 10 at 1 m and 10 of 10 at 3 m. From only 10 trials, the failure rate could still be up to 26%.');
   await expect(proof).toContainText('Not tested on a device yet: a relay through a third phone.');
   const img = proof.getByRole('img', { name: /^The test phone's Family board: .* labelled LIVE\.$/ });
-  await img.scrollIntoViewIfNeeded();
-  expect(await img.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true);
+  await img.scrollIntoViewIfNeeded(); // loading="lazy": the scroll starts the load, which ends on its own time
+  await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true);
 
   const tiles = page.locator('.stats > li');
   await expect(tiles).toHaveCount(3);
