@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KeySet } from '../core/packet/keys.ts';
 import { app } from './app.ts';
-import { clearPin, covers, hasPin, isLocked, lockNow, pinDelay, setKeepWords, setPin, STORES, sweep, unlock, young } from './vault.ts';
+import { clearPin, covers, hasPin, isLocked, lockNow, pinDelay, setHighRisk, setKeepWords, setPin, STORES, sweep, unlock, young } from './vault.ts';
 
 /** localStorage in Node: items are own properties, so Object.keys lists them as a browser's Storage does. */
 class FakeStorage {
@@ -16,6 +16,10 @@ beforeEach(() => { ls = new FakeStorage(); vi.stubGlobal('localStorage', ls); })
 afterEach(() => { clearPin(); vi.unstubAllGlobals(); });
 
 const DAY = 86_400_000, NOW = 1_800_000_000_000;
+/** Stores registered in wave 4's lanes whose docs/privacy.md lines the wave's close-out writes (shared docs are edited
+ *  only there): each line comes out of this list as its row goes into the notice. */
+const WAVE4_CLOSE_OUT = ['stratum.profile', 'stratum.highrisk', 'stratum.autosounds', 'idb:stratum-site/keys', 'stratum.site', 'stratum.places',
+  'stratum.meet', 'stratum.setup', 'stratum.setuptime', 'stratum.neutral'];
 
 describe('the retention registry', () => {
   it('registers every stratum.* key the source uses, here or through registerStore anywhere', () => {
@@ -32,6 +36,7 @@ describe('the retention registry', () => {
   it('lists every registered store, with its age, in docs/privacy.md, and a retired one as retired', () => {
     const doc = readFileSync('docs/privacy.md', 'utf8');
     for (const s of app.stores.values()) {
+      if (WAVE4_CLOSE_OUT.includes(s.key)) { expect(doc, `${s.key}: listed at the close-out, then out of WAVE4_CLOSE_OUT`).not.toContain(`\`${s.key}\``); continue; }
       if (s.maxAgeMs > 0) expect(doc, s.key).toContain(`\`${s.key}\``);
       else expect(doc.split('\n').filter((l) => l.includes(`\`${s.key}\``)).every((l) => /retired/i.test(l)), `${s.key} is retired`).toBe(true);
     }
@@ -112,6 +117,30 @@ describe('keys at rest and the wipe', () => {
     await app.burn();
     expect(app.listening).toBe(false);
     expect(Object.keys(ls)).toEqual(['other.app']);
+  });
+});
+
+describe('high-risk mode (D-26)', () => {
+  it('turns Pass on to receive-only and removes every log; none is kept after, whatever the profile or the user said', async () => {
+    ls.setItem('stratum.gaps', JSON.stringify([{ from: NOW - 60_000, to: NOW, why: 'hidden' }]));
+    ls.setItem('stratum.heardlog', JSON.stringify([[NOW, 1, 'family', 3, '']]));
+    ls.setItem('stratum.heardlog.keep', 'on');
+    ls.setItem('stratum.night', 'on');
+    expect(app.keptByDefault('stratum.gaps')).toBe(true); // the Hollow keeps it
+    await setHighRisk(true);
+    expect(app.highRisk).toBe(true);
+    expect(app.relayMode).toBe('receive-only');
+    expect([ls.getItem('stratum.gaps'), ls.getItem('stratum.heardlog')]).toEqual([null, null]);
+    expect(ls.getItem('stratum.night')).toBe('on'); // a setting is not a log
+    expect(app.keptByDefault('stratum.gaps')).toBe(false);
+    app.keepLog = true;
+    expect(app.keepLog).toBe(false);
+    await app.receive(new Uint8Array(25)); // logged when the log is kept; not now
+    expect(ls.getItem('stratum.heardlog')).toBeNull();
+    await setHighRisk(false);
+    expect(app.highRisk).toBe(false);
+    expect(app.keptByDefault('stratum.gaps')).toBe(true);
+    app.setRelayMode('off');
   });
 });
 

@@ -10,4 +10,13 @@ export default {
   // About: the three labels ({live}, {replay}, {sim}: the chips) and the home page link.
   legend: '{live} measured on this phone, {replay} real recordings played back, {sim} from the model of the Hollow.',
   home: 'STRATUM home: the story, District 7 and the evidence',
+  // The first open on the web app (D-02): the language, then a real place or the Hollow; and the switch in Settings.
+  'welcome.title': 'Welcome to STRATUM',
+  'welcome.intro': 'Tell your family you are OK, by sound, with no network.',
+  'welcome.real': 'Set up for a real place',
+  'welcome.realHelp': 'Shelter mode: plain words, your own places, and a few steps to get this phone ready.',
+  'welcome.demo': 'Try the Hollow demo',
+  'welcome.demoHelp': 'The Hollow is a fictional test city: hear its grid with judge mode and try every screen.',
+  'set.hollow': 'The Hollow demo.',
+  'set.switchHelp': 'Switching reloads the page. Your family, PIN and other settings stay.',
 } satisfies Record<string, string>;

@@ -17,6 +17,9 @@ import { createSendQueue, sendMode, SPEAK_LEAD_MS, type Queued } from './send.ts
 /** The page's address: test and trainer seams (`?profile=`, `?memory`, `?bridge=`). */
 const query = new URLSearchParams(globalThis.location?.search);
 
+/** The field build (`npm run build:field`): shelter mode only, with no Hollow demo to choose (D-02, D-18). */
+export const FIELD = import.meta.env.MODE === 'field';
+
 /** `?memory` (the trainer's phone frames): this page keeps nothing on disk, no `stratum.*` key and no IndexedDB store
  *  (vault.ts); what it keeps lives in this page until it closes. */
 export const inMemory = query.has('memory');
@@ -80,6 +83,8 @@ export type AppEvents = {
   mic: MicReport;
   /** The profile now in force (setProfile): the Hollow demo or shelter mode. */
   profile: Profile;
+  /** After joining a site (its key set) or leaving it (null): site.ts. */
+  site: KeySet | null;
 };
 
 /** The Pass on setting, which every automatic sound obeys: `on` passes on messages heard for others, `off` does not,
@@ -167,16 +172,28 @@ export interface MicReport {
 }
 
 const OLD_PASS_ON = 'stratum.relay', PASS_ON = 'stratum.passon', SELF_HEAR = 'stratum.selfhear', LOG = 'stratum.heardlog', LOG_KEEP = 'stratum.heardlog.keep', SECRET = 'stratum.secret';
+const PROFILE = 'stratum.profile', HIGH_RISK = 'stratum.highrisk', AUTO_SOUNDS = 'stratum.autosounds';
 const LOG_ON = { hollow: true, shelter: false }; // the heard-packet log: kept by default in the Hollow, off by default in shelter mode
-/** The stores the send path keeps, for the retention registry; `holds` is a catalogue key (report namespace). */
+const BOTH = { hollow: true, shelter: true };
+/** The stores the send path and the app's own settings keep, for the retention registry; `holds` is a catalogue key. */
 export const SEND_STORES: StoreSpec[] = [
-  { key: PASS_ON, holds: 'report.holdsPassOn', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+  { key: PASS_ON, holds: 'report.holdsPassOn', maxAgeMs: Infinity, on: BOTH },
   { key: OLD_PASS_ON, holds: 'report.holdsOldPassOn', maxAgeMs: 0, on: { hollow: false, shelter: false } },
-  { key: SELF_HEAR, holds: 'report.holdsSelfHear', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+  { key: SELF_HEAR, holds: 'report.holdsSelfHear', maxAgeMs: Infinity, on: BOTH },
   { key: LOG, holds: 'report.holdsLog', maxAgeMs: LOG_MAX_AGE_MS, on: LOG_ON },
-  { key: LOG_KEEP, holds: 'report.holdsLogKeep', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
-  { key: SECRET, holds: 'report.holdsSecret', maxAgeMs: Infinity, on: { hollow: true, shelter: true } },
+  { key: LOG_KEEP, holds: 'report.holdsLogKeep', maxAgeMs: Infinity, on: BOTH },
+  { key: SECRET, holds: 'report.holdsSecret', maxAgeMs: Infinity, on: BOTH },
+  { key: PROFILE, holds: 'shell.holdsProfile', maxAgeMs: Infinity, on: BOTH },
+  { key: HIGH_RISK, holds: 'report.holdsHighRisk', maxAgeMs: Infinity, on: BOTH },
+  { key: AUTO_SOUNDS, holds: 'report.holdsAutoSounds', maxAgeMs: Infinity, on: BOTH },
 ];
+/** The profile a page opens in: the field build's shelter mode, else `?profile=`, else the one chosen at first open
+ *  (phone.ts), else the Hollow. */
+const startProfile = (): ProfileName => {
+  if (FIELD) return 'shelter';
+  const asked = query.get('profile'), kept = store.get(PROFILE);
+  return isProfile(asked) ? asked : isProfile(kept) ? kept : 'hollow';
+};
 
 /** A packet's identity: every byte but the hop count (byte 16), the one byte a relay changes. */
 export const packetId = (b: Uint8Array) => Array.from(b, (v, i) => (i === 16 ? 0 : v)).join('.');
@@ -202,7 +219,7 @@ export async function dailyMember(secret: Uint8Array<ArrayBuffer>, day: number) 
 /** Whether `rejects` (Unix ms) hold enough in the minute before `now` to call the channel noisy or under attack. */
 export const noisy = (rejects: readonly number[], now: number) => rejects.filter((t) => t > now - NOISE_WINDOW_MS).length >= NOISE_REJECTS;
 
-/** One heard packet: Unix ms, type (byte 0, low four bits), key set ('family', 'public', or '' when rejected), hops
+/** One heard packet: Unix ms, type (byte 0, low four bits), key set ('family', 'site', 'public', or '' when rejected), hops
  *  byte, reject reason (or ''). Nothing of another family's message. */
 export type LogRow = [number, number, string, number, string];
 const TYPE_NAME = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k]));
@@ -225,20 +242,36 @@ interface OnAir extends Queued {
 export interface TrackerSetting { f0: number; h: number; w: number }
 
 class App extends EventTarget {
-  private prof: Profile = PROFILES[isProfile(query.get('profile')) ? (query.get('profile') as ProfileName) : 'hollow'];
-  /** The profile in force: the Hollow demo (today's app, the default) or shelter mode; `?profile=` picks it at load. */
+  private prof: Profile = PROFILES[startProfile()];
+  /** The profile in force: the Hollow demo (today's app, the default) or shelter mode; `?profile=` picks it at load,
+   *  else the one kept on the phone. The field build has shelter mode only. */
   get profile() { return this.prof; }
-  /** Switches profile: its tracker setting applies (at the next block while listening) and screens hear `profile`. */
+  /** Switches profile for this page (not kept: phone.ts keeps a choice and reloads): its tracker setting applies (at
+   *  the next block while listening) and screens hear `profile`. The field build stays in shelter mode. */
   setProfile(name: ProfileName) {
-    this.prof = PROFILES[name];
+    this.prof = PROFILES[FIELD ? 'shelter' : name];
     this.trackerConfig = { ...this.prof.listen };
     this.emit('profile', this.prof);
   }
+  /** Keeps `name` as the profile this phone opens in (the first open, or Settings); it applies from the next load. */
+  keepProfile(name: ProfileName) { store.set(PROFILE, name); }
   /** Whether a registered store is kept by default in this profile (StoreSpec.on); one the registry does not know is
    *  kept, as before profiles (vault.test.ts fails on an unregistered key). A user's own choice, where there is one,
-   *  comes first. */
+   *  comes first. In high-risk mode no log is kept (a store with a maximum age), whatever the profile says. */
   keptByDefault(key: string) {
-    return this.stores.get(key)?.on[this.prof.name] ?? true;
+    const s = this.stores.get(key);
+    if (s && this.highRisk && Number.isFinite(s.maxAgeMs)) return false;
+    return s?.on[this.prof.name] ?? true;
+  }
+
+  /** High-risk mode (D-26; vault.ts setHighRisk turns it on and off): receive-only to start with, every send held for
+   *  1 s or pressed twice (send.ts holdToSend), and no log kept. */
+  get highRisk() { return store.get(HIGH_RISK) === 'on'; }
+
+  /** A source label as this profile says it: the label word in the Hollow, where it shows as a chip (LIVE, REPLAY,
+   *  SIMULATED), plain words in shelter mode (D-03: "measured on this phone"). The rule is the same in both. */
+  labelText(label: 'LIVE' | 'REPLAY' | 'SIMULATED') {
+    return this.prof.fiction ? label : t(`shell.label.${label}`);
   }
 
   private tracking: TrackerSetting = { ...this.prof.listen };
@@ -256,7 +289,12 @@ class App extends EventTarget {
   get family() { return this.keys; }
   set family(k: KeySet | null) { this.keys = k; this.decode = null; }
   familyWords: string | null = null;
-  member = Number(store.get('stratum.member') ?? (store.set('stratum.member', String(random(1)[0])), store.get('stratum.member') ?? random(1)[0]));
+  private siteSet: KeySet | null = null;
+  /** The site's key set, id `site` (D-25 (a), SITE-003), beside the family's: joined in setup (site.ts) and kept by
+   *  the vault, never sent. A NEED sent with it reaches shelter staff; a phone with none behaves as before. */
+  get site() { return this.siteSet; }
+  set site(k: KeySet | null) { this.siteSet = k; this.decode = null; }
+  member =Number(store.get('stratum.member') ?? (store.set('stratum.member', String(random(1)[0])), store.get('stratum.member') ?? random(1)[0]));
   listening = false;
   /** The place chosen on the Report tab, kept here so it works without storage; storage only carries it across reloads. */
   place = { level: store.get('stratum.level') ?? '', sector: store.get('stratum.sector') ?? '' };
@@ -330,8 +368,9 @@ class App extends EventTarget {
   get selfHear() { return store.get(SELF_HEAR) !== 'off'; }
   set selfHear(on: boolean) { store.set(SELF_HEAR, on ? null : 'off'); }
 
-  /** Whether the heard-packet log is kept: the user's choice, else the profile's default (on in the Hollow, off in shelter). */
-  get keepLog() { return (store.get(LOG_KEEP) ?? (this.keptByDefault(LOG) ? 'on' : 'off')) === 'on'; }
+  /** Whether the heard-packet log is kept: the user's choice, else the profile's default (on in the Hollow, off in
+   *  shelter); never in high-risk mode. */
+  get keepLog() { return !this.highRisk && (store.get(LOG_KEEP) ?? (this.keptByDefault(LOG) ? 'on' : 'off')) === 'on'; }
   set keepLog(on: boolean) {
     store.set(LOG_KEEP, on ? 'on' : 'off');
     if (!on) { this.log = []; store.set(LOG, null); } // off keeps nothing
@@ -582,11 +621,13 @@ class App extends EventTarget {
     })));
   }
 
-  /** Whether a sound the user did not tap for may play (a clip or a spoken alert on its own): the user's choice, else the
-   *  profile's default (off in shelter mode); never on a receive-only phone (rule 10). */
-  get autoSounds() { return this.mode !== 'receive-only' && (this.ownChoice ?? this.prof.autoSounds); }
-  set autoSounds(on: boolean) { this.ownChoice = on; }
-  private ownChoice: boolean | null = null;
+  /** Whether a sound the user did not tap for may play (a clip or a spoken alert on its own): the user's choice (setup
+   *  asks it), else the profile's default (off in shelter mode); never on a receive-only phone (rule 10). */
+  get autoSounds() {
+    const own = store.get(AUTO_SOUNDS);
+    return this.mode !== 'receive-only' && (own === null ? this.prof.autoSounds : own === 'on');
+  }
+  set autoSounds(on: boolean) { store.set(AUTO_SOUNDS, on ? 'on' : 'off'); }
 
   /** Holds the tracker's readings and the send queue while `p` runs (a voice clip): no reading is passed on and no
    *  queued packet starts until it settles, then readings wait QUIET_TAIL_MS more, as after a send. A packet already on
@@ -710,10 +751,10 @@ class App extends EventTarget {
   /** Every heard packet goes through here (not private: the ?test seam in phone.ts feeds it bytes, as the modem does,
    *  and the bridge with `label` SIMULATED). */
   async receive(bytes: Uint8Array, label?: 'SIMULATED') {
-    this.decode ??= createDecoder(this.family ? [this.family] : [], await publicKeys());
+    this.decode ??= createDecoder([this.family, this.site].filter((k) => k !== null), await publicKeys());
     const now = Date.now();
     const r = await this.decode(bytes, now);
-    if (this.keepLog) this.logHeard([now, bytes[0] & 15, 'reject' in r ? '' : r.public ? 'public' : 'family', bytes[16] ?? 0, 'reject' in r ? r.reject : '']);
+    if (this.keepLog) this.logHeard([now, bytes[0] & 15, 'reject' in r ? '' : r.public ? 'public' : r.keySet === 'site' ? 'site' : 'family', bytes[16] ?? 0, 'reject' in r ? r.reject : '']);
     if ('reject' in r && r.reject !== 'unknown-tag') this.rejected(now); // another family's packet is not noise
     // Every hearing is counted, even with relaying off. The hum reading plays no part (RELAY-007): the relay does not read it.
     const a = this.relay.hear(bytes, r, { state: 'NO_HUM' }, now);
@@ -736,8 +777,9 @@ class App extends EventTarget {
     if ('reject' in r) return; // not for us, damaged or replayed: say nothing
     const reply = r.type === TYPES.OK && !r.public && (r.payload.code === HEARD_YOU || r.payload.code === ON_MY_WAY);
     // A valid packet can still carry an impossible place (the codec allows 0..15): show nothing, as the shed ledger does.
-    // A ledger digest carries no place: its six payload bytes are all digest. A reply may give no place (level 0).
-    const noPlace = reply && r.payload.level === 0 && r.payload.sector === 0;
+    // A ledger digest carries no place: its six payload bytes are all digest. Place 0 (level 0, sector 0) is "place not
+    // given" (PKT-012), kept on every type.
+    const noPlace = r.payload.level === 0 && r.payload.sector === 0;
     if (r.type !== TYPES.LEDGER_HEAD && !noPlace && (r.payload.level < 1 || r.payload.level > 6 || r.payload.sector > 3)) return;
     const heard: Heard = { decoded: r, bytes, at: now, own: Boolean(mine), ...(label && { label }) };
     if (mine && how === 'echo') this.emit('echo', { heard, hops: mine.hops - bytes[16] });
