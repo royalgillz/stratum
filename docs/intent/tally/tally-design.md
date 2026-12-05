@@ -29,13 +29,14 @@ Each row holds the number of packets and the **newest** packet minute (the sende
 
 **Age and STALE.** `age` is the current minute minus `newest`, at least 0 (a packet may be dated up to 2 minutes ahead). A row is **stale** once `age` reaches `STALE_AFTER` = 60 minutes: nobody has sent the claim again for an hour, so the place may have changed. A stale row stays listed; the page prints when it was last heard and its counts as "at least N", because whatever happened since was not heard.
 
-**Place not given.** A report packet at place 0 (level 0, sector 0: the sender gave no place, packet design) names no place, so it forms no row of its own. It still counts in its claim's **site total**: the claim's packets at every place together, so a staff board that lists places sees the reports that named none.
+**Place not given.** A report packet at place 0 (level 0, sector 0: the sender gave no place, packet design) names no place, so it forms no row of its own. It still counts in its claim's **site total**: the claim's report packets at every place together (`packets`), with how many of them named no place (`unplaced`), so a staff board that lists places sees the reports that named none. A site total counts packets, not senders: its rows already give the sender figures place by place.
 
 Rows are ordered newest first; equal minutes by type, code, level, then sector, ascending, so the order never depends on arrival.
 
 ## Interface
 
 - `tally(heard, nowMinute)`: `heard` is an array of `{ type, payload, minute, duplicate, public }` (a codec `Decoded` fits); returns `TallyRow[]` with `type, code, level, sector, packets, senders, people, family, newest, age, confirmed, oneSource, stale`.
+- `siteTotals(heard)`: the same `heard`; returns `SiteTotal[]` with `type, code, packets, unplaced`, one per claim, ordered by type then code.
 - `CONFIRM` = 3 and `STALE_AFTER` = 60 (minutes) are exported for the pages.
 
 ## Decisions and alternatives
