@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createDecoder, encode, TYPES, type Decoded, type EncodeInput, type Reject } from '../packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../packet/keys.ts';
 import { rng as seeded } from '../rng.ts';
+import { readSite, siteKeys } from '../site/site.ts';
+import type { SiteCode } from '../site/types.ts';
 import { createRelay, type TrackerView } from './relay.ts';
 
 const MIN = 29_000_000;
@@ -251,5 +253,21 @@ describe('relay', () => {
     expect(hear(r, await pub(7), T + 60_000)).not.toBeNull();
     expect(hear(r, await pub(8), T + 60_000)).toBeNull();
     expect(hear(r, await pub(9), T + 61_001)).not.toBeNull();
+  });
+
+  // @spec RELAY-010
+  it('counts packets verified under the site key set as unchecked: everyone at the site holds the code', async () => {
+    const r = createRelay(stub());
+    const site = await siteKeys(readSite('abandon ability able about above absent 4') as SiteCode);
+    const decode = createDecoder([A, site], PUB);
+    const sends = [];
+    for (let n = 0; n < 6; n++) {
+      const bytes = await encode(site, pkt({ type: TYPES.NEED, nonce: 200 + n }));
+      const decoded = await decode(bytes, T);
+      expect(decoded).toMatchObject({ keySet: 'site', public: false });
+      sends.push(hear(r, { bytes, decoded }, T + n * 1000));
+    }
+    expect(sends.filter((s) => s !== null)).toHaveLength(5);
+    expect(sends[5]).toBeNull();
   });
 });
