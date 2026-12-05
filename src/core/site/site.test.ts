@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDecoder, encode, TYPES } from '../packet/codec.ts';
 import { deriveKeys, generateWords, publicKeys, type KeySet } from '../packet/keys.ts';
 import { WORDS } from '../packet/wordlist.ts';
+import { SPANISH } from '../familycode/wordlist-es.ts';
 import { generateSite, readSite, siteKeys } from './site.ts';
 import { MAX_PLACES, type SiteCode } from './types.ts';
 
@@ -19,6 +20,14 @@ describe('site code', () => {
     expect(readSite('  Abandon 2\tABLE 4 above   ABSENT 24 ')).toEqual({ words: SIX.split(' '), numbers: NUMS, places: 24 });
     expect(code(`zoo 2048 ${SIX.split(' ').slice(2).join(' ')} 3`).numbers).toEqual([2048, 2048, 3, 4, 5, 6]);
     expect(code('2048 1 1 1 1 1 1').words[0]).toBe(WORDS[2047]);
+  });
+
+  // @spec SITE-001
+  it('reads the six as the family code does: any script\'s digits, and words without accents from the list named', () => {
+    const want = { words: SIX.split(' '), numbers: NUMS, places: 5 };
+    expect(readSite('١ ٢ ٣ ٤ ٥ ٦ 5')).toEqual(want); // Arabic-Indic digits
+    expect(readSite(`${SPANISH.slice(0, 6).join(' ')} 5`, 'es')).toEqual(want);
+    expect(readSite(`${SPANISH.slice(0, 6).join(' ')} 5`)).toMatchObject({ error: 'unknown-word' }); // English by default
   });
 
   // @spec SITE-001
