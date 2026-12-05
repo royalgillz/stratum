@@ -146,6 +146,15 @@ test.describe('staff board, right to left', () => {
     await page.locator('#places').fill('4');
     await page.locator('#createForm button').click();
     await expect(page.locator('#codeTitle')).toBeFocused();
+    // The code reads in typing order on a right-to-left page: the numbers left to right, as English words would be.
+    for (const line of ['#codeWords', '#codeNumbers']) await expect(page.locator(line)).toHaveJSProperty('dir', 'auto');
+    const [first, left] = await page.locator('#codeNumbers').evaluate((p) => {
+      const r = document.createRange();
+      r.setStart(p.firstChild!, 0);
+      r.setEnd(p.firstChild!, 1);
+      return [r.getBoundingClientRect().x, p.getBoundingClientRect().x];
+    });
+    expect(first! - left!).toBeLessThan(2); // the first number starts the line at the left, wrapped or not
     await expectSoundLayout(page);
   });
 });

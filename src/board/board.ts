@@ -29,21 +29,22 @@ let ready = gw.useKeys([]); // no site code yet: public packets only (D-25 (b))
 const requests = new Map<string, Need>();
 let listening = false;
 
+// Listen comes first: the place names can run to 24 fields, and the button staff use every shift stays in view.
 $('board').innerHTML = `
   <header class="top"><h1>STRATUM: ${t('board.title')}</h1><p>${t('board.intro')}</p></header>
   <div class="cols">
     <div class="col">
-      <section class="card" aria-labelledby="siteTitle">
-        <h2 id="siteTitle">${t('board.siteTitle')}</h2>
-        <p class="forge" id="forge">${t('board.forge')}</p>
-        <div id="siteBody"></div>
-      </section>
       <section class="card" aria-labelledby="listenTitle">
         <h2 id="listenTitle">${t('board.listenTitle')}</h2>
         <button id="listen" class="primary">${t('board.listen')}</button>
         <p id="listenStatus" role="status"></p>
         <p id="counts"></p>
         <p id="last" class="muted" role="status"></p>
+      </section>
+      <section class="card" aria-labelledby="siteTitle">
+        <h2 id="siteTitle">${t('board.siteTitle')}</h2>
+        <p class="forge" id="forge">${t('board.forge')}</p>
+        <div id="siteBody"></div>
       </section>
       <p class="muted">${t('board.keepsNothing')}</p>
     </div>
@@ -107,8 +108,8 @@ function renderSite() {
     return;
   }
   body.innerHTML = `<h3 id="codeTitle" tabindex="-1">${t('board.codeTitle')}</h3>
-    <p class="label">${t('board.codeWords')}</p><p class="code" id="codeWords"></p>
-    <p class="label">${t('board.codeNumbers')}</p><p class="code" id="codeNumbers"></p>
+    <p class="label">${t('board.codeWords')}</p><p class="code" id="codeWords" dir="auto"></p>
+    <p class="label">${t('board.codeNumbers')}</p><p class="code" id="codeNumbers" dir="auto"></p>
     <p>${t('board.codePlaces', { n: site.places })}</p>
     <p class="muted">${t('board.codeHint')}</p>
     <div id="names"></div>
