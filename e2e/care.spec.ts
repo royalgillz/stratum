@@ -150,6 +150,20 @@ test.describe('Care tab: Breath Count', () => {
   });
 });
 
+for (const scheme of ['light', 'dark'] as const) {
+  test(`in shelter mode Care is the counter alone: no fictional count, no chart (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('/src/phone/?profile=shelter#care', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Breath Count' })).toBeVisible();
+    await expect(page.getByRole('note')).toContainText(COUNTER);
+    await expect(page.getByRole('button', { name: 'Start 60-second count' })).toBeVisible();
+    await expect(page.locator('#ana')).toBeHidden();
+    await expect(page.getByRole('button', { name: "Try Ana's count (fictional)" })).toHaveCount(0);
+    await expect(page.locator('#screen-care')).not.toContainText(/Ana|SIMULATED|Medicine/, { useInnerText: true });
+    await expectSoundLayout(page);
+  });
+}
+
 test('while this phone passes on a message during a count, the time and Stop stay clear of the status line', async ({ page }) => {
   await page.addInitScript(() => {
     const add = EventTarget.prototype.addEventListener;
