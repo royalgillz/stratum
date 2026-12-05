@@ -450,6 +450,7 @@ test.describe('high-risk mode', () => {
     await expect.poll(async () => (await sentPackets(page)).length, { timeout: 15_000 }).toBe(2);
     // Held for 1 s and let go: one press sends.
     await page.getByRole('button', { name: 'I am OK' }).click();
+    await go.scrollIntoViewIfNeeded(); // at 200% zoom the dialog scrolls; the mouse presses where the button is on screen
     const box = (await go.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
