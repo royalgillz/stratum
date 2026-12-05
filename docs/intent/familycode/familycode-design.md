@@ -24,10 +24,13 @@ words, and a family keeps one key set whatever form its members typed.
 The typed text is normalised as PKT-003 does (trim, whitespace collapsed, lower-case, Unicode NFKD) and split into
 tokens. Each token gives a position in the list:
 
-- a whole number n from 1 to 2,048 gives position n − 1; any other number is an error that names it;
-- a word gives its position in the word list the caller names, English unless told otherwise; the other list is
-  compared in the same normal form. Words are read against that one list only: the English and Spanish lists share
-  some words at different positions, so trying both would turn some codes silently into other keys.
+- a whole number n from 1 to 2,048 gives position n − 1, in any script's decimal digits, so a code a screen shows in
+  its language's own digits (Arabic-Indic digits, say) reads back; any other number is an error that names it;
+- a word gives its position in the word list the caller names, English unless told otherwise, compared with its
+  accents removed: the Spanish list stays distinct without them (the standard's own rule), so a keyboard with no ñ or
+  á still types every word. Words are read against that one list only: without accents the English and Spanish lists
+  share twelve words at different positions (álbum and album, menú and menu), so trying both would turn some codes
+  silently into other keys.
 
 Numbers and words may be mixed. Exactly six tokens are needed. The result is the six English words at those positions
 and their six numbers, for the screen to show side by side.
@@ -48,6 +51,7 @@ change under the phone keyboard's autocorrection); until then a Ukrainian speake
 | What the keys derive from | Always the English words | Each language's own words | One family, one key set: members who type different forms still read each other, under v3 and v4 alike |
 | Numbering | Position plus one, 1 to 2,048 | 0 to 2,047; four-digit groups | People count from 1; the board and the phone show the same number beside the same word |
 | Which list a word is read against | The one list the caller names | Every list in turn | Lists share words at different positions; a silent wrong key is worse than a "not a word" error |
+| Accents and digits | Accents removed from words; decimal digits of any script read as numbers | Exact match only; ASCII digits only | A phone with no Spanish keyboard types every Spanish word, and a number written in a screen's own digits reads back as the same position |
 | Ukrainian | Numbers only until the list is reviewed | A machine-made list now | A word list is key material: an unreviewed one can hold look-alikes that turn into errors or wrong keys |
 
 ## Open Questions & Future Decisions

@@ -1,6 +1,6 @@
 // The phone's string layer. Every phone string goes through t('<namespace>.<name>', vars); each screen owns one
 // namespace, a catalogue file per language (src/phone/i18n/<language>/<namespace>.ts), shipped with the app so it works
-// offline. Strings only the Hollow shows (the story, District 7, judge mode) sit beside it in <namespace>.hollow.ts,
+// offline. A language is offered only once a native speaker has reviewed its catalogue (REVIEWED, D-12). Strings only the Hollow shows (the story, District 7, judge mode) sit beside it in <namespace>.hollow.ts,
 // which the field build leaves out (src/phone/i18n/hollow.ts). The UI language sets lang and dir on the page and the
 // way times are written. Outside src/core.
 import { esc } from '../shared/tiercard.ts';
@@ -34,6 +34,11 @@ export function pseudo(s: string) {
 const pseudoAll = (c: Record<string, Strings>) =>
   Object.fromEntries(Object.entries(c).map(([ns, s]) => [ns, Object.fromEntries(Object.entries(s).map(([k, v]) => [k, pseudo(v)]))]));
 
+/** The languages offered: a catalogue is offered only once a native speaker has reviewed it (D-12). Ukrainian, Arabic
+ *  and Spanish catalogues exist but are not reviewed, so they are never offered; a key a catalogue lacks falls back to
+ *  English (scripts/strings.mjs lists them for the translator). */
+export const REVIEWED: ReadonlySet<string> = new Set(['en']);
+
 let lang = 'en';
 // Scripts written right to left; Intl.Locale's text direction is not in every browser yet.
 const RTL = new Set(['Arab', 'Hebr', 'Syrc', 'Thaa', 'Nkoo', 'Adlm', 'Rohg']);
@@ -58,7 +63,27 @@ export const dirOf = (code: string): 'ltr' | 'rtl' => (RTL.has(new Intl.Locale(c
 export function t(key: string, vars: Record<string, string | number> = {}) {
   const dot = key.indexOf('.'), ns = key.slice(0, dot), name = key.slice(dot + 1);
   const s = CATALOGUES[lang]?.[ns]?.[name] ?? CATALOGUES.en?.[ns]?.[name] ?? key;
-  return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return s.replace(/\{(\w+)\}/g, (m, k: string) => (!(k in vars) ? m : typeof vars[k] === 'number' ? num(vars[k]) : vars[k]));
+}
+
+/** The locale numbers and times are written in: the browser's own region when it speaks the UI language (en-GB keeps
+ *  its 24-hour clock), else the UI language. */
+const locale = () => {
+  const own = globalThis.navigator?.language ?? ''; // a test's stand-in navigator may have no language
+  return own.split('-')[0] === lang ? own : lang;
+};
+const DIGITS = new Map<string, string[]>();
+/** A number as JavaScript writes it (no grouping, the same decimals) in the digits of the UI language's locale, the
+ *  same digits time() writes: one digit system per language. t() writes every number it is given this way, so pass
+ *  numbers as numbers, not as strings. */
+export function num(n: number) {
+  const loc = locale();
+  if (!DIGITS.has(loc)) {
+    const f = new Intl.NumberFormat(loc, { useGrouping: false });
+    DIGITS.set(loc, [...'0123456789'].map((d) => f.format(Number(d))));
+  }
+  const d = DIGITS.get(loc)!;
+  return String(n).replace(/[0-9]/g, (c) => d[Number(c)]!);
 }
 
 /** A codebook entry's words ("I am OK", "Medicine") in the UI language: the report catalogue's `code.<code>` keys,
@@ -68,8 +93,7 @@ export const codeLabel = (e: { code: number }) => t(`report.code.${e.code}`);
 /** Hours and minutes of a Unix ms time as the UI language writes them; the browser's own region when it speaks the UI
  *  language (en-GB keeps its 24-hour clock). */
 export function time(ms: number) {
-  const own = typeof navigator === 'undefined' ? '' : navigator.language;
-  return new Date(ms).toLocaleTimeString(own.split('-')[0] === lang ? own : lang, { hour: '2-digit', minute: '2-digit' });
+  return new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Text from outside the app (a nickname, a place name) for an HTML template: escaped, and isolated in <bdi> so a

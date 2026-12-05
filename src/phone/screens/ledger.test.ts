@@ -57,6 +57,7 @@ describe('reportRows: Worse, Better and Cleared', () => {
     const [r] = reportRows([{ d: report(1, 0x10), at: T0 }]);
     expect(reportLine(r, T0 + 20_000)).toBe('Level 2, sector A: Power cut here · from 1 phone · public, unverified · heard just now · LIVE');
     expect(reportLine({ ...r, phones: 3, public: false }, T0 + 4 * 60_000 + 5000)).toBe('Level 2, sector A: Power cut here · from 3 phones · family · not re-heard for 4 min · LIVE');
+    expect(reportLine({ ...r, level: 0, sector: 0 }, T0 + 20_000)).toMatch(/^Place not given: Power cut here · /); // place 0 (PKT-012)
   });
 });
 

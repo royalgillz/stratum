@@ -53,8 +53,8 @@ describe('says', () => {
     expect(says(with_(1, 0x10))).toBe('■ RED: medicine request (danger sign)'); // a breath code, not the REPORT code 0x10
     expect(says(with_(1, 0x11, 52))).toBe('▲ AMBER: medicine request, 52 breaths per minute');
     expect(says(with_(5, 0))).toBe('Hold water'); // a code this phone does not know: the type alone
-    expect(says(with_(5, 0x30)) + power(with_(5, 0x30))).toBe('⚠ Water looks or smells wrong: hold, do not drink');
-    expect(says(with_(6, 0x31)) + power(with_(6, 0x31))).toBe('⚠ Tunnel flooded or blocked here');
+    expect(says(with_(5, 0x30)) + power(with_(5, 0x30))).toBe('Water looks or smells wrong: hold, do not drink'); // the board draws its icon
+    expect(says(with_(6, 0x31)) + power(with_(6, 0x31))).toBe('Tunnel flooded or blocked here');
     expect(says(with_(2, 0x30))).toBe('Report'); // the alert's code under another type is not the alert
     expect(says(with_(1, 0x20, 5))).toBe('Needs help: Medicine (5 people)'); // the count from the Report dialog
     expect(says(with_(2, 0x15, 1))).toBe('Report: People coughing or sick (1 person)');
@@ -65,7 +65,7 @@ describe('says', () => {
 describe('ledgerLine', () => {
   it('shows a ledger digest as its 12 hex characters, the packet LIVE, with no sender claimed, member or place', () => {
     const d = pkt(0, T, { type: TYPES.LEDGER_HEAD, keySet: 'public', public: true, payload: digestPayload('c0ffee00beef') });
-    expect(ledgerLine(d)).toMatch(/^Public ledger digest heard: c0ffee00beef, compare with the District 7 screen · packet LIVE, sent .+ · public$/);
+    expect(ledgerLine(d)).toMatch(/^Public ledger digest heard: c0ffee00beef, compare it with the screen that sent it · packet LIVE, sent .+ · public$/);
     expect(ledgerLine({ ...d, duplicate: true, timesHeard: 2 })).toMatch(/ · public · heard 2×$/);
   });
 });
@@ -93,9 +93,13 @@ describe('phones heard sending a public alert', () => {
 
 describe('inbox lines', () => {
   const at = (minute: number) => clock(minute);
+  const words = (html: string) => html.replace(/<[^>]*>/g, ''); // what the line says, markup aside
   it('puts the person and the message first, then when it was sent and when it arrived, the place and the power', () => {
     const line = inboxLine(h(pkt(201, T)), 'Member 201');
-    expect(line).toBe(`Member 201: I am OK · sent ${at(T)}, arrived ${time(T * 60000 + 30_000)} · level 5, sector A · power on`);
+    expect(words(line)).toBe(`Member 201: I am OK · sent ${at(T)}, arrived ${time(T * 60000 + 30_000)} · Level 5, sector A · power on`);
+    expect(line).toContain(`sent <bdi>${at(T)}</bdi>, arrived <bdi>${time(T * 60000 + 30_000)}</bdi>`); // times isolated for right to left
+    expect(line).toMatch(/^Member 201: <svg [^>]*data-icon="ok"[^>]*aria-hidden="true"/); // the codebook's icon before the words
+    expect(words(inboxLine(h(pkt(201, T, { payload: { member: 201, code: 0, level: 0, sector: 0, flags: 1, value: 0 } })), 'Member 201'))).toContain(' · Place not given · ');
   });
 
   it('counts repeats, and marks a relayed copy as passed on, not verified (the hops byte is outside the MAC)', () => {
@@ -108,8 +112,8 @@ describe('inbox lines', () => {
   it('says a public alert is unverified, with how many phones it was heard from, never "3 senders"', () => {
     const seen = new Map<string, Set<number>>();
     const hold = (member: number) => pkt(member, T, { type: TYPES.HOLD_WATER, keySet: 'public', public: true, payload: { member, code: 0x30, level: 5, sector: 0, flags: 0, value: 0 } });
-    expect(inboxLine(h(hold(9)), 'Member 9', heardFrom(seen, hold(9))))
-      .toMatch(/^Member 9: ⚠ Water looks or smells wrong: hold, do not drink · unverified: anyone can send this · heard from 1 phone \(can be faked\) · sent /);
+    expect(words(inboxLine(h(hold(9)), 'Member 9', heardFrom(seen, hold(9)))))
+      .toMatch(/^Member 9: Water looks or smells wrong: hold, do not drink · unverified: anyone can send this · heard from 1 phone \(can be faked\) · sent /);
     heardFrom(seen, hold(4));
     expect(heardFrom(seen, hold(5))).toBe(' · heard from 3 phones (can be faked)');
     expect(inboxLine(h(pkt(9, T, { type: TYPES.REPORT, public: true, keySet: 'public' })), 'Member 9')).toContain('Report · unverified: anyone can send this · sent');
@@ -144,6 +148,14 @@ describe('what this phone keeps', () => {
     expect(keepsFor({ key: 'idb:x/y', holds: 'Plain words from another screen', maxAgeMs: 86_400_000 / 2, on: { hollow: true, shelter: false } })).toBe('Plain words from another screen: up to 12 hours');
     expect(app.stores.get('stratum.member')).toBeDefined();
   });
+
+  it('says which stores are off by default in the profile in use: the listening log is off in shelter mode', () => {
+    const gaps = () => keepsFor(STORES.find((s) => s.key === 'stratum.gaps')!);
+    app.setProfile('shelter');
+    expect(gaps()).toMatch(/: up to 7 days, off unless you turn it on$/);
+    app.setProfile('hollow');
+    expect(gaps()).toMatch(/: up to 7 days$/);
+  });
 });
 
 // The setup seam (4A): setup creates or joins a family through the same calls as this screen's Create and Join.
@@ -158,6 +170,15 @@ describe('createFamily and joinFamily', () => {
     expect(await joinFamily('abandon ability')).toBe(t('family.wordCount'));
     expect(await joinFamily('abandon ability able about above xyzzy')).toMatch(/xyzzy/);
     expect(app.familyWords).toBe(words); // a wrong try keeps the family
+    app.leave();
+  });
+
+  // FCODE-001: the numbers are the English words' list positions plus one, so either form joins the same family.
+  it('joins by the six numbers too, as the same English words, and names a number out of range', async () => {
+    expect(await joinFamily('1 2048 3 able 5 6')).toBeNull();
+    expect(app.familyWords).toBe('abandon zoo able able above absent');
+    expect(await joinFamily('1 2 3 4 5 2049')).toBe('"2049" is not a family number: they go from 1 to 2048.');
+    expect(await joinFamily('1 2 3 4 5')).toBe(t('family.wordCount'));
     app.leave();
   });
 });

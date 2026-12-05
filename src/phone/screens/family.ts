@@ -2,18 +2,21 @@
 // of Settings (the PIN, the wipe, the privacy notice). Strings: the `family` catalogue. Outside src/core.
 import { payloadDigest, TYPES, type Decoded } from '../../core/packet/codec.ts';
 import { NEED_CODES } from '../../core/care/breath.ts';
+import { readCode } from '../../core/familycode/familycode.ts';
+import type { FamilyCode } from '../../core/familycode/types.ts';
 import { generateWords } from '../../core/packet/keys.ts';
 import { icon } from '../../shared/icons.ts';
 import { isIphoneWeb, isStandalone } from '../../shared/platform.ts';
 import { chip, esc } from '../../shared/tiercard.ts';
 import { $, app, clock, random, store, type Heard, type StoreSpec } from '../app.ts';
 import { CODEBOOK, ON_MY_WAY, refOf, type Entry } from '../codebook.ts';
-import { codeLabel, t, time } from '../i18n.ts';
+import { bdi, codeLabel, num, t, time } from '../i18n.ts';
+import { languagePicker } from '../lang-picker.ts';
+import { placeLabel } from '../places.ts';
 import { reply as sendReply } from '../send.ts';
 import { clearPin, hasPin, isLocked, KEEP_WORDS, lockNow, onLock, setKeepWords, setPin, UNTIL_LEAVE, unlock } from '../vault.ts';
 
 const STALE_MIN = 30, DAY = 86_400_000;
-const letter = (sector: number) => String.fromCharCode(65 + sector);
 const kind = (type: number) => {
   const name = Object.keys(TYPES).find((k) => TYPES[k as keyof typeof TYPES] === type);
   return name ? t(`family.kind${name}`) : t('family.kindOther', { type });
@@ -27,18 +30,24 @@ export function careAlert(d: Decoded) {
   return null;
 }
 
+/** The codebook entry a message carries, if any. */
+const entryOf = (d: Decoded) => CODEBOOK.find((x) => TYPES[x.type] === d.type && x.code === d.payload.code);
+/** The entry's icon (src/shared/icons.ts) for the board and the inbox, beside the words; '' for a message with none. */
+const pic = (d: Decoded) => { const e = entryOf(d); return e ? icon(e.icon, 20) : ''; };
+
 /** A message in plain words, shared by the board, the inbox and the alert voice. */
 export function says(d: Decoded) {
-  const e = CODEBOOK.find((x) => TYPES[x.type] === d.type && x.code === d.payload.code);
+  const e = entryOf(d);
   const n = e?.count ? d.payload.value : 0; // 0 = count not given
   const people = n ? ` (${t(n === 1 ? 'family.people1' : 'family.peopleN', { n })})` : '';
-  if (e && (d.type === TYPES.HOLD_WATER || d.type === TYPES.ROUTE)) return `⚠ ${codeLabel(e)}`; // a public alert: its own words say what to do
+  if (e && (d.type === TYPES.HOLD_WATER || d.type === TYPES.ROUTE)) return codeLabel(e); // a public alert: its own words say what to do
   if (d.type === TYPES.OK) return e && e.code !== 0 ? codeLabel(e) : kind(d.type); // a tapped reply says its own words
   return careAlert(d)?.text ?? (e ? `${kind(d.type)}: ${codeLabel(e)}${people}` : kind(d.type));
 }
 
-/** A ledger digest's inbox line: its six bytes as hex, to compare with the District 7 screen. Anyone can forge a public packet,
- *  so the line names no sender, and LIVE is the packet's label, not the data's (the digest is of District 7's SIMULATED ledger). */
+/** A ledger digest's inbox line: its six bytes as hex, to compare with the screen that sent it (District 7 today).
+ *  Anyone can forge a public packet, so the line names no sender, and LIVE is the packet's label, not the data's
+ *  (the digest is of District 7's SIMULATED ledger). */
 export const ledgerLine = (d: Decoded) =>
   t('family.ledgerLine', { digest: payloadDigest(d.payload), time: clock(d.minute), label: app.heardLabel }) + (d.duplicate ? ` · ${t('family.heardTimes', { n: d.timesHeard })}` : '');
 
@@ -60,24 +69,27 @@ export function heardFrom(seen: Map<string, Set<number>>, d: Decoded, own = fals
 
 /** " · power on" or off: power is a field of OK and REPORT only, so a need shows none rather than a value that is not a reading. */
 export const power = (d: Decoded) => (d.type === TYPES.OK || d.type === TYPES.REPORT ? ` · ${t(d.payload.flags & 1 ? 'family.powerOn' : 'family.powerOff')}` : '');
-const placeOf = (d: Decoded) => t('family.place', { level: d.payload.level, sector: letter(d.payload.sector) });
+const placeOf = (d: Decoded) => placeLabel(d.payload.level, d.payload.sector);
+/** "sent 12:43, arrived 12:44", each time isolated so a right-to-left line keeps them in order. */
+const sentArrived = (minute: number, at: number) => t('family.sentArrived', { sent: bdi(clock(minute)), arrived: bdi(time(at)) });
 
-/** "Grandma (member 202)" with a nickname kept on this phone, else "Member 202"; "(you)" after this phone's own. */
+/** "Grandma (member 202)" with a nickname kept on this phone, else "Member 202"; "(you)" after this phone's own. HTML:
+ *  the nickname is escaped and isolated (bdi), so a name in another script does not reorder the words around it. */
 const nickKey = (member: number) => `stratum.nick.${member}`;
 function who(member: number) {
   const nick = store.get(nickKey(member));
-  const name = nick ? t('family.nickMember', { nick, member }) : t('family.member', { member });
+  const name = nick ? t('family.nickMember', { nick: bdi(nick), member }) : t('family.member', { member });
   return member === app.member ? t('family.youMark', { who: name }) : name;
 }
 
-/** An inbox line, person and message first: "Member 201: I am OK · sent 12:43, arrived 12:44 · level 3, sector B · power
- *  off". A public packet says anyone could have sent it; `alertTally` is heardFrom's count. The hops byte is outside the
- *  MAC, so "passed on" is marked not verified. */
+/** An inbox line (HTML), person and message first: "Member 201: I am OK · sent 12:43, arrived 12:44 · Level 3, sector B ·
+ *  power off", the message's icon before its words. A public packet says anyone could have sent it; `alertTally` is
+ *  heardFrom's count. The hops byte is outside the MAC, so "passed on" is marked not verified. `from`: who(), HTML. */
 export function inboxLine({ decoded: d, at }: Heard, from: string, alertTally = '') {
   if (d.type === TYPES.LEDGER_HEAD) return ledgerLine(d);
   const passed = 3 - d.hops; // a phone sends with 3 hops left; each relay takes one
-  return `${from}: ${says(d)}${d.public ? ` · ${t('family.unverified')}${alertTally}` : ''}`
-    + ` · ${t('family.sentArrived', { sent: clock(d.minute), arrived: time(at) })} · ${placeOf(d)}${power(d)}`
+  return `${from}: ${pic(d)}${says(d)}${d.public ? ` · ${t('family.unverified')}${alertTally}` : ''}`
+    + ` · ${sentArrived(d.minute, at)} · ${placeOf(d)}${power(d)}`
     + (d.duplicate ? ` · ${t('family.heardTimes', { n: d.timesHeard })}` : '')
     + (passed > 0 ? ` · ${t(passed === 1 ? 'family.passedOn1' : 'family.passedOnN', { n: passed })}` : '');
 }
@@ -117,7 +129,7 @@ const UNTIL_WIPE = new Set(['stratum.secret']);
 export function keepsFor(s: StoreSpec) {
   const age = UNTIL_LEAVE.has(s.key) ? t('family.untilLeave') : UNTIL_WIPE.has(s.key) ? t('family.untilWipe') : !Number.isFinite(s.maxAgeMs) ? t('family.untilChanged')
     : s.maxAgeMs % DAY === 0 ? t('family.forDays', { n: s.maxAgeMs / DAY }) : t('family.forHours', { n: Math.round(s.maxAgeMs / 3_600_000) });
-  return `${t(s.holds)}: ${age}${s.on.hollow ? '' : `, ${t('family.offByDefault')}`}`;
+  return `${t(s.holds)}: ${age}${app.keptByDefault(s.key) ? '' : `, ${t('family.offByDefault')}`}`;
 }
 
 const el = (tag: string, text = '', cls = '') => {
@@ -135,10 +147,11 @@ const shaped = (tag: string, text: string, cls = '') => {
   e.replaceChildren(sign, ` ${text.slice(m[0].length)}`);
   return e;
 };
-/** A line of text followed by its chip: LIVE, or SIMULATED on the trainer's bridge (app.heardLabel). */
-const live = (tag: string, text: string, cls = '') => {
-  const e = el(tag, `${text} `, cls);
-  e.insertAdjacentHTML('beforeend', chip(app.heardLabel));
+/** A line (HTML from the catalogue, with any outside text through bdi()) followed by its chip: LIVE, or SIMULATED on
+ *  the trainer's bridge (app.heardLabel). */
+const live = (tag: string, html: string, cls = '') => {
+  const e = el(tag, '', cls);
+  e.innerHTML = `${html} ${chip(app.heardLabel)}`;
   return e;
 };
 
@@ -157,9 +170,17 @@ function pinForm(box: HTMLElement, done: () => void) {
   };
 }
 
-/** Joins the family the six words name, as Join on this screen does (and setup, 4A): null once joined, else what is
- *  wrong with the words, in the UI language. The words show on this screen only after its own Create or Join. */
-export const joinFamily = (words: string) => app.join(words);
+/** Joins the family the six words or their numbers name (FCODE-001: the numbers are the English words' list positions
+ *  plus one), as Join on this screen does (and setup, 4A): null once joined, else what is wrong, in the UI language.
+ *  The words show on this screen only after its own Create or Join. */
+export async function joinFamily(typed: string) {
+  const c = readCode(typed);
+  if ('error' in c) {
+    return c.error === 'word-count' ? t('family.wordCount') : c.error === 'unknown-word' ? t('family.notAWord', { word: c.word })
+      : t('family.notANumber', { number: c.number, max: 2048 });
+  }
+  return app.join(c.words.join(' '));
+}
 /** Starts a new family from six fresh random words, as Create on this screen does; then app.familyWords holds them. */
 export const createFamily = () => joinFamily(generateWords(random(9)).join(' '));
 
@@ -205,10 +226,8 @@ export function mountFamily(root: HTMLElement) {
     leave.hidden = !app.family;
     if (!app.family) {
       box.innerHTML = `<section class="famcard famstart" aria-labelledby="startTitle">
-        <div class="empty-state">${icon('family', 32)}<h3 id="startTitle">${t('family.startTitle')}</h3><p>${t('family.startWhy')}</p></div>
-        ${homeFirst}
-        <button id="create">${t('family.create')}</button>
-        <p class="muted">${t('family.createHint')}</p>
+        <div class="empty">${icon('family', 32)}<h3 id="startTitle">${t('family.startTitle')}</h3><p>${t('family.startWhy')}</p>
+          ${homeFirst}<button id="create" class="primary">${t('family.create')}</button><p class="muted">${t('family.createHint')}</p></div>
         <p class="or" aria-hidden="true"><span>${t('family.or')}</span></p>
         <form id="joinForm" aria-labelledby="joinTitle">
           <h3 id="joinTitle">${t('family.joinTitle')}</h3>
@@ -225,9 +244,12 @@ export function mountFamily(root: HTMLElement) {
       return;
     }
     if (showWords && words) {
+      const numbers = (readCode(words) as FamilyCode).numbers.map(num); // the words this phone joined with
       box.innerHTML = `<section class="famcard wordscard" aria-labelledby="wordsTitle">
         <h3 id="wordsTitle">${t('family.wordsTitle')}</h3>
-        <p class="words mono" tabindex="-1" role="group" aria-label="${esc(t('family.wordsSay', { words: words.split(' ').join(', ') }))}">${esc(words)}</p>
+        <p class="words mono" tabindex="-1" role="group" dir="auto" aria-label="${esc(t('family.wordsSay', { words: words.split(' ').join(', ') }))}"><span lang="en">${esc(words)}</span></p>
+        <p class="numslabel">${t('family.numbersHow')}</p>
+        <p class="nums mono" dir="auto">${numbers.join(' ')}</p>
         <p>${t('family.wordsHow')}</p>
         <div class="row"><button id="copyWords">${t('family.copy')}</button><button id="readWords">${t('family.readAgain')}</button><button id="hideWords">${t('family.hideWords')}</button></div>
         <p id="wordsNote" class="muted" role="status"></p>
@@ -307,10 +329,14 @@ export function mountFamily(root: HTMLElement) {
       const d = h.decoded, p = d.payload, you = p.member === app.member, alert = careAlert(d);
       const li = el('li', '', stale ? 'stale' : '');
       const body = el('div', '', 'body');
-      body.append(el('strong', who(p.member)), shaped('div', alert?.text ?? says(d), alert ? `msg alert ${alert.tier}` : 'msg'));
+      const name = el('strong');
+      name.innerHTML = who(p.member);
+      const msg = shaped('div', alert?.text ?? says(d), alert ? `msg alert ${alert.tier}` : 'msg');
+      msg.insertAdjacentHTML('afterbegin', pic(d));
+      body.append(name, msg);
       // an old danger request must not look current: stale shows beside it
       if (stale || !alert) body.append(shaped('div', stale ? t('family.stale', { min: STALE_MIN }) : t('family.recent'), 'when'));
-      body.append(live('div', `${t('family.sentArrived', { sent: clock(d.minute), arrived: time(h.at) })} · ${ago === 0 ? t('family.justNow') : t('family.minAgo', { n: ago })} · ${placeOf(d)}${power(d)}`, 'muted'));
+      body.append(live('div', `${sentArrived(d.minute, h.at)} · ${ago === 0 ? t('family.justNow') : t('family.minAgo', { n: ago })} · ${placeOf(d)}${power(d)}`, 'muted'));
       const heardBy = replyLine(d.type === TYPES.NEED, replies.get(replyRef(h)));
       if (heardBy) body.append(live('div', heardBy, 'replies'));
       // The replies and the nickname share one row under the message, so the message keeps the row's full width.
@@ -355,7 +381,8 @@ export function mountFamily(root: HTMLElement) {
     // A repeat (relayed copy) updates its row instead of adding a second one.
     const key = `${d.keySet}:${d.minute}:${d.type}:${p.member}:${p.code}`;
     const old = d.duplicate ? [...inbox.children].find((li) => (li as HTMLElement).dataset.key === key) : undefined;
-    const li = d.type === TYPES.LEDGER_HEAD ? el('li', text) : live('li', text); // the digest line carries its own label
+    const li = d.type === TYPES.LEDGER_HEAD ? el('li') : live('li', text);
+    if (d.type === TYPES.LEDGER_HEAD) li.innerHTML = text; // the digest line carries its own label
     li.dataset.key = key;
     if (old) old.replaceWith(li);
     else inbox.prepend(li);
@@ -423,6 +450,15 @@ export function mountFamily(root: HTMLElement) {
     }
     if (had && !protect.contains(document.activeElement)) ($('.pin', protect) ?? $('#lockNow', protect) ?? $('#pinNew', protect))?.focus();
   }
+
+  // Settings, Language: the picker (lang-picker.ts), first in the sheet.
+  const langSlot = $('#set-lang');
+  langSlot.setAttribute('aria-labelledby', 'set-lang-title');
+  langSlot.innerHTML = `<h3 id="set-lang-title">${t('family.langTitle')}</h3><div></div>`;
+  // shortcut: a reload redraws every screen in the new language, and listening must be started again; redraw in place
+  // if changing language mid-shift turns out to matter.
+  languagePicker.mount($('div', langSlot), () => location.reload());
+  langSlot.hidden = false;
 
   // The wipe: last in the sheet, so scrolling to a setting never passes it first. Open while locked too. On an iPhone it
   // says the other copy (Safari's or the Home Screen app's) stays until removed there too.

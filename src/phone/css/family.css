@@ -1,21 +1,20 @@
-/* Family (screens/family.ts), and its parts of Settings: Protect this phone and the privacy notice in About. */
+/* Family (screens/family.ts), and its parts of Settings: Language, Protect this phone and the privacy notice in About.
+   Sides are logical (inline start and end), so a right-to-left page mirrors them. The start card's empty state is the
+   shared .empty in shell.css. */
 .famcard { margin: var(--space-3) 0; padding: var(--space-1) var(--space-4) var(--space-3); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); }
 .famcard h3 { font-size: var(--step-1); margin-top: var(--space-3); }
-/* Empty state: icon, one sentence of why, then the one primary action below it. */
-.empty-state { display: grid; grid-template-columns: auto 1fr; gap: 0 var(--space-3); align-items: center; }
-.empty-state .icon { grid-row: span 2; width: 40px; height: 40px; padding: var(--space-2); color: var(--accent); background: var(--accent-bg); border-radius: 999px; box-sizing: content-box; }
-.empty-state h3 { margin: var(--space-3) 0 0; }
-.empty-state p { margin: var(--space-1) 0 var(--space-3); }
+.famstart .empty { margin-top: var(--space-3); }
+.famstart .empty h3 { margin: 0; }
 .famstart #create { width: 100%; margin: 0; }
-.famstart #create + .muted { margin: var(--space-1) 0 0; }
 .famstart .or { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--step--1); }
 .famstart .or::before, .famstart .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 #joinForm h3 { margin-top: var(--space-2); }
 #joinForm input { margin: var(--space-1) 0; }
 #joinForm #join { margin-top: var(--space-1); }
-/* The words: large, in mono, never broken inside a word. */
-.words { margin: var(--space-2) 0; padding: var(--space-3); font-size: var(--step-1); font-weight: 600; line-height: 1.6; word-spacing: 0.3em; overflow-wrap: break-word; background: var(--surface); border: 1px dashed var(--muted); border-radius: var(--radius); }
-.wordscard label.check { margin-right: 0; }
+/* The words, and the same code as numbers: large, in mono, never broken inside a word, in typing order on any page. */
+.numslabel { margin: var(--space-2) 0 0; }
+.words, .nums { margin: var(--space-2) 0; padding: var(--space-3); font-size: var(--step-1); font-weight: 600; line-height: 1.6; word-spacing: 0.3em; overflow-wrap: break-word; background: var(--surface); border: 1px dashed var(--muted); border-radius: var(--radius); }
+.wordscard label.check { margin-inline-end: 0; }
 #showWords { margin: var(--space-3) 0 0; }
 /* Board: a row per member with a status dot (filled: heard recently; a ring: not heard for a while), name, message,
    times and place. The words beside the dot say the same, so it is never colour or shape alone. */
@@ -24,11 +23,12 @@
 .board li.stale .dot { background: none; }
 .board .body { flex: 1 1 12rem; min-width: 0; }
 .board .msg { font-weight: 600; }
+.board .msg .icon, #inbox .icon { vertical-align: -0.25em; margin-inline-end: var(--space-1); } /* the codebook picture, set off from its words */
 .board .when { font-size: var(--step--1); }
 .board li.stale .when { font-weight: 700; }
 .board .alert { font-weight: 700; } .board .alert.RED { color: var(--red); } .board .alert.AMBER { color: var(--amber); }
 .board .replies { font-weight: 600; }
-.board .row button { margin: var(--space-1) var(--space-2) 0 0; }
+.board .row button { margin: var(--space-1) 0 0; margin-inline-end: var(--space-2); }
 #replyStatus:empty { display: none; }
 #boardTitle, #inboxTitle { font-size: var(--step-1); margin-top: var(--space-5); }
 #inbox .list { margin: 0; }
@@ -40,10 +40,13 @@
 #famLock { border: 2px solid var(--fg); }
 #settings > section[inert] { display: none; }
 .pinform { display: flex; flex-wrap: wrap; align-items: end; gap: 0 var(--space-2); }
-.pinform label { flex-wrap: wrap; flex: 1 1 10rem; margin-right: 0; }
+.pinform label { flex-wrap: wrap; flex: 1 1 10rem; margin-inline-end: 0; }
 .pinform input { width: 100%; min-width: 0; padding: 0 8px; color: var(--fg); background: var(--surface-2); border: 1px solid var(--muted); border-radius: var(--radius); }
 .pinform .err { flex-basis: 100%; margin: var(--space-1) 0 0; }
 .pinform .err:empty { display: none; }
 #set-protect h4, #set-about h4 { margin: var(--space-4) 0 var(--space-1); }
 #set-about .keeps li { padding: var(--space-1) 0; font-size: var(--step--1); }
 #set-about .blocklink { display: inline-flex; align-items: center; min-height: 44px; }
+/* Settings, Language: one row per language offered, each in its own script. */
+#set-lang .langs { margin: var(--space-2) 0; }
+#set-lang .langs label { margin-inline-end: 0; }
