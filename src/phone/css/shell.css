@@ -18,8 +18,11 @@
 [hidden] { display: none !important; } /* author display rules (label) must not unhide */
 /* --tabbar-h, --banner-h and --status-h: the bottom bar's height (it wraps at 200% zoom), the alert banner's and the
    status line's under it (0 while hidden), kept by phone.ts; scrolled-to content, a focused control included, lands
-   between them. */
-html { --tabbar-h: 64px; --banner-h: 0px; --status-h: 0px; scroll-padding: calc(var(--banner-h) + var(--status-h) + 8px) 0 calc(var(--tabbar-h) + 8px); }
+   between them. --banner-top: where the banner sticks; 0, unless the banner and the status line are taller than the space
+   above the tab bar (200% zoom and a long alert): then higher by what they lack, so Read aloud and Seen stay above the
+   tab bar while the banner's first lines scroll away. */
+html { --tabbar-h: 64px; --banner-h: 0px; --status-h: 0px; --banner-top: 0px; scroll-padding: calc(var(--banner-top) + var(--banner-h) + var(--status-h) + 8px) 0 calc(var(--tabbar-h) + 8px); }
+@supports (height: 100dvh) { html { --banner-top: min(0px, 100dvh - var(--tabbar-h) - var(--banner-h) - var(--status-h)); } }
 body {
   font-family: var(--font); margin: 0 auto; max-width: 34rem; color: var(--fg); background: var(--bg); line-height: 1.5;
   padding: 0 max(var(--space-4), env(safe-area-inset-right)) calc(var(--tabbar-h) + var(--space-6)) max(var(--space-4), env(safe-area-inset-left));
@@ -67,7 +70,7 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 .updatebar p { margin: var(--space-1) 0; }
 
 /* The alert banner (alerts.ts): under the app bar, and held at the top of the screen on every tab while scrolled. */
-.banner { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin: var(--space-2) 0 0; padding: var(--space-1) var(--space-3); color: var(--fg); background: var(--surface); border: 2px solid var(--muted); border-inline-start-width: 8px; border-radius: var(--radius); }
+.banner { position: sticky; top: var(--banner-top); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin: var(--space-2) 0 0; padding: var(--space-1) var(--space-3); color: var(--fg); background: var(--surface); border: 2px solid var(--muted); border-inline-start-width: 8px; border-radius: var(--radius); }
 .banner[data-tier=RED] { background: var(--red-bg); border-color: var(--red); }
 .banner[data-tier=AMBER] { background: var(--amber-bg); border-color: var(--amber); }
 .banner p { flex: 1 1 12rem; margin: var(--space-1) 0; overflow-wrap: anywhere; }
@@ -77,7 +80,7 @@ summary { padding: 12px 0; cursor: pointer; } /* a 44 px tap row */
 #alertBannerWhen { flex-basis: 100%; margin-top: 0; font-size: var(--step--1); }
 /* While this phone passes a message on (alerts.ts): one status line under the banner, held at the top like it, so it is
    in view wherever the screen is scrolled when a sound the user did not tap for starts. */
-.statusline { position: sticky; top: var(--banner-h); z-index: 2; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-3); background: var(--accent-bg); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow-1); font-weight: 600; } /* its own look: never read as the header of the card under it */
+.statusline { position: sticky; top: calc(var(--banner-top) + var(--banner-h)); z-index: 2; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-3); background: var(--accent-bg); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow-1); font-weight: 600; } /* its own look: never read as the header of the card under it */
 .statusline .icon { flex: none; }
 @media (max-height: 500px) { #alertBannerWhen, #alertBannerDo { display: none; } } /* a short screen (200% zoom): the banner keeps to its alert and Seen */
 /* On Listen a hum tier's banner keeps to its alert and Seen: the tier card below says the same word and Do now line. */
