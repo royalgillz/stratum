@@ -31,6 +31,13 @@ mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch();
 try {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  // ?memory keeps nothing on disk, so Family warns that the keys are not kept; a resident's phone keeps them and never
+  // shows that warning, so the pictures leave it out (a constructed sheet: the page's CSP refuses a style element).
+  await ctx.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('#keysNote { display: none !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }));
   const url = `${o.url}/src/phone/?memory&bridge=${randomBytes(6).toString('hex')}&profile=shelter${o.lang === 'en' ? '' : `&lang=${o.lang}`}`;
   const a = await ctx.newPage(), b = await ctx.newPage();
   const tab = async (p, name) => {
