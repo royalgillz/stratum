@@ -25,12 +25,22 @@ phone's.
 | Setting | Values | Rule |
 | --- | --- | --- |
 | Nominal frequency `f0` | 50 Hz or 60 Hz | where hum is found: the candidate whose readings hold hum |
-| Harmonic `h` | 2 (100 or 120 Hz) or 3 (150 or 180 Hz) | the one with the higher signal-to-noise ratio |
+| Harmonic `h` | 2 (100 or 120 Hz) or 3 (150 or 180 Hz) | the one with the higher median signal-to-noise ratio |
 | Band half-width `w` | `max(1.5, 3 / h)` Hz in grid terms | as the ENF-WHU scorer uses (`harness/enf.ts`), so LIVE and REPLAY use one setting |
 
-The caller runs the tracker with each candidate setting for a short probe and passes the readings in; the monitor
-picks the setting, and the caller keeps it while hum stays. With hum at neither frequency, it reports the power line
-not heard and keeps no setting.
+The four candidates are 50 Hz at harmonics 2 and 3, then 60 Hz at harmonics 2 and 3. Their bands overlap neither each
+other nor the other frequency's harmonics, so a real grid's hum holds at one frequency only.
+
+The caller runs the tracker with each candidate setting for a short **probe** and passes the readings in; the monitor
+picks the setting. A candidate's readings **hold hum** when at least half of them carry a frequency (are not NO HUM);
+a candidate with no readings holds none. The nominal frequency is the one with a candidate that holds hum; should both,
+the one whose holding candidate has the higher median SNR. The harmonic is then, among that frequency's candidates that
+hold hum, the one with the higher median SNR, the 2nd on a tie (the setting the REPLAY evidence was scored at). With hum
+at neither frequency, it reports the power line not heard and keeps no setting.
+
+The caller keeps the chosen setting while hum stays, and probes again after a probe's length of readings in a row not
+heard. The probe length is the caller's: the phone takes 8 readings a candidate, about 6 s with the tracker's first 2 s
+window (TRACK-003).
 
 ## Output
 
@@ -38,14 +48,21 @@ Each reading becomes either **heard** (the grid frequency in hertz, the tracked 
 labelled as its reading is: LIVE from the microphone, REPLAY from a recording) or **not heard**. Never a tier, a
 deviation shown as a warning, or a prediction.
 
-**Power looks off.** When charging stops and the hum is lost within a short window of each other, the monitor reports
-the time charging stopped. It never sends anything: the phone asks the user and can pre-fill a "Power cut here" report
-for them to check and send. A phone with no battery API (every iPhone target) never gets this line.
+**Power looks off.** The hum is **lost** at the first reading not heard after one heard. When charging stops and the
+hum is lost at most the **charger window** (10 s) apart, in either order, the monitor reports the time charging
+stopped. The caller gives both times in seconds on one clock of its choosing. It never sends anything: the phone asks
+the user and can pre-fill a "Power cut here" report for them to check and send. A phone with no battery API (every
+iPhone target) never gets this line.
+
+The tracker beneath the monitor still works out its tiers on mains readings (TRACK-008). The monitor's output carries
+none, and the phone shows only that output while it listens to the power line: no tier reaches its alert surface.
 
 ## Interface
 
 - Types in `src/core/mains/types.ts`: `MainsConfig { f0, h, w }`, `MainsReading` (heard or not heard), `PowerLooksOff`.
-- Functions are named and written with their specs (MAINS-001 to MAINS-005).
+- `src/core/mains/mains.ts`: `CANDIDATES` (the four settings, in the order above), `choose(probes)` (a setting, or
+  `null` for not heard; MAINS-001, MAINS-002), `heard(reading, config)` (a tracker reading as a `MainsReading`;
+  MAINS-003), `powerLooksOff(lostAt, stoppedAt)` (a `PowerLooksOff`, or `null`; MAINS-004) and `CHARGER_WINDOW_S`.
 
 ## Decisions & Alternatives
 
@@ -54,6 +71,8 @@ for them to check and send. A phone with no battery API (every iPhone target) ne
 | Warnings | None until a reference-meter test passes | The Hollow's tiers on real mains | 37.3 false warnings an hour on real 50 Hz recordings (REPLAY) |
 | Harmonic | 2 or 3 by SNR | Always 2, as the Hollow | Phone microphones and their filters treat 100 and 150 Hz differently; whether phones filter hum below about 120 Hz is not checked |
 | Charger signal | A question to the user | A broadcast "power cut" report | A charger stops for many reasons; a report needs a person's yes |
+| Holds hum | At least half of a candidate's readings carry a frequency | The highest median SNR alone | NO HUM also covers a strong tone just outside the band (TRACK-004), which an SNR alone would count as hum |
+| Probing | One candidate at a time on the phone's one tracker | Four trackers on the same samples | The phone runs one tracker; four would cost four times the CPU for a choice made once a probe |
 
 ## Open Questions & Future Decisions
 
