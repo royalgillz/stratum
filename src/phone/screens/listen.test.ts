@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { NOT_ALLOWED_AFTER_OPEN } from '../app.ts';
 import { t } from '../i18n.ts';
-import { PROFILES } from '../profile.ts';
-import { awakeCsv, awakeKey, listensToMains, lockKey, micError, STRIP_H, STRIP_S, STRIP_W, stripPath, yourLevel } from './listen.ts';
+import { listensToMains, PROFILES } from '../profile.ts';
+import { awakeCsv, awakeKey, lockKey, micError, STRIP_H, STRIP_S, STRIP_W, stripPath, yourLevel } from './listen.ts';
 
 describe('which card Listen shows', () => {
   it('is the power line monitor, which never warns, wherever the profile listens to 50 or 60 Hz mains; the Hollow keeps its tier card', () => {

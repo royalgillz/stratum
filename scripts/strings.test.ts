@@ -10,7 +10,7 @@ describe('the translator file (scripts/strings.mjs)', () => {
     expect(lines[0]).toBe('"key","english","where","max_length","translation"');
     const all = Object.entries(CATALOGUES.en).flatMap(([ns, s]) => Object.keys(s).map((k) => `${ns}.${k}`));
     expect(keys(lines).sort()).toEqual(all.sort());
-    expect(lines.find((l) => l.startsWith('"family.joinTitle"'))).toMatch(/^"family\.joinTitle","[^"]+","src\/phone\/screens\/family\.ts","\d+",""$/);
+    expect(lines.find((l) => l.startsWith('"family.joinTitle"'))).toMatch(/^"family\.joinTitle","[^"]+","src\/phone\/screens\/family\.ts( [^"]+)?","\d+",""$/); // the trainer reads it too
     expect(lines.find((l) => l.startsWith('"family.notAWord"'))).toContain('"""{word}"" is not'); // quotes doubled inside a field
     expect(lines.find((l) => l.startsWith('"shell.legend"'))).toContain('the Hollow only');
   });

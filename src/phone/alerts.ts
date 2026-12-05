@@ -19,6 +19,7 @@ import './css/alerts.css';
 import { noticePosted } from './gaps.ts';
 import { t } from './i18n.ts';
 import { placeLabel } from './places.ts';
+import { listensToMains } from './profile.ts';
 import { says } from './screens/family.ts';
 import { doNow, humLine, type DoState, type HumState } from './tiers.ts';
 import { canPlay, clipList, localVoices, playClip, SPEECH_KEY, speechOn } from './voice.ts';
@@ -144,7 +145,7 @@ export type Kind = 'RED' | 'AMBER' | 'FAN' | 'NEED' | 'PUBLIC' | 'NOISE';
 export const KIND_ICON: Readonly<Record<Kind, IconName>> = { RED: 'hum', AMBER: 'hum', FAN: 'fan', NEED: 'family', PUBLIC: 'report', NOISE: 'noise' };
 /** Power warnings (RED, AMBER) come only from a profile that listens to the Hollow's grid; one that listens to the power
  *  line, 50 or 60 Hz (shelter mode's power line monitor), never warns. */
-export const warns = () => app.profile.listen.f0 !== 50 && app.profile.listen.f0 !== 60;
+export const warns = () => !listensToMains(app.profile);
 /** A message's codebook icon, if its code is in the codebook. */
 export const codeIcon = (d: Decoded) => CODEBOOK.find((e) => e.code === d.payload.code)?.icon;
 /** One alert from start to end (Unix ms); `to` is unset while it is still on. `paused`: it ended because listening

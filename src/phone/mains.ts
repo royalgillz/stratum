@@ -70,6 +70,7 @@ export interface Logged { hz?: number; snrDb?: number; config?: MainsConfig | nu
 export function researchLog(maxRows = RESEARCH_MAX_ROWS) {
   let rows: Row[] | null | undefined, added = 0; // undefined until read from the phone; null while off
   const load = () => {
+    if (app.highRisk) rows = null; // high-risk mode keeps no log: vault.ts deleted the stored one, this drops the rest
     if (rows !== undefined) return rows;
     try {
       const v: unknown = JSON.parse(store.get(RESEARCH) ?? 'null');
@@ -92,7 +93,7 @@ export function researchLog(maxRows = RESEARCH_MAX_ROWS) {
     get on() { return load() !== null; },
     /** Turning it on starts an empty log; off deletes the log. */
     set on(v: boolean) {
-      if (v === this.on) return;
+      if (v === this.on || (v && app.highRisk)) return;
       rows = v ? [] : null;
       if (v) write(); else store.set(RESEARCH, null);
     },

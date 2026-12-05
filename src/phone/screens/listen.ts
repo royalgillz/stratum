@@ -18,13 +18,10 @@ import { $, app, clock, NOT_ALLOWED_AFTER_OPEN, offlineCopy, store, VERSION, typ
 import { addGap, csvHead, gapCsv, gapLine, gaps, planned, readings, type Gap } from '../gaps.ts';
 import { t, time } from '../i18n.ts';
 import { createMonitor, research } from '../mains.ts';
-import type { Profile } from '../profile.ts';
+import { listensToMains } from '../profile.ts';
 import { devText, doNow, plainState, replayDetails, replaySummary, replayText, tierWord, type DoState, type HumState } from '../tiers.ts';
 import { shared } from './ledger.ts';
 
-/** A profile that listens to the power line (50 or 60 Hz) gets the power line monitor, which never warns; the Hollow's
- *  400 Hz grid gets the tier card. */
-export const listensToMains = (p: Pick<Profile, 'listen'>) => p.listen.f0 === 50 || p.listen.f0 === 60;
 /** The codebook's "Power cut here" (codebook.ts), suggested when the power looks off. */
 const POWER_CUT = 0x10;
 /** The phone's charger, where the browser says (Chrome); no battery API on any iPhone target. */
@@ -566,7 +563,7 @@ function mountSettings(fanCsv: () => string, changed: () => void, mains: boolean
   const researchOn = slot.querySelector<HTMLInputElement>('#researchOn');
   if (researchOn) {
     researchOn.checked = research.on;
-    researchOn.onchange = () => { research.on = researchOn.checked; changed(); };
+    researchOn.onchange = () => { research.on = researchOn.checked; researchOn.checked = research.on; changed(); }; // high-risk mode refuses it
   }
   $('#fanSave', slot).onclick = () => save('fan', fanCsv());
   $('#readingsSave', slot).onclick = () => save('readings', readings.csv());

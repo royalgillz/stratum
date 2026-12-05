@@ -13,7 +13,7 @@ import { CODEBOOK, ON_MY_WAY, refOf, type Entry } from '../codebook.ts';
 import { bdi, codeLabel, num, t, time } from '../i18n.ts';
 import { languagePicker } from '../lang-picker.ts';
 import { placeLabel } from '../places.ts';
-import { reply as sendReply } from '../send.ts';
+import { holdToSend, reply as sendReply } from '../send.ts';
 import { clearPin, hasPin, isLocked, KEEP_WORDS, lockNow, onLock, setKeepWords, setPin, UNTIL_LEAVE, unlock } from '../vault.ts';
 
 const STALE_MIN = 30, DAY = 86_400_000;
@@ -347,7 +347,8 @@ export function mountFamily(root: HTMLElement) {
           b.setAttribute('aria-label', t('family.replyTo', { reply: codeLabel(e), member: p.member }));
           b.dataset.reply = '';
           if (replying) b.setAttribute('aria-disabled', 'true');
-          b.onclick = () => void reply(e, h);
+          const held = holdToSend(b, (s) => (status.textContent = s)); // high-risk mode: a 1 s hold or a second press
+          b.onclick = (ev) => { if (held.pass(ev)) void reply(e, h); };
           row.append(b);
         }
         const btn = el('button', t('family.nickname')) as HTMLButtonElement;

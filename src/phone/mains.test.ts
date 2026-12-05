@@ -102,6 +102,22 @@ describe('the research log', () => {
     expect(lines[1]).toMatch(/^2026-12-04T21:04:05\.000Z,/);
   });
 
+  it('keeps nothing in high-risk mode, in memory or on the phone, and cannot be turned on there', () => {
+    const log = researchLog();
+    log.on = true;
+    log.log(T, 'heard', { hz: 50 }, true);
+    held.set('stratum.highrisk', 'on'); // vault.ts setHighRisk deletes the stored log; the one in memory goes here
+    expect(log.on).toBe(false);
+    log.log(T + 1000, 'heard', { hz: 50 }, true);
+    expect(log.mark(T + 2000)).toBe(0);
+    log.on = true;
+    expect(log.on).toBe(false);
+    held.delete('stratum.research');
+    held.delete('stratum.highrisk');
+    expect(log.on).toBe(false); // nothing kept from before
+    expect(held.has('stratum.research')).toBe(false);
+  });
+
   it('is registered: off in both profiles, up to 30 days', () => {
     expect(app.stores.get('stratum.research')).toEqual({ key: 'stratum.research', holds: 'settings.holdsResearch', maxAgeMs: 30 * 86_400_000, on: { hollow: false, shelter: false } });
   });

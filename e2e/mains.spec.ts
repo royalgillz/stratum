@@ -104,11 +104,9 @@ test.describe('the power line monitor', () => {
     await expect(page.locator('#yourLevel')).toBeHidden();
   });
 
-  // Expected to fail until the merge connects 4A.1's seam: while the tracker setting is mains (50 or 60 Hz), app.ts
-  // emits readings with no tier, so alerts.ts never puts an AMBER or RED banner up in shelter mode. Then this passes
-  // and Playwright reports it: remove test.fail.
+  // A reading that still carries the tracker's tier puts no banner up: alerts.ts warns only where the profile listens
+  // to the Hollow's grid (warns(), profile.ts listensToMains).
   test('no AMBER or RED banner from the power line in shelter mode', async ({ page }) => {
-    test.fail(true, '4A.1 seam: app.ts must drop the tier from mains readings (see the comment above)');
     await page.goto('/src/phone/#listen', { waitUntil: 'domcontentloaded' });
     await listening(page);
     await probe(page, 0);

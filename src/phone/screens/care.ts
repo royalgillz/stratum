@@ -10,7 +10,7 @@ import { COUNT_BUZZ, rhythm, tonesOn } from '../alerts.ts';
 import { $, app } from '../app.ts';
 import { MEDICINE } from '../codebook.ts';
 import { codeLabel, t, time } from '../i18n.ts';
-import { send } from '../send.ts';
+import { holdToSend, send } from '../send.ts';
 import { playClip } from '../voice.ts';
 
 const MINUTE = 60000;
@@ -194,7 +194,9 @@ export function mountCare(root: HTMLElement) {
   };
 
   $<HTMLButtonElement>('#careFamily', root).onclick = () => (location.hash = 'family'); // phone.ts switches tabs on hashchange
-  $<HTMLButtonElement>('#request', root).onclick = async (e) => {
+  const request = $<HTMLButtonElement>('#request', root);
+  const held = holdToSend(request, (s) => { $('#careSent', root).className = ''; $('#careSent', root).textContent = s; }); // high-risk mode
+  request.onclick = async (e) => {
     const btn = e.currentTarget as HTMLButtonElement, sent = $('#careSent', root);
     if (!ana || !needRequest(ana) || btn.getAttribute('aria-disabled') === 'true') return;
     if (!app.family) {
@@ -208,6 +210,7 @@ export function mountCare(root: HTMLElement) {
       sent.textContent = t('care.noPlace');
       return;
     }
+    if (!held.pass(e)) return; // a 1 s hold or a second press
     const unlock = app.audio(); // start sound inside the tap: iOS Safari allows it only there; send() reports a failure
     unlock.catch(() => {});
     btn.setAttribute('aria-disabled', 'true'); // not disabled: focus stays on the button while it sends

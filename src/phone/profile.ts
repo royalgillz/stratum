@@ -54,3 +54,7 @@ export const PROFILES: Readonly<Record<ProfileName, Readonly<Profile>>> = {
 };
 
 export const isProfile = (s: unknown): s is ProfileName => s === 'hollow' || s === 'shelter';
+
+/** A profile that listens to the power line (50 or 60 Hz) gets the power line monitor, which never warns (Listen, alerts);
+ *  the Hollow's 400 Hz grid gets the tier card and its warnings. */
+export const listensToMains = (p: Pick<Profile, 'listen'>) => p.listen.f0 === 50 || p.listen.f0 === 60;
