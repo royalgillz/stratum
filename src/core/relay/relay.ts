@@ -58,7 +58,8 @@ export function createRelay(rng: Rng) {
       return { cancel: id };
     }
     const hops = Math.min(bytes[16], MAX_HOPS);
-    const unchecked = !verified || decoded.public; // anyone can make a public packet; nobody here can check a foreign one
+    // Anyone can make a public packet, anyone at the site a site one (SITE-003); nobody here can check a foreign one.
+    const unchecked = !verified || decoded.public || decoded.keySet === 'site';
     const silent = hops === 0 || (unchecked && recent.filter((t) => t > nowMs - WINDOW_MS).length >= RATE);
 
     // Draw and check before counting, so a throw changes no state.
