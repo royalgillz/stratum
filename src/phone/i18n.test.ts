@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CODEBOOK, MEDICINE } from './codebook.ts';
 import { readCode } from '../core/familycode/familycode.ts';
-import { bdi, CATALOGUES, codeLabel, num, pseudo, REVIEWED, setLang, t, time, uiLang } from './i18n.ts';
+import { bdi, CATALOGUES, codeLabel, count, num, pseudo, REVIEWED, setLang, t, time, uiLang } from './i18n.ts';
 import HOLLOW from './i18n/hollow.ts';
 
 const root = { lang: '', dir: '' };
@@ -138,6 +138,13 @@ describe('string layer', () => {
     const shown = [1, 2, 3, 4, 5, 2048].map(num).join(' ');
     expect(shown).toBe('١ ٢ ٣ ٤ ٥ ٢٠٤٨');
     expect(readCode(shown)).toEqual(readCode('1 2 3 4 5 2048'));
+  });
+
+  it('writes a large count with the language\'s grouping and digits, and only where asked', () => {
+    expect([count(68967), num(68967)]).toEqual(['68,967', '68967']);
+    CATALOGUES['ar-EG'] = {};
+    setLang('ar-EG', root);
+    expect(count(68967)).toMatch(/^٦٨.٩٦٧$/);
   });
 
   it('writes times in the UI language', () => {

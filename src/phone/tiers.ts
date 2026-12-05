@@ -3,7 +3,7 @@
 import enf from '../../public/evidence/enf-whu.json'; // bundled at build time, so the REPLAY figures show offline
 import type { Tier } from '../core/contracts.ts';
 import { GLYPH } from '../shared/tiercard.ts';
-import { t } from './i18n.ts';
+import { count, t } from './i18n.ts';
 
 /** What the Listen card shows. STOPPED: no hum after a tier was heard (the power may be off); NO_HUM: no hum heard yet.
  *  Neither is a tier: no hum says nothing about the grid, so neither warns (it fails closed). */
@@ -28,11 +28,11 @@ export const devText = (mHz: number, label: string) =>
   t('listen.dev', { mHz: Math.abs(mHz).toFixed(1), dir: t(mHz < 0 ? 'listen.below' : 'listen.above'), label });
 
 // The same tracker on real recorded grids (npm run score:enf). The evidence file asks for both medians together. Every
-// figure goes to t() as a number, which writes it in the UI language's digits.
+// figure goes to t() as a number, which writes it in the UI language's digits; the readings count with its grouping.
 const w = enf.withHum, c = w.clipMedians, a = enf.tiers.absolute;
 const replayVars = () => ({
   clips: w.clips, median: Math.round(c.medianMHz), over: Math.round((100 * c.over500) / c.clips), scored: c.clips,
-  clipMedian: c.medianMHz, none: w.clips - c.clips, readings: w.scored, pooled: w.medianMHz,
+  clipMedian: c.medianMHz, none: w.clips - c.clips, readings: count(w.scored), pooled: w.medianMHz,
   over500: c.over500, hours: a.comparedHours, compared: a.clipsCompared, falseShare: (100 * a.falseAlarmShare).toFixed(1),
   falsePerHour: a.falseEntriesPerHour, missShare: (100 * a.missShare).toFixed(1),
 });

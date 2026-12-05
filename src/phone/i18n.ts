@@ -85,6 +85,9 @@ export function num(n: number) {
   const d = DIGITS.get(loc)!;
   return String(n).replace(/[0-9]/g, (c) => d[Number(c)]!);
 }
+/** A large whole count in the UI language's digits and its own grouping ("68,967" in English): pass it to t() as the
+ *  string this gives. Never for a number someone types back (a family code's numbers), which num() leaves ungrouped. */
+export const count = (n: number) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 0 }).format(n);
 
 /** A codebook entry's words ("I am OK", "Medicine") in the UI language: the report catalogue's `code.<code>` keys,
  *  whose English comes from the codebook itself (src/phone/i18n/en/report.ts). A send keeps the code, not the words. */
