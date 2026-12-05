@@ -11,7 +11,7 @@ import { createModem } from '../audio/modem.ts';
 import { icon } from '../shared/icons.ts';
 import { isIphoneWeb, setAudioType } from '../shared/platform.ts';
 import { GLYPH } from '../shared/tiercard.ts';
-import { createGateway, heardAt, needText, rankNeeds, reportText } from './gateway.ts';
+import { createGateway, heardAt, needText, rankNeeds, reportText } from './gateway-en.ts';
 import { DEMO, levelRows, mapSvg, RULE, VIEWBOX, type Rule } from './map.ts';
 import { LEVEL_NAMES, SECTOR_NOTES } from './names.ts';
 import { badges, NOISE, PROBLEMS, show, ZERO_BY_RULE } from './problems.ts';

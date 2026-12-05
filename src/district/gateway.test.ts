@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createDecoder, digestPayload, encode, TYPES } from '../core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import type { TallyRow } from '../core/tally/tally.ts';
-import { changeLine, createGateway, heardAt, needText, offMap, placeGiven, rankNeeds, REJECTED, reportText, toMessage } from './gateway.ts';
+import { changeLine, createGateway, D7, D7_STRINGS, heardAt, needText, offMap, placeGiven, rankNeeds, REJECTED, reportText, toMessage } from './gateway-en.ts';
+import * as g from './gateway.ts';
 
 const WORDS = 'abandon ability able about above absent';
 const now = Date.UTC(2026, 10, 16, 12, 0);
@@ -150,7 +151,7 @@ describe('gateway listening loop (createGateway)', () => {
   });
 
   // @spec PKT-012
-  it('keeps a report with no place given (place 0) as a row, and drops one at a damaged or made-up place', async () => {
+  it('keeps a report with no place given (place 0) for the site total, and drops one at a damaged or made-up place', async () => {
     const gw = createGateway(), pub = await publicKeys();
     await gw.useWords(WORDS, 'house');
     expect([placeGiven({ level: 0, sector: 0 }), placeGiven({ level: 0, sector: 2 }), placeGiven({ level: 3, sector: 0 })]).toEqual([false, true, true]);
@@ -162,5 +163,53 @@ describe('gateway listening loop (createGateway)', () => {
     // A family message with no place never moves a member: still off the map for the board.
     const family = (await deriveKeys(WORDS, 'house')) as KeySet;
     expect((await gw.hear(await pkt(family, 46, TYPES.NEED, { code: 0x20, level: 0, sector: 0 }), now)).message).toBeUndefined();
+  });
+});
+
+describe('gateway text table', () => {
+  const minute = Math.floor(now / 60000);
+  const enc = (k: KeySet, nonce: number, type: number, p: object = {}) => encode(k, { type, minute, nonce, hops: 3, payload: { ...payload, ...p } });
+
+  it('takes every word from the table it is given, so a page with its own table shows none of District 7', () => {
+    const neutral: g.GatewayText = (key, vars = {}) => (key === 'place' ? `Room ${vars.n}` : `[${key} ${Object.values(vars).join(' ')}]`);
+    const row: TallyRow = { type: TYPES.REPORT, code: 0x15, level: 2, sector: 1, packets: 2, senders: 2, people: 3, family: 1, newest: 1, age: 0, confirmed: false, oneSource: false, stale: false };
+    const text = [g.needText({ code: 0x20, value: 2 }, neutral), g.heardAt('09:00', true, neutral), ...Object.values(g.reportText(row, '09:00', neutral)),
+      g.totalText({ type: TYPES.REPORT, code: 0x14, packets: 3, unplaced: 1 }, neutral), g.placeText({ level: 0, sector: 0 }, neutral)].join(' ');
+    expect(text).toContain('Room 6'); // level 2, sector B is place 6
+    expect(text).not.toMatch(/District 7|Breath Count|level 2, sector B|Medicine|senders|reports/i); // no word but the table's
+    // A table may name codebook entries itself; one that does not gets the codebook's own label.
+    expect(g.needText({ code: 0x20, value: 0 }, (k, v) => (k === 'label' ? `L${v?.code}` : k === 'need' ? `${v?.what}` : k))).toBe('L32');
+    expect(g.needText({ code: 0x20, value: 0 }, (k, v) => (k === 'need' ? `${v?.what}` : k))).toBe('Medicine');
+  });
+
+  it('asks District 7\'s table only for keys it has', async () => {
+    const asked = new Set<string>();
+    const spy: g.GatewayText = (key, vars) => { if (key !== 'label') asked.add(key); return D7(key, vars); };
+    const gw = g.createGateway(spy), fam = (await deriveKeys(WORDS, 'house')) as KeySet, pub = await publicKeys();
+    await gw.hear(await ok(fam), now);
+    await gw.useWords('abandon', 'x');
+    await gw.useWords('abandon ability able about above xyzzy', 'x');
+    await gw.useWords(WORDS, 'house');
+    const heard = [await ok(fam), await ok(fam), await enc(fam, 2, TYPES.NEED, { code: 0x20, value: 1, level: 3 }), await enc(fam, 3, TYPES.NEED, { code: 0x20, level: 0, sector: 0 }),
+      await enc(fam, 4, TYPES.OK, { code: 0x01, level: 0, sector: 0 }), await enc(fam, 5, TYPES.OK, { level: 9 }), await enc(pub, 6, TYPES.REPORT, { code: 0x14 }),
+      await encode(pub, { type: TYPES.LEDGER_HEAD, minute, nonce: 7, hops: 3, payload: digestPayload('0a1b2c3d4e5f') }), new Uint8Array(25)];
+    for (const b of heard) await gw.hear(b, now);
+    for (const n of [{ code: 0x10, value: 0 }, { code: 0x11, value: 0 }, { code: 0x11, value: 40 }, { code: 0x21, value: 2 }, { code: 0x99, value: 0 }]) g.needText(n, spy);
+    for (const o of [{}, { stale: true, senders: 1, packets: 1 }, { confirmed: true, oneSource: true }, { confirmed: true, senders: 4 }, { type: TYPES.ROUTE, code: 0x31 }, { code: 0x99 }, { people: 0 }, { family: 1 }]) {
+      g.reportText({ type: TYPES.REPORT, code: 0x15, level: 0, sector: 0, packets: 2, senders: 2, people: 1, family: 0, newest: 1, age: 0, confirmed: false, oneSource: false, stale: false, ...o }, '1', spy);
+    }
+    g.totalText({ type: TYPES.REPORT, code: 0x14, packets: 1, unplaced: 0 }, spy);
+    for (const r of g.REASONS) asked.add(`rejected.${r}`).add(`why.${r}`);
+    expect([...asked].filter((k) => !(k in D7_STRINGS))).toEqual([]);
+  });
+
+  it('hands back the decoded packet, and listens for public packets only with no key set', async () => {
+    const gw = g.createGateway(D7), pub = await publicKeys(), fam = (await deriveKeys(WORDS, 'house')) as KeySet;
+    await gw.useKeys([]);
+    const report = await enc(pub, 1, TYPES.REPORT, { code: 0x14, level: 0, sector: 0 });
+    expect(await gw.hear(report, now)).toMatchObject({ counted: true, reported: true, packet: { type: TYPES.REPORT, public: true, payload: { level: 0, sector: 0 } } });
+    const theirs = await gw.hear(await ok(fam), now);
+    expect(theirs).toMatchObject({ counted: true, reported: false, note: "Rejected: not this family (another family's packet, or damaged in the air)" });
+    expect(theirs.packet).toBeUndefined();
   });
 });
