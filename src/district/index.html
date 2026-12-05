@@ -29,6 +29,7 @@
       <button id="step" class="m" title="Pause, then go to the next whole hour (never past the start of the next act)">Step 1 h</button>
       <label class="m sel">Time-lapse speed <select id="lapse"><option value="1">1x</option><option value="2">2x</option><option value="5">5x</option><option value="10">10x</option></select></label>
       <div class="seg" role="group" aria-label="Week"><span class="lbl" aria-hidden="true">Week:</span><button id="script-seven-day" aria-pressed="true">Seven-day<span class="w-rule"> week</span></button><button id="script-stress-week" aria-pressed="false">Stress<span class="w-rule"> week</span></button></div>
+      <div class="seg" id="view" role="group" aria-label="View"><span class="lbl" aria-hidden="true">View:</span><button id="view-map" aria-pressed="true">Map</button><button id="view-3d" aria-pressed="false">3D</button></div>
       <label class="m seed">Seed <input id="seed" type="number" min="1" max="4294967295" step="1" value="1" inputmode="numeric" /></label>
       <button id="sound" class="m" aria-pressed="false">Sound</button>
     </div>
@@ -47,11 +48,19 @@
         <figure class="xs" id="fig-directorate" data-rule="directorate">
           <figcaption><span class="rule-name">Directorate rule</span> <span class="risk"><b class="num" id="risk-directorate">0</b> people at risk <span class="chip sim">SIMULATED</span></span></figcaption>
           <svg id="map-directorate" viewBox="0 0 476 360" preserveAspectRatio="xMidYMin meet" role="img"></svg>
+          <canvas id="iso-directorate" class="iso" aria-hidden="true" hidden></canvas>
         </figure>
         <figure class="xs" id="fig-stratum" data-rule="stratum">
           <figcaption><span class="rule-name">STRATUM rule</span> <span class="risk"><b class="num" id="risk-stratum">0</b> people at risk <span class="chip sim">SIMULATED</span></span></figcaption>
           <svg id="map-stratum" viewBox="0 0 476 360" preserveAspectRatio="xMidYMin meet" role="img"></svg>
+          <canvas id="iso-stratum" class="iso" aria-hidden="true" hidden></canvas>
         </figure>
+      </div>
+      <div id="isoCtl" class="iso-ctl" role="group" aria-label="Turn the 3D view" hidden>
+        <button id="turn-left" aria-keyshortcuts="Q"><span aria-hidden="true">↺</span> Turn left <kbd>Q</kbd></button>
+        <button id="turn-right" aria-keyshortcuts="E">Turn right <kbd>E</kbd> <span aria-hidden="true">↻</span></button>
+        <span id="isoView" class="small" role="status"></span>
+        <p class="small">The same moment as the map, drawn in 3D. Turn it with these buttons, with Q and E while one of them has focus, or with a drag sideways; a tap on a level picks it. Letters as on the map, with W for unsafe water. The map, the level table and the results stay the full record.</p>
       </div>
 
       <div class="timeline">
@@ -116,6 +125,7 @@
           <li>Press Play, then Jump to the day-4 cut: under the Directorate the starred square goes dark.</li>
           <li>Switch the rule: the results, ledger and family board below follow it.</li>
           <li>Pick Stress week (under More on a phone): a week built so STRATUM also loses.</li>
+          <li>Pick 3D beside the week (under More on a phone) and turn the district with Q and E.</li>
           <li>Listen for phones, then send OK from a phone's Report tab.</li>
         </ol>
       </section>
@@ -143,6 +153,14 @@
       <section role="tabpanel" id="panel-ledger" aria-labelledby="tab-ledger" tabindex="0" hidden>
         <h2 id="ledgerTitle">Ledger: measured beside official</h2>
         <p class="small">Two hash-chained lists for the rule shown: what sensors, crews and residents measured, and what the Directorate announced. One row per kind, where the two differ most.</p>
+        <section class="says" aria-labelledby="saysTitle">
+          <h3 id="saysTitle">Outbreak cases in the STRATUM rule's ledger, at the latest midnight count</h3>
+          <div class="says-pair">
+            <p class="say official"><span class="say-who">Directorate says</span> <b class="num" id="caseOfficial">no count yet</b> <span class="chip sim">SIMULATED</span></p>
+            <p class="say measured"><span class="say-who">Measured</span> <b class="num" id="caseMeasured">no count yet</b> <span class="chip sim">SIMULATED</span></p>
+          </div>
+          <p id="caseRatio" class="small"></p>
+        </section>
         <table id="ledgerTable">
           <thead><tr><th scope="col">What</th><th scope="col" class="measured">Measured</th><th scope="col" class="official">Official</th><th scope="col">Gap</th></tr></thead>
           <tbody id="ledgerRows"></tbody>
@@ -154,6 +172,14 @@
         </details>
         <button id="sendDigest">Send ledger digest</button>
         <p id="sendStatus" class="small" role="status"></p>
+        <div id="published" class="receipt" hidden></div>
+        <section class="trust" aria-labelledby="trustTitle">
+          <h3 id="trustTitle">Check the chain</h3>
+          <p class="small">Verify takes a copy of this rule's measured ledger and recomputes every entry from the one before, then looks for the last digest sent by sound. Tamper one entry edits the copy, as a record keeper might; Reset throws the copy away. The run itself is never changed.</p>
+          <div class="row"><button id="verify">Verify</button><button id="tamper">Tamper one entry</button><button id="resetCopy">Reset</button></div>
+          <p id="trustStatus" class="small" role="status"></p>
+          <div id="verifyCard" class="receipt" hidden></div>
+        </section>
       </section>
 
       <section role="tabpanel" id="panel-phones" aria-labelledby="tab-phones" tabindex="0" hidden>
@@ -170,6 +196,10 @@
         <p id="wordsErr" class="small" role="alert"></p>
         <h3>Heard <span class="chip live">LIVE</span></h3>
         <ul id="heard" class="list small" role="log"></ul>
+        <section id="inspector" class="inspector" aria-labelledby="inspectorTitle">
+          <h3 id="inspectorTitle">Packet inspector</h3>
+          <div id="inspectorBody"><p class="small muted">No packet heard yet. Each packet this page hears is taken apart here byte by byte: what anyone nearby can read, and what stays sealed without the family's words.</p></div>
+        </section>
         <h3 id="reportsTitle">Heard by sound: reports <span class="chip live">LIVE</span></h3>
         <p class="small">Every report and public alert this page hears, one row per report and place, newest first. Senders are counted per day; confirmed at 3 different senders. Public reports and alerts are unverified: anyone can send them, so one phone can still pose as several. Senders authenticated to a family are named first. After 60 minutes with nothing newer a row is STALE and its counts are floors.</p>
         <ul id="reports" class="list"><li class="muted">No reports heard yet. Listen for phones, then send a report from a phone's Report tab.</li></ul>

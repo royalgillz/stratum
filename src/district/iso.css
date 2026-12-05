@@ -1,0 +1,15 @@
+/* District 7's 3D view (iso.ts): a canvas in each map's place, in the same box, and a row of turn controls under the
+   pair. In 3D the 2D maps leave the screen but stay in the accessibility tree: they are still the source of truth. */
+.xs canvas.iso { display: block; width: 100%; aspect-ratio: 476 / 360; max-height: max(16rem, calc(100svh - 290px)); border-radius: 4px; background: var(--surface); cursor: pointer; touch-action: pan-y; }
+.xs canvas.iso[hidden] { display: none; }
+@media (max-width: 699px) { .xs canvas.iso { aspect-ratio: 5 / 6; } } /* stacked on a phone: taller, so each level reads */
+@media (max-width: 300px) { .xs canvas.iso { min-width: 340px; } } /* as the map: it scrolls inside its pair, its words kept readable */
+.in3d .xs svg { position: absolute; width: 1px; min-width: 0; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); } /* as .vh: min-width undoes the folded-phone 340 px */
+/* The Map | 3D switch: in the bar on a wide screen, where the buttons name themselves and the one row must hold; in the
+   menu on a phone, where its label says what it switches. */
+@media (min-width: 700px) { #view .lbl { display: none; } }
+.iso-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); margin-top: var(--space-2); }
+.iso-ctl[hidden] { display: none; }
+.iso-ctl button { margin: 4px 0; }
+.iso-ctl p { flex-basis: 100%; margin: 4px 0; }
+.iso-ctl kbd { font-family: var(--mono); font-size: var(--step--1); padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; }

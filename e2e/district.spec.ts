@@ -384,6 +384,49 @@ test.describe('District 7 page', () => {
     await expectSoundLayout(page);
   });
 
+  test('the packet inspector takes the last packet heard apart; a packet with no place says place not given and colours no cell', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto('/src/district/?test', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => 'districtTest' in window);
+    await expect(cellsOf(page, 'stratum')).toHaveCount(24, { timeout: 15_000 });
+    await tab(page, 'Phones in this room');
+    const ins = page.locator('#inspector');
+    await expect(ins.getByRole('heading', { name: 'Packet inspector' })).toBeVisible();
+    await expect(ins).toContainText('No packet heard yet.');
+    const hear = (b: number[]) => page.evaluate((b) => (window as unknown as { districtTest: { hear(b: number[]): Promise<void> } }).districtTest.hear(b), b);
+    const maps = () => page.locator('#maps svg').evaluateAll((s) => s.map((x) => x.innerHTML).join(''));
+    const before = await maps();
+    // Place 0 (level 0, sector 0) from the demo family, made here in Node with the real codec.
+    const keys = (await deriveKeys('abandon ability able about above absent', 'family')) as KeySet, now = Math.floor(Date.now() / 60000);
+    const noPlace = async (member: number, type: number, code: number, k: KeySet = keys) =>
+      [...await encode(k, { type, minute: now, nonce: member * 1000 + code, hops: 2, payload: { member, code, level: 0, sector: 0, flags: 0, value: 3 } })];
+    const ok = await noPlace(44, TYPES.OK, 0);
+    await hear(ok);
+    const table = ins.getByRole('table', { name: 'The last packet heard, byte by byte · LIVE' });
+    await expect(table).toBeVisible();
+    const rows = table.locator('tbody tr');
+    await expect(rows).toHaveCount(7);
+    await expect(rows.locator('th')).toHaveText([/^version and type/, /^minute/, /^nonce/, /^group tag/, /^sealed payload/, /^hops left/, /^tag \(MAC\)/]);
+    const hex = (b: number[]) => b.map((x) => x.toString(16).padStart(2, '0')).join(' ');
+    expect((await rows.locator('th .mono').allTextContents()).join(' '), 'every byte once, in order').toBe(hex(ok));
+    await expect(rows.nth(0).locator('td')).toHaveText('readable: version 3, type OK');
+    await expect(rows.nth(0).locator('th')).toContainText('byte 1');
+    await expect(rows.nth(4).locator('th')).toContainText('bytes 11 to 16');
+    await expect(rows.nth(4).locator('td')).toHaveText('sealed: only a phone with the family’s six words can read it');
+    await expect(rows.nth(5).locator('td')).toHaveText('readable: 2; outside the tag, so a relay lowers it without the words');
+    await expect(rows.locator('td')).toHaveText([/^readable/, /^readable/, /^readable/, /^sealed/, /^sealed/, /^readable/, /^sealed/]);
+    await expect(ins).toContainText(/On air: \d+\.\d\d s for all 25 bytes, the length of the modem’s own sound for them at 48 kHz · LIVE/);
+
+    // A public report with no place: anyone can read it, so the inspector reads it too.
+    await hear(await noPlace(2, TYPES.REPORT, 0x15, await publicKeys()));
+    await expect(rows.nth(4).locator('th')).toContainText('payload, sent public');
+    await expect(rows.nth(4).locator('td')).toHaveText('readable: sent public, so anyone can read it: member 2, code 21, place not given, value 3');
+    await expect(rows.locator('td')).toHaveText(Array(7).fill(/^readable/));
+    await expect(page.locator('#reports')).toContainText('place not given');
+    expect(await maps(), 'no cell coloured for a place not given').toBe(before);
+    await expectSoundLayout(page);
+  });
+
   test.describe(() => {
     needs('AudioContext'); // the digest plays as sound
 
@@ -747,7 +790,7 @@ test.describe('District 7 page', () => {
     await expect(page.locator('#kpi-grid')).toHaveText('Directorate ● GREENSTRATUM ● GREEN'); // one line per rule
     await expect(page.locator('#kpi-grid .t-GREEN')).toHaveCount(2);
     for (const rule of ['directorate', 'stratum']) await expect(page.locator(`#fig-${rule} .risk .chip`)).toHaveText('SIMULATED');
-    await expect(page.locator('.try li')).toHaveText([/^Press Play/, /^Switch the rule/, /Stress week/, /^Listen for phones/]);
+    await expect(page.locator('.try li')).toHaveText([/^Press Play/, /^Switch the rule/, /Stress week/, /^Pick 3D/, /^Listen for phones/]);
 
     await page.getByRole('button', { name: 'Play' }).click();
     await expect.poll(() => worldT(page), { timeout: 30_000 }).toBeGreaterThan(36 * 3600); // past the first shortfall

@@ -8,6 +8,11 @@ declare const ggwave_factory: () => Promise<any>;
 const FRAME = 1024, FRAME_44K = 4096;
 const VOLUME = 50;
 
+/** Air time of `len` bytes in ms: the length of the sound the modem plays for them at `sampleRate`. */
+export async function airTimeMs(len: number, sampleRate = 48000) {
+  return ((await createModem(sampleRate)).encode(new Uint8Array(len)).length / sampleRate) * 1000;
+}
+
 export async function createModem(sampleRate: number) {
   const g = await ggwave_factory();
   g.disableLog();
