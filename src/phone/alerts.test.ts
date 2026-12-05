@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decimator, fanBins } from '../audio/mic.ts';
 import { TYPES, type Decoded } from '../core/packet/codec.ts';
+import { ICON_NAMES } from '../shared/icons.ts';
 import {
-  AMBER_BUZZ, arrivalCue, COUNT_BUZZ, CUE_NAMES, CUES, FAN_BUZZ, fanCue, feel, heldLine, historyLine, holder, hopsLine, MESSAGE_BUZZ,
-  NOTICE_BUZZ, NOTIFY_KEY, once, plain, publicCue, pause, RED_BUZZ, REPEAT_MS, repeatBuzz, requestNotice, SENT_BUZZ, shown, step, tierCue, TONE_CUES, type Episode,
+  AMBER_BUZZ, arrivalCue, arrivalLine, codeIcon, COUNT_BUZZ, CUE_NAMES, CUES, FAN_BUZZ, fanCue, feel, heldLine, historyLine, holder, hopsLine, KIND_ICON,
+  MESSAGE_BUZZ, NOTICE_BUZZ, NOTIFY_KEY, once, plain, publicCue, pause, RED_BUZZ, REPEAT_MS, repeatBuzz, requestNotice, SENT_BUZZ, shown, spokenAlert,
+  step, tierCue, TONE_CUES, warns, type Episode,
 } from './alerts.ts';
 import { app, clock, CUE_HZ, store } from './app.ts';
 
@@ -308,6 +310,47 @@ describe('holder', () => {
     hold('IDLE'); // Stop listening, 2 s into NO HUM
     vi.advanceTimersByTime(10_000);
     expect(said).toEqual([]);
+  });
+});
+
+describe('pictures and voice on the banner', () => {
+  afterEach(() => app.setProfile('hollow'));
+
+  it('gives every alert an icon from the shared set, none of them a tier shape; a message shows its codebook icon', () => {
+    for (const k of ['RED', 'AMBER', 'FAN', 'NEED', 'PUBLIC', 'NOISE'] as const) expect(ICON_NAMES).toContain(KIND_ICON[k]);
+    expect(KIND_ICON).toMatchObject({ RED: 'hum', AMBER: 'hum', FAN: 'fan', NOISE: 'noise' }); // a fan stop: the codebook's fan
+    expect(codeIcon(pkt(TYPES.NEED, 0x21))).toBe('water');
+    expect(codeIcon(pkt(TYPES.HOLD_WATER, 0x30))).toBe('hold-water');
+    expect(codeIcon(pkt(TYPES.NEED, 0x7f))).toBeUndefined(); // not in the codebook: the banner falls back to KIND_ICON
+    const log: Episode[] = [];
+    once(log, 'NEED', 'Member 7: Needs help.', 'NEED', 1, 'water');
+    once(log, 'PUBLIC', 'Unverified.', 'ROUTE', 2);
+    expect(log.map((e) => e.icon)).toEqual(['water', undefined]);
+  });
+
+  it('plays the voice by itself only as RED or a fan stop starts, never on AMBER, a recovery or a repeat', () => {
+    expect(tierCue('GREEN', 'RED')?.voice).toBe('RED');
+    expect(fanCue('RUNNING', 'STOPPED')?.voice).toBe('FAN');
+    expect(tierCue('GREEN', 'AMBER')?.voice).toBeUndefined();
+    expect(fanCue('STOPPED', 'RUNNING')?.voice).toBeUndefined();
+    expect(arrivalCue(pkt(TYPES.NEED, 0x21), AT).voice).toBeUndefined();
+  });
+
+  it('reads an alert aloud as its words without symbols, then what to do now', () => {
+    expect(spokenAlert('■ RED: Power is likely to go soon', 'RED')).toBe('RED: Power is likely to go soon. Do now: Fill water, charge what you can and keep a torch at hand.');
+    expect(spokenAlert('Member 7: Needs help: Clean water (2 people). Level 5, sector A.', 'NEED'))
+      .toBe('Member 7: Needs help: Clean water (2 people). Level 5, sector A. Do now: Open the Family tab to see who needs help.');
+    expect(spokenAlert('Channel noisy')).toBe('Channel noisy.');
+  });
+
+  it('says place 0 as not given, through the one place helper', () => {
+    expect(arrivalLine(pkt(TYPES.OK, 0, { payload: { member: 7, code: 0, level: 0, sector: 0, flags: 0, value: 0 } }))).toBe('Member 7: I am OK. Place not given.');
+  });
+
+  it('warns about power only where the profile listens to the grid, never in shelter mode\'s power line monitor', () => {
+    expect(warns()).toBe(true);
+    app.setProfile('shelter');
+    expect(warns()).toBe(false);
   });
 });
 

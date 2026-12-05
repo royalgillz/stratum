@@ -31,6 +31,10 @@ const PATHS = {
   menu: 'M4 6h16M4 12h16M4 18h16',
   close: 'M6 6l12 12M18 6 6 18',
   code: 'M8 6l-6 6 6 6M16 6l6 6-6 6',
+  // The alert banner's own (alerts.ts): a hum alert (AMBER, RED), a noisy channel, and Read aloud.
+  hum: 'M2 12c1.5-5 3.5-5 5 0s3.5 5 5 0 3.5-5 5 0 2.5 4 5 1M15 2l-2 4h3l-2 4', // the grid's wave, a spark over it
+  noise: 'M2 12h3l1.5-5 2 11 2-14 2 16 2-12 1.5 7 1-3h4', // a signal broken up
+  voice: 'M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12', // a speaker with its sound
 } as const;
 
 export type IconName = keyof typeof PATHS;

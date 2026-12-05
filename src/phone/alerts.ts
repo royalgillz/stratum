@@ -3,22 +3,29 @@
 // if the user turned Alert sound on), a status line while passing a message on, a count on the Family tab, and the
 // app's one voice for screen readers. The screens' own live regions go quiet while this module speaks, so each thing
 // is said once, person and message first, symbols left out; a state is said only once it has held. Unverified public
-// alerts are shown and said, never buzzed or sounded. Outside src/core.
+// alerts are shown and said, never buzzed or sounded. Each alert shows its icon, and Read aloud plays its voice
+// (voice.ts); RED and a fan stop play it by themselves only where the user allowed it. Shelter mode shows no power
+// warning and no public alert. Also the Voice section of Settings. Outside src/core.
 import { TYPES, type Decoded } from '../core/packet/codec.ts';
 import type { FanReading } from '../core/air/fan.ts';
 import type { Tier } from '../core/contracts.ts';
 import type { Reading } from '../core/tracker/tracker.ts';
-import { icon } from '../shared/icons.ts';
-import { canNotify, canVibrate } from '../shared/platform.ts';
+import { icon, type IconName } from '../shared/icons.ts';
+import { canNotify, canVibrate, isIphoneWeb } from '../shared/platform.ts';
 import { GLYPH, esc } from '../shared/tiercard.ts';
 import { $, app, clock, store, type AppEvents, type Heard, type Noise, type Paused } from './app.ts';
+import { CODEBOOK } from './codebook.ts';
+import './css/alerts.css';
 import { noticePosted } from './gaps.ts';
 import { t } from './i18n.ts';
+import { placeLabel } from './places.ts';
 import { says } from './screens/family.ts';
 import { doNow, humLine, type DoState, type HumState } from './tiers.ts';
+import { clipList, localVoices, playClip, SPEECH_KEY, speechOn } from './voice.ts';
 
-/** `urgent`: said at once over anything else, and buzzed again every 30 s until Seen. */
-export interface Cue { buzz: number[]; say?: string; urgent: boolean; flash?: 'AMBER' | 'RED' }
+/** `urgent`: said at once over anything else, and buzzed again every 30 s until Seen. `voice`: the alert whose voice
+ *  plays by itself as it starts, where the user allowed that (RED and a fan stop; rule 10). */
+export interface Cue { buzz: number[]; say?: string; urgent: boolean; flash?: 'AMBER' | 'RED'; voice?: 'RED' | 'FAN' }
 // One pattern per alert, so each can be told apart by feel. Pulses stay long: a 200 ms pulse alone was hard to feel on the Fold 7.
 export const AMBER_BUZZ = [700]; // one long pulse
 export const RED_BUZZ = [150, 100, 150, 100, 150, 250, 500, 150, 500, 150, 500]; // three short, three long
@@ -60,13 +67,13 @@ export const plain = (s: string) => s.replace(/[\p{So}×]️?/gu, '').replace(/\
 export function tierCue(prev: Tier | undefined, next: Tier | undefined): Cue | null {
   if (next === prev || (prev === 'RED' && next === 'AMBER')) return null;
   if (next === 'AMBER') return { buzz: AMBER_BUZZ, urgent: false, flash: 'AMBER' };
-  if (next === 'RED') return { buzz: RED_BUZZ, urgent: true, flash: 'RED' };
+  if (next === 'RED') return { buzz: RED_BUZZ, urgent: true, flash: 'RED', voice: 'RED' };
   return null;
 }
 
 /** The fan-stop alert, once per stop; a fan that runs again after a stop is said calmly, with no buzz. */
 export function fanCue(prev: FanReading['state'] | undefined, next: FanReading['state'] | undefined): Cue | null {
-  if (next === 'STOPPED' && prev !== 'STOPPED') return { buzz: FAN_BUZZ, say: t('alerts.fanSay'), urgent: true, flash: 'RED' };
+  if (next === 'STOPPED' && prev !== 'STOPPED') return { buzz: FAN_BUZZ, say: t('alerts.fanSay'), urgent: true, flash: 'RED', voice: 'FAN' };
   if (prev === 'STOPPED' && next === 'RUNNING') return { buzz: [], say: t('alerts.fanBack'), urgent: false };
   return null;
 }
@@ -94,7 +101,7 @@ export const who = (member: number) => {
   const nick = store.get(`stratum.nick.${member}`); // the Family tab's nickname key
   return nick ? t('alerts.who', { nick, member }) : t('alerts.member', { member });
 };
-const place = (d: Decoded) => t('alerts.place', { level: d.payload.level, sector: String.fromCharCode(65 + d.payload.sector) });
+const place = (d: Decoded) => placeLabel(d.payload.level, d.payload.sector);
 const hm = (ms: number) => clock(Math.floor(ms / 60000));
 /** "Passed on 2 times (not verified)": anyone can set the hop byte, so the count is never vouched for. Sent with 3. */
 export const hopsLine = (d: Decoded) => {
@@ -132,10 +139,18 @@ export function holder(say: (state: string) => void, ms = HOLD_MS) {
 /** RED, AMBER, a fan stop and a noisy channel are states, on until they end; a family NEED and a public alert are
  *  heard once and stay on the banner until Seen. */
 export type Kind = 'RED' | 'AMBER' | 'FAN' | 'NEED' | 'PUBLIC' | 'NOISE';
+/** Each alert's icon on the banner, beside its words (and the tier shape): a family need and a public alert show their
+ *  message's own codebook icon (Episode.icon), these only when it has none. */
+export const KIND_ICON: Readonly<Record<Kind, IconName>> = { RED: 'hum', AMBER: 'hum', FAN: 'fan', NEED: 'family', PUBLIC: 'report', NOISE: 'noise' };
+/** Power warnings (RED, AMBER) come only from a profile that listens to the Hollow's grid; one that listens to the power
+ *  line, 50 or 60 Hz (shelter mode's power line monitor), never warns. */
+export const warns = () => app.profile.listen.f0 !== 50 && app.profile.listen.f0 !== 60;
+/** A message's codebook icon, if its code is in the codebook. */
+export const codeIcon = (d: Decoded) => CODEBOOK.find((e) => e.code === d.payload.code)?.icon;
 /** One alert from start to end (Unix ms); `to` is unset while it is still on. `paused`: it ended because listening
  *  paused (`stopped`: because the user tapped Stop), so `to` is when the phone stopped hearing, not when the alert
  *  stopped. `text` and `act`: a message heard once, and its "Do now" state. */
-export interface Episode { kind: Kind; from: number; to?: number; seen: boolean; paused?: boolean; stopped?: boolean; text?: string; act?: DoState }
+export interface Episode { kind: Kind; from: number; to?: number; seen: boolean; paused?: boolean; stopped?: boolean; text?: string; act?: DoState; icon?: IconName }
 const RANK: Record<Kind, number> = { RED: 0, FAN: 1, NEED: 2, AMBER: 3, PUBLIC: 4, NOISE: 5 };
 const KEEP = 20;
 
@@ -156,9 +171,9 @@ export function step(log: Episode[], kind: Kind, on: boolean, now: number) {
   trim(log);
 }
 
-/** A message heard once (a family NEED, a public alert): on the banner until Seen. */
-export function once(log: Episode[], kind: 'NEED' | 'PUBLIC', text: string, act: DoState, at: number) {
-  log.push({ kind, from: at, to: at, seen: false, text, act });
+/** A message heard once (a family NEED, a public alert): on the banner until Seen, with its codebook icon. */
+export function once(log: Episode[], kind: 'NEED' | 'PUBLIC', text: string, act: DoState, at: number, pic?: IconName) {
+  log.push({ kind, from: at, to: at, seen: false, text, act, ...(pic && { icon: pic }) });
   trim(log);
 }
 
@@ -182,6 +197,9 @@ export function historyLine(e: Episode) {
 /** The banner's main line for an alert still on. */
 const onLine = (e: Episode) => (e.kind === 'FAN' ? t('alerts.fanSay') : e.kind === 'NOISE' ? t('alerts.noise') : humLine(e.kind as Tier));
 const ACT: Partial<Record<Kind, DoState>> = { RED: 'RED', AMBER: 'AMBER', FAN: 'FAN', NOISE: 'NOISE' };
+const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
+/** What the phone's own voice says for an alert (voice.ts): its line without symbols, then what to do now. */
+export const spokenAlert = (line: string, act?: DoState) => [sentence(plain(line)), act && doNow(act)].filter(Boolean).join(' ');
 const glyph = (k: Kind) => (k === 'RED' || k === 'AMBER' ? `<span aria-hidden="true">${GLYPH[k]}</span> ` : '');
 const log: Episode[] = [];
 let unseen = 0; // messages heard while the Family tab was not open
@@ -246,12 +264,14 @@ function say(text: string, urgent: boolean) {
   requestAnimationFrame(() => (el.textContent = text));
 }
 
-/** Fires a cue: buzzes (or sounds) its rhythm, flashes and says it. */
+/** Fires a cue: buzzes (or sounds) its rhythm, flashes and says it; RED and a fan stop play their voice by themselves,
+ *  once, where the user allowed that (voice.ts, app.autoSounds). */
 function fire(c: Cue | null) {
   if (!c) return;
   rhythm(c.buzz);
   if (c.flash) flash(c.flash);
   if (c.say) say(c.say, c.urgent);
+  if (c.voice) void playClip(`alerts.clip.${c.voice}`, { text: spokenAlert(c.voice === 'RED' ? humLine('RED') : t('alerts.fanSay'), c.voice), auto: true });
 }
 
 /** Turns the "STRATUM is not listening" notice on, from a tap (Settings, and setup in 4A): the browser asks the user,
@@ -301,18 +321,26 @@ export function mountAlerts() {
   when.insertAdjacentHTML('beforebegin', '<p id="alertBannerDo"></p>');
   banner.insertAdjacentHTML('afterend', `<p id="statusLine" class="statusline" role="status" hidden></p>`);
   const act = $('#alertBannerDo'), status = $('#statusLine');
+  // Read aloud beside Seen, the two kept together on one row (alerts.css).
+  const seenBtn = $('#seenBtn');
+  seenBtn.insertAdjacentHTML('beforebegin', `<div class="banner-acts"><button id="readBtn" class="readbtn">${icon('voice', 20)}<span>${esc(t('alerts.read'))}</span></button></div>`);
+  const read = $('#readBtn');
+  read.parentElement!.append(seenBtn);
   // One voice: the inbox and the fan line stop speaking for themselves; the tier line too, once listening (before
-  // that it still says why the microphone did not open).
+  // that it still says why the microphone did not open). The power line monitor's card speaks for itself.
   for (const id of ['#inbox', '#fan', '#relayCount']) $(id)?.setAttribute('aria-live', 'off'); // relaying: the status line only (CUES)
-  app.on('listening', (on) => { if (on) $('#tier')?.setAttribute('aria-live', 'off'); });
+  app.on('listening', (on) => { if (on && warns()) $('#tier')?.setAttribute('aria-live', 'off'); });
 
+  let drawn = '';
   const render = () => {
     const e = shown(log);
     banner.hidden = !e;
     if (!e) return;
     const on = e.to === undefined, heard = e.text !== undefined;
-    const html = heard ? esc(e.text!) : on ? esc(onLine(e)).replace(/^([●▲■○]) /, '<span aria-hidden="true">$1</span> ') : `${glyph(e.kind)}${esc(historyLine(e))}`;
-    if (text.innerHTML !== html) text.innerHTML = html;
+    const words = heard ? esc(e.text!) : on ? esc(onLine(e)).replace(/^([●▲■○]) /, '<span aria-hidden="true">$1</span> ') : `${glyph(e.kind)}${esc(historyLine(e))}`;
+    const html = `${icon(e.icon ?? KIND_ICON[e.kind], 20)}${words}`;
+    if (drawn !== html) text.innerHTML = drawn = html; // only on a change: readings come many times a second
+    read.hidden = !(on || heard); // an alert still on, or a message heard once; not a line of history
     banner.dataset.tier = !(on || heard) ? '' : e.kind === 'AMBER' ? 'AMBER' : e.kind === 'NOISE' || e.kind === 'PUBLIC' ? '' : 'RED';
     banner.dataset.kind = on && !heard ? e.kind : ''; // a hum tier still on: the Listen card below says the same (shell.css)
     const a = e.act ?? ACT[e.kind];
@@ -343,7 +371,11 @@ export function mountAlerts() {
     }
     render();
   };
-  $('#seenBtn').onclick = () => {
+  read.onclick = () => {
+    const e = shown(log);
+    if (e) void playClip(`alerts.clip.${e.kind}`, { text: spokenAlert(e.text ?? onLine(e), e.act ?? ACT[e.kind]), asked: true });
+  };
+  seenBtn.onclick = () => {
     for (const e of log) e.seen = true;
     hush(); // nothing repeats once seen, and a tone still waiting is not played
     // The banner hides with the button tapped in it: focus goes to the open tab, as after a hash change. Always, since
@@ -364,12 +396,15 @@ export function mountAlerts() {
     if (better || (s !== 'GREEN' && s !== 'NO_HUM') || !$('#screen-listen').hidden) say(line, s === 'RED');
   });
   app.on('reading', (r: Reading) => {
+    if (!warns()) return; // the power line monitor (shelter mode): no tier and no warning; its card says what it hears
     const c = tierCue(tier, r.tier);
     tier = r.tier;
     hold(r.tier ?? r.state);
     update(c);
   });
   app.on('fan', (r: FanReading | null) => { const c = fanCue(fan, r?.state); fan = r?.state; update(c); });
+  // Into shelter mode: a power warning still on ends, and a state waiting to be said is dropped.
+  app.on('profile', () => { if (!warns()) { tier = saidTier = undefined; hold('IDLE'); update(null); } });
   app.on('paused', (p: Paused) => {
     // Nothing is heard while paused: no alert is shown as still on, and none buzzes again.
     tier = fan = saidTier = undefined;
@@ -409,20 +444,60 @@ export function mountAlerts() {
   };
   app.on('arrival', ({ decoded: d, at }: Heard) => {
     fire(arrivalCue(d, at));
-    if (d.type === TYPES.NEED) { once(log, 'NEED', arrivalLine(d), 'NEED', at); render(); }
+    if (d.type === TYPES.NEED) { once(log, 'NEED', arrivalLine(d), 'NEED', at, codeIcon(d)); render(); }
     count();
   });
   // Public alerts: forgeable, so shown on the banner and said, never buzzed; each distinct sending phone is counted, per
   // UTC day (a phone's public member changes daily, so one phone is never counted twice across midnight).
   const phones = new Map<string, Set<number>>();
   app.on('packet', ({ decoded: d, at, own }: Heard) => {
+    if (!app.profile.publicAlerts) return; // shelter mode: none until steward keys exist (D-10)
     const key = `${Math.floor(d.minute / 1440)}:${d.type}:${d.payload.code}:${d.payload.level}:${d.payload.sector}`, set = phones.get(key) ?? new Set<number>();
     const c = publicCue(d, Boolean(own), set.size + Number(!set.has(d.payload.member)), at);
     if (!c) return;
     phones.set(key, set.add(d.payload.member));
     fire(c);
-    once(log, 'PUBLIC', publicLine(d, set.size), d.type === TYPES.HOLD_WATER ? 'HOLD_WATER' : 'ROUTE', at);
+    once(log, 'PUBLIC', publicLine(d, set.size), d.type === TYPES.HOLD_WATER ? 'HOLD_WATER' : 'ROUTE', at, codeIcon(d));
     render();
     count();
   });
+  mountVoice();
+}
+
+/** The Voice section of Settings (#set-voice): urgent alerts read aloud by themselves (app.autoSounds, which setup asks
+ *  too; never on a receive-only phone), the phone's own voice (off unless turned on), what the clips are, and Try it,
+ *  which plays the voice an alert would have. */
+function mountVoice() {
+  const slot = document.getElementById('set-voice'), sheet = document.getElementById('settings');
+  if (!slot || !sheet) return;
+  const h = (key: string) => esc(t(key));
+  slot.setAttribute('aria-labelledby', 'set-voice-title');
+  slot.innerHTML = `<h3 id="set-voice-title">${h('alerts.voice.title')}</h3>
+    <label class="check"><input type="checkbox" id="voiceAuto" aria-describedby="voiceAutoWhy" /> ${h('alerts.voice.auto')}</label>
+    <p id="voiceAutoWhy" class="muted"></p>
+    <label class="check"><input type="checkbox" id="voiceSpeech" aria-describedby="voiceSpeechWhy" /> ${h('alerts.voice.speech')}</label>
+    <p id="voiceSpeechWhy" class="muted"></p>
+    <p id="voiceClips" class="muted"></p>
+    ${isIphoneWeb() ? `<p class="muted">${h('alerts.voice.iphone')}</p>` : ''}
+    <button id="voiceTry" class="readbtn">${icon('voice', 20)}<span>${h('alerts.voice.try')}</span></button>`;
+  slot.hidden = false;
+  const auto = $<HTMLInputElement>('#voiceAuto', slot), speech = $<HTMLInputElement>('#voiceSpeech', slot);
+  const draw = () => {
+    const quiet = app.relayMode === 'receive-only', clips = clipList()?.clips ?? [];
+    auto.checked = app.autoSounds;
+    auto.disabled = quiet;
+    $('#voiceAutoWhy', slot).textContent = t(quiet ? 'alerts.voice.receiveOnly' : warns() ? 'alerts.voice.autoWhy' : 'alerts.voice.autoWhyFan');
+    speech.checked = speechOn();
+    $('#voiceSpeechWhy', slot).textContent = localVoices().length ? t('alerts.voice.speechWhy') : `${t('alerts.voice.speechWhy')} ${t('alerts.voice.noVoice')}`;
+    $('#voiceClips', slot).textContent = t(!clips.length ? 'alerts.voice.clipsNone' : clips.every((c) => c.placeholder) ? 'alerts.voice.clips' : 'alerts.voice.clipsReady');
+  };
+  draw();
+  auto.onchange = () => (app.autoSounds = auto.checked);
+  speech.onchange = () => store.set(SPEECH_KEY, speech.checked ? 'on' : null);
+  $('#voiceTry', slot).onclick = () => void playClip('alerts.voice.sample', { asked: true });
+  // Drawn again as the sheet opens, after a change in it (Pass on is Report's section of the same sheet) and once the
+  // browser has loaded its voices.
+  new MutationObserver(draw).observe(sheet, { attributeFilter: ['open'] });
+  sheet.addEventListener('change', draw);
+  globalThis.speechSynthesis?.addEventListener?.('voiceschanged', draw);
 }

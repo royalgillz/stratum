@@ -74,7 +74,8 @@ test.describe('alert surface', () => {
     await expect(banner).toContainText('RED: Power is likely to go soon');
     await expect(page.locator('#alertBannerDo')).toHaveText('Do now: Fill water, charge what you can and keep a torch at hand.');
     await expect(banner).toContainText('Buzzes again every 30 s until you tap Seen.');
-    await expect(banner.locator('[aria-hidden=true]')).toHaveText('■'); // the symbol is not read out
+    await expect(banner.locator('span[aria-hidden=true]')).toHaveText('■'); // the symbol is not read out
+    await expect(banner.locator('#alertBannerText svg[aria-hidden=true]')).toHaveAttribute('data-icon', 'hum'); // nor the icon beside it
     await expect(page.locator('#alertNow')).toHaveText('RED: Power is likely to go soon', { timeout: 6000 }); // held 3 s, said without its symbol
     await expect(page.locator('#flash')).toHaveCSS('pointer-events', 'none');
     for (const tab of ['Report', 'Family', 'Odds', 'Care', 'Listen']) {
