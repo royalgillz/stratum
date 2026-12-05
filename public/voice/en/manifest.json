@@ -1,0 +1,16 @@
+{
+  "lang": "en",
+  "about": "The voice clips STRATUM plays in English: one line per clip, recorded by a person saying it as written. Every file listed here is a placeholder for now, a short tone and not a voice, until the line is recorded. To add a recording: save it in this folder as mono WAV or MP3 (both play on Android and on an iPhone), point the clip's file at it and remove its placeholder mark. Never put a synthesised voice here in place of a recording.",
+  "clips": [
+    { "id": "alerts.clip.RED", "says": "Red: the power is likely to go soon. Look at the screen.", "file": "placeholder-tone.wav", "placeholder": true },
+    { "id": "alerts.clip.AMBER", "says": "Amber: the power may go soon. Look at the screen.", "file": "placeholder-tone.wav", "placeholder": true },
+    { "id": "alerts.clip.FAN", "says": "The fan has stopped. Check the fan and the vents.", "file": "placeholder-tone.wav", "placeholder": true },
+    { "id": "alerts.clip.NEED", "says": "Someone in your family needs help. Look at the screen.", "file": "placeholder-tone.wav", "placeholder": true },
+    { "id": "alerts.clip.PUBLIC", "says": "A public alert, which anyone can send. Look at the screen.", "file": "placeholder-tone.wav", "placeholder": true },
+    { "id": "alerts.clip.NOISE", "says": "The channel is noisy: messages may be missed.", "file": "placeholder-tone.wav", "placeholder": true },
+    { "id": "alerts.voice.sample", "says": "This is how STRATUM reads an alert aloud.", "file": "placeholder-tone.wav", "placeholder": true },
+    { "id": "care.counting", "says": "Counting for 60 seconds. Tap once per breath.", "file": "placeholder-tone.wav", "placeholder": true },
+    { "id": "care.compare", "says": "Compare with your chart.", "file": "placeholder-tone.wav", "placeholder": true },
+    { "id": "care.missed", "says": "If you missed breaths, count again.", "file": "placeholder-tone.wav", "placeholder": true }
+  ]
+}

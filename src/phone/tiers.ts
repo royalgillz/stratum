@@ -27,11 +27,12 @@ export const doNow = (s: DoState) => t('listen.doNow', { what: t(`listen.do.${s}
 export const devText = (mHz: number, label: string) =>
   t('listen.dev', { mHz: Math.abs(mHz).toFixed(1), dir: t(mHz < 0 ? 'listen.below' : 'listen.above'), label });
 
-// The same tracker on real recorded grids (npm run score:enf). The evidence file asks for both medians together.
+// The same tracker on real recorded grids (npm run score:enf). The evidence file asks for both medians together. Every
+// figure goes to t() as a number, which writes it in the UI language's digits.
 const w = enf.withHum, c = w.clipMedians, a = enf.tiers.absolute;
 const replayVars = () => ({
   clips: w.clips, median: Math.round(c.medianMHz), over: Math.round((100 * c.over500) / c.clips), scored: c.clips,
-  clipMedian: c.medianMHz, none: w.clips - c.clips, readings: w.scored.toLocaleString('en-US'), pooled: w.medianMHz,
+  clipMedian: c.medianMHz, none: w.clips - c.clips, readings: w.scored, pooled: w.medianMHz,
   over500: c.over500, hours: a.comparedHours, compared: a.clipsCompared, falseShare: (100 * a.falseAlarmShare).toFixed(1),
   falsePerHour: a.falseEntriesPerHour, missShare: (100 * a.missShare).toFixed(1),
 });
