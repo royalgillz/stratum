@@ -46,7 +46,7 @@ const TEXT: Record<string, string> = {
   // The packet inspector (inspector.ts)
   'ins.caption': 'The last packet heard, byte by byte · LIVE',
   'ins.fieldHex': 'Field, bytes and hex',
-  'ins.air': 'On air: {s} s for all 25 bytes, the length of the modem’s own sound for them at 48 kHz.',
+  'ins.air': 'On air: {s} s for all 25 bytes, the length of the modem’s own sound for them at 48 kHz · LIVE',
   'ins.version': 'version and type',
   'ins.minute': 'minute',
   'ins.nonce': 'nonce',

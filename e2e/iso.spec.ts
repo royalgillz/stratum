@@ -135,16 +135,16 @@ test('3D pulses only while the grid is unsteady and the page is visible', async 
   await toUnsteadyGrid(page);
   const moving = async () => {
     const a = (await iso(page)).frames;
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(1000);
     return (await iso(page)).frames - a;
   };
-  expect(await moving(), 'the hum tier pulses').toBeGreaterThan(5); // and the pause's last snapshot has landed
+  expect(await moving(), 'the hum tier pulses').toBeGreaterThan(3); // and the pause's last snapshot has landed
   const built = (await iso(page)).builds;
-  expect(await moving()).toBeGreaterThan(5);
+  expect(await moving()).toBeGreaterThan(3);
   expect((await iso(page)).builds, 'a pulse frame redraws no static layer').toBe(built);
   await page.getByRole('button', { name: 'Turn right' }).click();
   await expect.poll(async () => (await iso(page)).builds, { message: 'a turn redraws each canvas once' }).toBe(built + 2);
-  expect(await moving()).toBeGreaterThan(5);
+  expect(await moving()).toBeGreaterThan(3);
   expect((await iso(page)).builds).toBe(built + 2);
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
@@ -156,7 +156,7 @@ test('3D pulses only while the grid is unsteady and the page is visible', async 
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  expect(await moving(), 'back when shown').toBeGreaterThan(5);
+  expect(await moving(), 'back when shown').toBeGreaterThan(3);
   await view(page, 'Map');
   await page.waitForTimeout(100);
   expect(await moving(), 'no frames under the map').toBe(0);

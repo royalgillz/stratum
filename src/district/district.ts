@@ -532,7 +532,7 @@ $('sendDigest').onclick = async () => {
     ? "Not sent: the Directorate rule keeps no measured record, only its own figures, so its digest is the empty chain's starting value. Click STRATUM rule at the top, then send."
     : "Not sent: the STRATUM rule has no measured entries yet, so its digest is only the empty chain's starting value. Press Play, wait, then send.");
   busy(btn, true);
-  const hexed = v.ledger.digest.slice(0, 12), rule = RULE[shown];
+  const hexed = v.ledger.digest.slice(0, 12), rule = RULE[shown], run = { rule: shown, seed: snap!.seed, script: snap!.script };
   try {
     loud();
     const c = audio(), resumed = c.resume(); // inside the click: browsers allow sound only after a gesture
@@ -548,7 +548,7 @@ $('sendDigest').onclick = async () => {
     src.connect(c.destination);
     await new Promise((r) => { src.onended = r; src.start(); });
     put(status, `Sent by sound: digest ${hexed} of the SIMULATED ${rule} ledger. A listening phone shows it in its Family tab inbox.`);
-    publish(v, hexed);
+    publish(v, hexed, run);
   } catch {
     put(status, 'Not sent: sound could not play on this device. Try again.');
   }
@@ -558,15 +558,15 @@ $('sendDigest').onclick = async () => {
 // The measured record, published: once the digest has played, a receipt names it and the ledger's biggest gap, and that
 // row is marked in the table. The Official column stays beside it.
 let published: { rule: Rule; seed: number; script: ScriptName; digest: string; kind: string; where: string } | null = null;
-function publish(v: View, digest: string) {
-  if (!snap) return;
+function publish(v: View, digest: string, run: { rule: Rule; seed: number; script: ScriptName }) {
+  if (!snap || snap.seed !== run.seed || snap.script !== run.script) return; // restarted while it played: the receipt was the old run's
   const gap = biggestGap(v.ledger.rows);
-  published = { rule: shown, seed: snap.seed, script: snap.script, digest, kind: gap?.kind ?? '', where: gap?.where ?? '' };
+  published = { ...run, digest, kind: gap?.kind ?? '', where: gap?.where ?? '' };
   copy = null; // the next Verify takes a copy that holds the entry just sent
   const li = (k: string, x: string) => `<li><span>${k}</span><span>${x}</span></li>`;
   html($('published'), `<h3>${say('pub.title')}</h3><ul>${li(say('pub.digest'), `<span class="num">${digest}</span>`)}`
     + li(say('pub.gap'), gap ? esc(say('pub.gapText', { what: what(gap.kind, gap.where), m: num(gap.kind, gap.measured), o: num(gap.kind, gap.official) })) : say('pub.gapNone'))
-    + `</ul><p class="foot">${esc(say('pub.foot', { rule: RULE[shown], time: worldTime(v.t) }))}</p>`);
+    + `</ul><p class="foot">${esc(say('pub.foot', { rule: RULE[run.rule], time: worldTime(v.t) }))}</p>`);
   $('published').hidden = false;
   render(snap);
 }
@@ -575,9 +575,9 @@ function publish(v: View, digest: string) {
 // only: nothing here runs on its own, and the run's own ledger is never touched.
 let copy: LedgerCopy | null = null, wanted: 'verify' | 'tamper' | null = null;
 const fresh = () => copy !== null && snap !== null && copy.rule === shown && copy.seed === snap.seed && copy.script === snap.script;
-function want(what: 'verify' | 'tamper') {
-  if (fresh()) return check(what);
-  wanted = what;
+function want(act: 'verify' | 'tamper') {
+  if (fresh()) return check(act);
+  wanted = act;
   send({ type: 'ledger', rule: shown });
 }
 function check(act: 'verify' | 'tamper') {

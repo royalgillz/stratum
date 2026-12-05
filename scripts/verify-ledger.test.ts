@@ -33,7 +33,7 @@ function run(l: unknown, ...args: string[]) {
   return { code: r.status, out: r.stdout.trim().split('\n'), err: r.stderr };
 }
 
-describe('verify-ledger', () => {
+describe('verify-ledger', { timeout: 30_000 }, () => { // each test starts Node a few times
   it('passes both chains of a ledger the witness wrote, with the head the page shows', () => {
     const l = ledger(), r = run(l);
     expect(r.code).toBe(0);
