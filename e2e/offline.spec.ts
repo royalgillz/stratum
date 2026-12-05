@@ -69,11 +69,25 @@ test('judge mode offline after one visit: the story plays', async ({ page }) => 
   await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/, { timeout: 10_000 });
 });
 
-test('the staff board and the trainer demo offline after one visit', async ({ page }) => {
+test('the staff board and the trainer demo offline after one visit: a site code is made, both phone frames open', async ({ page }) => {
+  test.setTimeout(60_000);
   await reloadOffline(page, '/src/board/');
-  await expect(page.getByRole('heading', { name: 'STRATUM staff board' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'STRATUM: Staff board' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create a site code' }).click();
+  await expect(page.locator('#codeWords')).toHaveText(/^(\S+ ){6}0$/);
   await page.goto('/src/board/trainer.html', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: 'STRATUM trainer demo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'STRATUM: Trainer demo' })).toBeVisible();
+  for (const f of ['#phoneA', '#phoneB']) await expect(page.frameLocator(f).getByRole('tab', { name: 'Family' })).toBeVisible({ timeout: 30_000 });
+});
+
+test.describe(() => {
+  needs('mediaDevices', 'AudioContext');
+  test('the staff board offline after one visit: Listen loads the worklet and ggwave from the cache', async ({ page }) => {
+    await fakeMic(page);
+    await reloadOffline(page, '/src/board/');
+    await page.getByRole('button', { name: 'Listen' }).click();
+    await expect(page.locator('#listenStatus')).toHaveText(/^Listening\./, { timeout: 15_000 });
+  });
 });
 
 test('a network that connects but never answers: the saved page opens at once, from the cache', async ({ page, context, browserName }) => {

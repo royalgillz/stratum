@@ -21,18 +21,26 @@ const PAGES: [string, (page: Page) => Promise<void>][] = [
     await expect(page.locator('#seq li').first()).toHaveText(/CALIBRATING/, { timeout: 10_000 });
   }],
   ['/src/district/coverage.html', async (page) => { await expect(page.locator('#matrix > li')).toHaveCount(15, { timeout: 15_000 }); }],
-  // Placeholders until the staff board (4F.1) and the trainer demo (4F.3) replace them, with how each is used.
-  ['/src/board/', async (page) => { await expect(page.getByRole('heading', { name: 'STRATUM staff board' })).toBeVisible(); }],
-  ['/src/board/trainer.html', async (page) => { await expect(page.getByRole('heading', { name: 'STRATUM trainer demo' })).toBeVisible(); }],
+  ['/src/board/', async (page) => {
+    await expect(page.getByRole('heading', { name: 'STRATUM: Staff board' })).toBeVisible();
+    await page.getByRole('button', { name: 'Create a site code' }).click();
+    await expect(page.locator('#codeWords')).toHaveText(/^(\S+ ){6}0$/);
+    await page.getByRole('button', { name: 'Listen' }).click(); // the worklet and ggwave
+    await expect(page.locator('#listenStatus')).toHaveText(/^Listening\./, { timeout: 15_000 });
+  }],
+  ['/src/board/trainer.html', async (page) => { // the two phone frames' requests count too
+    await expect(page.getByRole('heading', { name: 'STRATUM: Trainer demo' })).toBeVisible();
+    for (const f of ['#phoneA', '#phoneB']) await expect(page.frameLocator(f).getByRole('tab', { name: 'Family' })).toBeVisible({ timeout: 30_000 });
+  }],
 ];
 
-const LISTENS = '/src/phone/'; // taps Start listening
+const LISTENS = ['/src/phone/', '/src/board/']; // each taps its Listen button
 
 for (const [path, use] of PAGES) test.describe(() => {
-  if (path === LISTENS) needs('mediaDevices', 'AudioContext');
+  if (LISTENS.includes(path)) needs('mediaDevices', 'AudioContext');
   test(`${path}: every request stays on this site`, async ({ page, baseURL }) => {
     test.setTimeout(60_000);
-    if (path === LISTENS) await fakeMic(page);
+    if (LISTENS.includes(path)) await fakeMic(page);
     const away: string[] = [];
     page.on('request', (r) => { if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== new URL(baseURL!).origin) away.push(r.url()); });
     await page.goto(path, { waitUntil: 'load' });
