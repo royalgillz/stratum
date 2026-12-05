@@ -8,7 +8,7 @@ import { chip, esc } from '../shared/tiercard.ts';
 import { familySeen, historyList, mountAlerts, NOTIFY_KEY, requestNotice } from './alerts.ts';
 import { $, app, FIELD, inMemory, offlineCopy, onUpdate, store, VERSION } from './app.ts';
 import { setLang, t } from './i18n.ts';
-import { languagePicker } from './lang-picker.ts';
+import { languagePicker, savedLang } from './lang-picker.ts';
 import { siteInfo } from './places.ts';
 import type { ProfileName, Tab } from './profile.ts';
 import { mountCare } from './screens/care.ts';
@@ -19,10 +19,10 @@ import { mountReport } from './screens/report.ts';
 import { runSetup, SETUP, setupRunning } from './screens/setup.ts';
 import { leaveSite } from './site.ts';
 
-// English, the only catalogue so far, or a test seam's pseudo-locale (?lang=pseudo, ?lang=pseudo-rtl: i18n.ts); lang
-// and dir on the page, before any screen draws.
+// The language kept on this phone while it is still offered (lang-picker.ts), else English, or a test seam's
+// pseudo-locale (?lang=pseudo, ?lang=pseudo-rtl: i18n.ts); lang and dir on the page, before any screen draws.
 const asked = new URLSearchParams(location.search).get('lang');
-setLang(asked === 'pseudo' || asked === 'pseudo-rtl' ? asked : 'en');
+setLang(asked === 'pseudo' || asked === 'pseudo-rtl' ? asked : savedLang());
 
 // The page's own words (index.html): data-t gives an element its text, data-t-label its accessible name.
 for (const el of document.querySelectorAll<HTMLElement>('[data-t]')) el.innerHTML = t(el.dataset.t!);
