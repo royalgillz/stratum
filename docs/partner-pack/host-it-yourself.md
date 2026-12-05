@@ -1,8 +1,8 @@
 # Host STRATUM yourself
 
 This zip holds STRATUM's field build: the phone app, the staff board and the trainer demo, and nothing else (no
-story pages, no evidence files). Inside: this `README.md`, `SHA256SUMS` and the `site` folder. It needs no server code, no database and no accounts. Any web server that serves
-static files over https can host it.
+story pages, no evidence files). Inside: this `README.md`, `SHA256SUMS` and the `site` folder. It needs no server
+code, no database and no accounts. Any web server that serves static files over https can host it.
 
 ## Check the zip first
 
@@ -20,7 +20,8 @@ static files over https can host it.
    phone app. The pages use paths from the root: they do not work from a sub-folder.
 2. Serve it over **https**. Browsers open the microphone and keep the offline copy only on a secure page.
 3. No other setting is needed. Every page carries its own Content-Security-Policy, and nothing is fetched from any
-   other address.
+   other address. If your server can add response headers, add `Content-Security-Policy: frame-ancestors 'self'`, so
+   no other site can show STRATUM's pages inside its own (a page cannot set this for itself).
 
 The addresses:
 

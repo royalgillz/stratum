@@ -72,6 +72,20 @@ export default {
   'trainer.s6': 'On phone A, open {family} and read the family board: phone B\'s message is there, marked SIMULATED because it came through this page, not by sound.',
   'trainer.s7': 'Before a checkpoint or a phone search, tap "{leave}" on each phone\'s {family} tab. The phone forgets the keys and the words; the words on paper join it again later.',
   'trainer.s8': 'Done. To practise again, tap "{again}": both phones start empty, with nothing kept from this round.',
+  // The picture guide for residents (src/guide.mjs writes it at release, one per language): a caption per picture.
+  // {family} and the rest are the phone's own words for what to tap.
+  'guide.title': 'STRATUM: picture guide',
+  'guide.intro': 'How to use STRATUM in a shelter, one step per picture. In these pictures the messages passed through a practice page, so they are marked SIMULATED; on real phones they travel by sound.',
+  'guide.open': 'Open STRATUM. It works without a phone network, and it asks for no name, phone number or account.',
+  'guide.create': 'One person opens {family} and taps "{create}". Six family words appear: they are the family\'s key.',
+  'guide.paper': 'Write the six words on paper and share them only face to face, never by sound or in a message. Anyone who finds the paper can read and send the family\'s messages: keep it hidden, and destroy it once everyone knows the words.',
+  'guide.join': 'Everyone else opens {family}, types the six words under "{joinTitle}" and taps "{join}".',
+  'guide.send': 'To tell the family you are OK, open {report}, tap "{ok}", then "{send}". The phone plays a short sound: people nearby can hear that you sent something.',
+  'guide.board': 'Messages from the family show on the {family} tab. A phone hears them only while it is listening, near the other phones.',
+  'guide.staff': 'Requests sent to staff can be read by staff, and by anyone else who has the site code. Anyone who has the site code can also send a false one.',
+  'guide.protect': 'Before your phone may be taken or searched, open {settings}, go down to "{wipeTitle}" and tap "{wipe}". It removes the family keys, the words, the settings and the logs from the app.',
+  'guide.remove': 'To remove STRATUM completely, also delete its icon from the home screen, delete the browser\'s data for STRATUM\'s address, and clear the browser\'s history. The menus differ from phone to phone: ask a trainer to show you on yours.',
+  'guide.leave': 'When you no longer need STRATUM: "{leave}" on the {family} tab, then "{wipeTitle}", then remove the app.',
   // The gateway's text table (gateway.ts).
   'gw.type.0': 'OK', 'gw.type.1': 'Request', 'gw.type.2': 'Report', 'gw.type.3': 'Codebook', 'gw.type.4': 'Power alert',
   'gw.type.5': 'Water alert', 'gw.type.6': 'Route alert', 'gw.type.7': 'Record digest',
