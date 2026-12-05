@@ -52,7 +52,7 @@ export default {
   siteNote: 'Anyone with the site code can read messages sent to shelter staff, and can send false ones.',
   bothNote: 'Plays two messages, one after the other: twice the sound, and twice as long.',
   holdHint: 'High-risk mode: hold Send now for 1 second, then let go. Or press it twice.',
-  holdAgain: 'Press Send now again to send, or hold it for 1 second.',
+  holdAgain: 'Not sent yet: press again to send, or hold for 1 second.',
   onlyPublic: 'Goes to everyone nearby.',
   onlyFamily: 'Goes to your family only.',
   noFamilyPublic: 'You have no family yet, so this goes to everyone nearby. To send to your family only, create or join a family on the Family tab.',

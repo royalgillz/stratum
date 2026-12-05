@@ -1,5 +1,5 @@
 // Phone page shell: the app bar, the bottom tabs and routing (the profile's tabs, in its order), the first open (the
-// web app asks: a real place or the Hollow demo, D-02), setup (setup.ts), the first-run card, the Settings sheet, the
+// web app asks: a real place or the Hollow demo, D-02), setup (screens/setup.ts), the first-run card, the Settings sheet, the
 // offline chip and the Update prompt. Each screen lives in src/phone/screens and talks to the others only through `app` events
 // (src/phone/app.ts). Outside src/core.
 import { icon, type IconName } from '../shared/icons.ts';
@@ -16,7 +16,7 @@ import { mountFamily } from './screens/family.ts';
 import { mountLedger } from './screens/ledger.ts';
 import { mountListen } from './screens/listen.ts';
 import { mountReport } from './screens/report.ts';
-import { runSetup, SETUP, setupRunning } from './setup.ts';
+import { runSetup, SETUP, setupRunning } from './screens/setup.ts';
 import { leaveSite } from './site.ts';
 
 // English, the only catalogue so far, or a test seam's pseudo-locale (?lang=pseudo, ?lang=pseudo-rtl: i18n.ts); lang
@@ -35,9 +35,9 @@ $('.home-link').parentElement!.hidden = !prof.fiction;
 // The neutral name and icon (D-19, field build only): what the Home Screen shows once added, and the browser tab.
 const NEUTRAL = 'stratum.neutral';
 function applyNeutral() {
-  const on = FIELD && store.get(NEUTRAL) === 'on';
+  if (!FIELD) return; // the web app keeps the title as served
+  const on = store.get(NEUTRAL) === 'on';
   document.title = t(on ? 'setup.neutralName' : 'shell.title');
-  if (!FIELD) return;
   const link = (rel: string, href: string) => document.querySelector(`link[rel=${rel}]`)?.setAttribute('href', href);
   link('manifest', on ? '/manifest-neutral.webmanifest' : '/manifest-field.webmanifest');
   link('apple-touch-icon', on ? '/neutral-180.png' : '/apple-touch-icon.png');

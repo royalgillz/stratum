@@ -435,7 +435,7 @@ test.describe('high-risk mode', () => {
     await expectSoundLayout(page);
     await go.click();
     await expect(dlg).toBeVisible();
-    await expect(dlg.locator('#holdSay')).toHaveText('Press Send now again to send, or hold it for 1 second.');
+    await expect(dlg.locator('#holdSay')).toHaveText('Not sent yet: press again to send, or hold for 1 second.');
     expect(await sentPackets(page)).toEqual([]);
     await go.click();
     await expect(dlg).toBeHidden();

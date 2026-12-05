@@ -1,4 +1,4 @@
-// English strings for "Before the next cut", the setup flow (4A.3; src/phone/setup.ts), and its Settings slot: name ->
+// English strings for "Before the next cut", the setup flow (4A.3; src/phone/screens/setup.ts), and its Settings slot: name ->
 // text, where {name} marks a value t() fills in (src/phone/i18n.ts). Neutral: the field build shows every line.
 export default {
   title: 'Before the next cut',

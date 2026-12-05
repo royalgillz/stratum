@@ -2,18 +2,18 @@
 // language, joining the site (shelter mode), the family, a meeting place, what to know before relying on STRATUM, alerts,
 // a PIN, a test with a second phone. Any step can be skipped, and so can the whole of it; how far it got is kept
 // (stratum.setup), so a reload goes on from there; Settings runs it again (#set-setup). Outside src/core.
-import { canNotify, canVibrate } from '../shared/platform.ts';
-import { esc } from '../shared/tiercard.ts';
-import { requestNotice } from './alerts.ts';
-import { $, app, packetId, store, type RelayMode } from './app.ts';
-import { CODEBOOK, message, refOf } from './codebook.ts';
-import { bdi, codeLabel, t } from './i18n.ts';
-import { languagePicker } from './lang-picker.ts';
-import { siteInfo } from './places.ts';
-import { createFamily, joinFamily } from './screens/family.ts';
-import { send, statusText, type SendStatus } from './send.ts';
-import { joinSite, readSiteCode } from './site.ts';
-import { hasPin, setHighRisk, setPin } from './vault.ts';
+import { canNotify, canVibrate } from '../../shared/platform.ts';
+import { esc } from '../../shared/tiercard.ts';
+import { requestNotice } from '../alerts.ts';
+import { $, app, packetId, store, type RelayMode } from '../app.ts';
+import { CODEBOOK, message, refOf } from '../codebook.ts';
+import { bdi, codeLabel, t } from '../i18n.ts';
+import { languagePicker } from '../lang-picker.ts';
+import { siteInfo } from '../places.ts';
+import { createFamily, joinFamily } from './family.ts';
+import { holdToSend, send, statusText, type SendStatus } from '../send.ts';
+import { joinSite, readSiteCode } from '../site.ts';
+import { hasPin, setHighRisk, setPin } from '../vault.ts';
 
 /** How far setup got on this phone: a step's name, `done`, or nothing before the first open is answered. */
 export const SETUP = 'stratum.setup';
@@ -242,7 +242,9 @@ export function runSetup(host: SetupHost, from = store.get(SETUP)) {
     showTest();
     $('#testListen', root).onclick = () => { if (!app.listening) document.querySelector<HTMLButtonElement>('#listenBtn')?.click(); };
     let unlock: Promise<unknown> | undefined;
-    go.onclick = async () => {
+    const hold = holdToSend(go, (s) => (status.textContent = s)); // high-risk mode holds this send too
+    go.onclick = async (ev) => {
+      if (!hold.pass(ev)) return;
       (unlock = app.audio()).catch(() => {}); // inside the tap, as Report does (iOS Safari)
       const OK = CODEBOOK[0], p = { level: Number(app.place.level) || 0, sector: Number(app.place.sector) || 0 };
       const m = message(OK, { member: app.member, ...p, power: $<HTMLInputElement>('#testPower', root).checked, count: '', to: 'family' });

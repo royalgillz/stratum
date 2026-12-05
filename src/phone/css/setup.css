@@ -1,4 +1,4 @@
-/* The first open and setup (phone.ts, setup.ts): a page of their own while they run, with the app bar and any alert
+/* The first open and setup (phone.ts, screens/setup.ts): a page of their own while they run, with the app bar and any alert
    banner above them; the tabs and screens wait underneath. Also the Settings slot "Setup". */
 body.in-setup .tabs, body.in-setup main { display: none; }
 .setup { padding-bottom: var(--space-5); }
