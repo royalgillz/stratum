@@ -142,6 +142,30 @@ test.describe('family start and words', () => {
     await expectSoundLayout(page);
   });
 
+  test('shows the same family as six numbers beside the words, and joining by those numbers gives the same words', async ({ page }) => {
+    await create(page);
+    const words = (await page.locator('.words').textContent())!.trim();
+    const nums = page.locator('.nums');
+    await expect(page.locator('.numslabel')).toHaveText('The same family as numbers, for a phone where typing these words is hard:');
+    const numbers = (await nums.textContent())!.trim().split(' ').map(Number);
+    expect(numbers).toHaveLength(6);
+    for (const n of numbers) expect(n >= 1 && n <= 2048, `${n}`).toBe(true);
+    for (const line of [page.locator('.words'), nums]) await expect(line).toHaveAttribute('dir', 'auto'); // typing order on any page
+    await expectSoundLayout(page);
+    page.once('dialog', (d) => void d.accept());
+    await page.getByRole('button', { name: 'Leave family' }).click();
+    const input = page.getByLabel('Six family words or their numbers');
+    await input.fill(`${numbers.slice(0, 5).join(' ')} 2049`);
+    await page.getByRole('button', { name: 'Join family' }).click();
+    await expect(page.locator('#joinForm .err')).toHaveText('"2049" is not a family number: they go from 1 to 2048.');
+    await expect(input).toBeFocused();
+    await input.fill(numbers.join(' '));
+    await page.getByRole('button', { name: 'Join family' }).click();
+    await expect(page.locator('.words')).toHaveText(words); // the numbers are the English words, so the same keys
+    await expect(nums).toHaveText(numbers.join(' '));
+    await expectSoundLayout(page);
+  });
+
   test('"Keep the words on this phone" keeps them across a reload, behind Show family words', async ({ page }) => {
     await create(page);
     const words = (await page.locator('.words').textContent())!.trim();
@@ -181,12 +205,15 @@ test.describe('family board', () => {
     await expect(rows.nth(0).locator('strong')).toHaveText('Member 202');
     await expect(rows.nth(1).locator('strong')).toHaveText('Member 201');
     await expect(rows.nth(1).locator('.msg')).toHaveText('I am OK');
-    await expect(rows.nth(1)).toContainText(/sent .+, arrived .+ · 2 min ago · level 3, sector B · power off LIVE/);
+    await expect(rows.nth(1).locator('.msg svg[data-icon="ok"]')).toHaveAttribute('aria-hidden', 'true'); // the codebook's picture beside the words
+    await expect(rows.nth(1)).toContainText(/sent .+, arrived .+ · 2 min ago · Level 3, sector B · power off LIVE/);
+    await expect(rows.nth(1).locator('.muted bdi')).toHaveCount(2); // both times isolated, for a right-to-left page
     await expectSoundLayout(page);
 
     page.once('dialog', (d) => void d.accept('Grandma'));
     await page.getByRole('button', { name: 'Nickname for member 202' }).press('Enter');
     await expect(rows.nth(0)).toContainText('Grandma (member 202)');
+    await expect(rows.nth(0).locator('strong bdi')).toHaveText('Grandma'); // a name in any script keeps the words around it in order
     await expect(page.getByRole('button', { name: 'Nickname for member 202' })).toBeFocused(); // the rebuild keeps focus
     await expectSoundLayout(page);
   });
@@ -261,8 +288,8 @@ test.describe('inbox', () => {
     await hear(page, 7, 0, 1, 0x20);
     const items = log.getByRole('listitem');
     await expect(items).toHaveCount(2);
-    await expect(items.nth(0)).toHaveText(/^Member 7 \(you\): Needs help: Medicine · sent .+, arrived .+ · level 3, sector B LIVE$/);
-    await expect(items.nth(1)).toHaveText(/^Member 201: I am OK · sent .+, arrived .+ · level 3, sector B · power off · heard 3× · passed on 1 time \(not verified\) LIVE$/);
+    await expect(items.nth(0)).toHaveText(/^Member 7 \(you\): Needs help: Medicine · sent .+, arrived .+ · Level 3, sector B LIVE$/);
+    await expect(items.nth(1)).toHaveText(/^Member 201: I am OK · sent .+, arrived .+ · Level 3, sector B · power off · heard 3× · passed on 1 time \(not verified\) LIVE$/);
     await expectSoundLayout(page);
   });
 
@@ -271,11 +298,12 @@ test.describe('inbox', () => {
     await hear(page, 9, 0, 5, 0x30, 1, true);
     await hear(page, 9, 0, 6, 0x31, 1, true);
     const inbox = page.locator('#inbox li');
-    await expect(inbox.nth(0)).toHaveText(/^Member 9: ⚠ Tunnel flooded or blocked here · unverified: anyone can send this · heard from 1 phone \(can be faked\) · sent .+ · level 3, sector B LIVE$/);
-    await expect(inbox.nth(1)).toContainText('Member 9: ⚠ Water looks or smells wrong: hold, do not drink · unverified: anyone can send this · heard from 1 phone (can be faked)');
+    await expect(inbox.nth(0)).toHaveText(/^Member 9: Tunnel flooded or blocked here · unverified: anyone can send this · heard from 1 phone \(can be faked\) · sent .+ · Level 3, sector B LIVE$/);
+    await expect(inbox.nth(0).locator('svg[data-icon="route-blocked"]')).toBeVisible(); // the alert's own picture, not a warning sign
+    await expect(inbox.nth(1)).toContainText('Member 9: Water looks or smells wrong: hold, do not drink · unverified: anyone can send this · heard from 1 phone (can be faked)');
     await hear(page, 12, 0, 5, 0x30, 1, true);
     await hear(page, 13, 0, 5, 0x30, 1, true);
-    await expect(inbox.nth(0)).toContainText('Member 13: ⚠ Water looks or smells wrong: hold, do not drink · unverified: anyone can send this · heard from 3 phones (can be faked)');
+    await expect(inbox.nth(0)).toContainText('Member 13: Water looks or smells wrong: hold, do not drink · unverified: anyone can send this · heard from 3 phones (can be faked)');
     await expect(page.locator('#inbox')).not.toContainText('sender');
     await expect(page.locator('#board li')).toHaveCount(0); // a stranger's alert is not a family member
     await expectSoundLayout(page);

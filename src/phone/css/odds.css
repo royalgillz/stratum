@@ -2,7 +2,7 @@
    with their badges (the empty state is the shared .empty in shell.css). Rows wrap, so they fit 195 px (200% zoom) without scrolling sideways. */
 .tierseg { display: inline-flex; flex-wrap: wrap; margin: var(--space-2) 0; border: 1px solid var(--muted); border-radius: var(--radius); overflow: hidden; }
 .tierseg button { min-width: 96px; margin: 0; border: 0; border-radius: 0; background: var(--surface); }
-.tierseg button + button { border-left: 1px solid var(--muted); }
+.tierseg button + button { border-inline-start: 1px solid var(--muted); }
 .tierseg button[aria-pressed=true] { color: var(--accent); background: var(--accent-bg); font-weight: 700; box-shadow: inset 0 -3px var(--accent); }
 @media (forced-colors: active) { .tierseg button[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -4px; } }
 .odds-cap { margin: var(--space-2) 0 var(--space-1); font-weight: 700; }

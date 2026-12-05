@@ -69,7 +69,7 @@ export function t(key: string, vars: Record<string, string | number> = {}) {
 /** The locale numbers and times are written in: the browser's own region when it speaks the UI language (en-GB keeps
  *  its 24-hour clock), else the UI language. */
 const locale = () => {
-  const own = typeof navigator === 'undefined' ? '' : navigator.language;
+  const own = globalThis.navigator?.language ?? ''; // a test's stand-in navigator may have no language
   return own.split('-')[0] === lang ? own : lang;
 };
 const DIGITS = new Map<string, string[]>();

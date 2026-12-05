@@ -18,7 +18,7 @@ export default {
   lineNone: 'Level {level}: no data yet (needs reports from 3 phones)',
   'reports.title': 'Reports heard',
   'reports.none': 'No reports heard yet.',
-  'reports.row': 'Level {level}, sector {sector}: {what}',
+  'reports.row': '{place}: {what}',
   'reports.from': 'from {n} phones',
   'reports.fromOne': 'from 1 phone',
   'reports.family': 'family',
