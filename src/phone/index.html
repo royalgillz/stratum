@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./css/odds.css" />
   <link rel="stylesheet" href="./css/care.css" />
   <link rel="stylesheet" href="./css/setup.css" />
+  <link rel="stylesheet" href="./css/pocket.css" />
 </head>
 <body>
   <!-- App bar (phone.ts): the tab's name, the offline chip once every file is saved, and Settings. -->
@@ -37,6 +38,16 @@
     <p id="alertBannerWhen" class="muted"></p>
   </section>
   <div id="flash" aria-hidden="true"></div>
+  <!-- Pocket mode (pocket.ts, from Listen): black over the page, one dim line that moves each minute, and Exit; under
+       the alert banner, the status line and the flash, so alerts show as always. -->
+  <section id="pocket" class="pocket" data-t-label="listen.pocket.label" hidden>
+    <div id="pocketBox" class="pocket-box">
+      <p id="pocketLine"></p>
+      <p id="pocketWarn" hidden></p>
+      <p data-t="listen.pocket.hold"></p>
+      <button id="pocketExit" data-t="listen.pocket.exit"></button>
+    </div>
+  </section>
 
   <!-- The first open and setup (phone.ts, screens/setup.ts): a page of their own, over the tabs and screens, while they run. -->
   <section id="setup" class="setup" role="main" hidden></section> <!-- the page's main while <main> is hidden (welcome and setup) -->

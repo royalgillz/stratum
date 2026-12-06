@@ -1,0 +1,13 @@
+/* Pocket mode (pocket.ts): black over the page, in either theme, with one dim 14 px line (#8a8a8a on #000, about 6.1:1)
+   that moves each minute, and Exit. The app bar, the tabs and the screens are not drawn; the alert banner and the status
+   line (z 2) and the flash (z 3) stay above it. A touch press on Exit fills a ring over its 1 s hold; under reduced
+   motion the ring shows whole at once. */
+html.pocket :is(.appbar, #updateBar, .tabs, main) { display: none; }
+html.pocket, html.pocket body { background: #000; }
+.pocket { position: fixed; inset: 0; z-index: 1; color: #8a8a8a; background: #000; color-scheme: dark; }
+.pocket-box { position: absolute; top: 0; left: 0; max-width: 100%; padding: var(--space-2); font-size: 14px; line-height: 1.4; }
+.pocket-box p { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
+#pocketExit { color: #8a8a8a; background: #000; border-color: #8a8a8a; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+#pocketExit.holding { animation: pocket-hold 1s linear forwards; }
+@keyframes pocket-hold { from { box-shadow: 0 0 0 0 #8a8a8a; } to { box-shadow: 0 0 0 6px #8a8a8a; } }
+@media (prefers-reduced-motion: reduce) { #pocketExit.holding { animation: none; box-shadow: 0 0 0 6px #8a8a8a; } }

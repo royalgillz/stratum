@@ -48,6 +48,9 @@ body:has(#alertBanner:not([hidden])) #screen-listen > h2 { position: absolute; w
 #dev.words { padding: 0; font: inherit; word-spacing: normal; background: none; border: 0; } /* a sentence (NO HUM, a pause), not a reading; not family.css's .words card either */
 #why { margin: var(--space-1) 0; }
 #listenBtn { margin-top: var(--space-2); }
+/* Pocket mode, under Start or Stop once listening; in a Safari tab, the line on what it cannot hide. */
+#pocketBtn { display: block; }
+#pocketTab { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 /* Stop and the busy "Listening" are secondary: the accent stays for starting and resuming. */
 #listenBtn[data-act=stop], #listenBtn[aria-disabled=true] { color: var(--fg); background: var(--surface); border: 1px solid var(--muted); font-weight: 600; }
 /* On an iPhone: what stops when the screen locks, and a warning when the screen cannot be kept on. */
