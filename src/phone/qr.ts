@@ -80,7 +80,6 @@ export async function scanQr(kind: QrKind): Promise<string | 'wrong-kind' | null
   });
 }
 
-/** `text` as a QR code in inline SVG markup, dark on white in both themes; the caller sizes and names it. Placeholder
- *  until the encoder is written (lane 6C): a white square holding the text in `data-qr`. */
-export const qrSvg = (text: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" data-qr="${esc(text)}"><rect width="29" height="29" fill="#fff"/></svg>`;
+/** `text` as a QR code in inline SVG markup, dark on white in both themes; the caller sizes and names it. Drawn by the
+ *  hand-written encoder (qr-encode.ts, D-24). */
+export { qrSvg } from './qr-encode.ts';

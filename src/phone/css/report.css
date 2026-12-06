@@ -59,3 +59,14 @@
 /* A short screen (200% zoom): the sticky line takes the .small size from the start, so a long status still fits
    between the app bar and the tab bar with a wide font. */
 @media (max-height: 500px) { #sent:not(:empty):not(.err) { font-size: var(--step--1); font-weight: 400; } } /* a short "Not sent" stays bold */
+
+/* Codes: the last send as a code (large, monospace, left to right in any language) or as a QR code (dark on white in
+   both themes, its own white square and quiet zone; forced colours leave it alone); a typed code's line. */
+.pcode { margin: var(--space-2) 0; font-family: var(--mono); font-size: var(--step-1); font-weight: 700; letter-spacing: 0.05em; overflow-wrap: anywhere; }
+#shown .qr { width: min(100%, 18rem); margin: var(--space-2) 0; forced-color-adjust: none; }
+#shown .qr svg { display: block; width: 100%; height: auto; }
+.codes form label { display: block; margin: 0; min-height: 0; font-weight: 600; }
+.codes input { font-family: var(--mono); }
+#typed:not(:empty) { margin: var(--space-2) 0; }
+/* The scan sheet (qr.ts): the camera's picture fits the sheet. */
+.scan video { display: block; width: 100%; max-height: 60vh; margin: var(--space-2) 0; background: #000; }

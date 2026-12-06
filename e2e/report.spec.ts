@@ -82,7 +82,7 @@ test.describe('report screen', () => {
     expect(okBox.width).toBeGreaterThanOrEqual(panelBox.width - 2);
     expect(okBox.height).toBeGreaterThanOrEqual(48);
     expect(okBox.y).toBeLessThan((await page.getByRole('group', { name: 'Level' }).boundingBox())!.y);
-    await expect(panel.locator('.card h3')).toHaveText(['Needs', 'Problems here', 'Public alerts']);
+    await expect(panel.locator('.card h3')).toHaveText(['Needs', 'Problems here', 'Public alerts', 'Messages as codes']);
     for (const [group, n] of [['Needs', 5], ['Problems here', 6], ['Public alerts', 2]] as const) {
       await expect(panel.getByRole('group', { name: group }).getByRole('button')).toHaveCount(n);
     }
