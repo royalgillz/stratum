@@ -25,7 +25,7 @@ describe('split', () => {
 
   it('marks what a listener without the words reads: type, minute, nonce and hops, never the payload or the tags', () => {
     expect(split(packet, null).map((x) => x.listener)).toEqual(['readable', 'readable', 'readable', 'sealed', 'sealed', 'readable', 'sealed']);
-    expect(split(packet, null)[4]!.note).toBe('only a phone with the family’s six words can read it');
+    expect(split(packet, null)[4]!.note).toBe('only a phone with the family’s words can read it');
     const open = split(packet, 'member 7, code 0, place not given, value 0'); // sent public: anyone holds the public keys
     expect(open.every((x) => x.listener === 'readable')).toBe(true);
     expect(open[4]!.note).toBe('member 7, code 0, place not given, value 0');

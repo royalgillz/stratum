@@ -76,7 +76,7 @@ test.describe(() => {
 
 test('About holds the privacy notice: what is kept and for how long, what leaves by sound, the maker and the harm contact', async ({ page }) => {
   await page.goto('/src/phone/#family', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#screen-family .threat')).toHaveText('Anyone nearby can hear that a phone sent a message, and roughly where from. Only phones with your six words can read family messages.');
+  await expect(page.locator('#screen-family .threat')).toHaveText('Anyone nearby can hear that a phone sent a message, and roughly where from. Only phones with your family words can read family messages.');
   await page.getByRole('button', { name: 'Settings' }).click();
   const about = page.locator('#set-about');
   await expect(about.getByRole('heading', { name: 'What this phone keeps, and for how long' })).toBeVisible();

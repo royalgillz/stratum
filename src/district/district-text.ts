@@ -62,7 +62,7 @@ const TEXT: Record<string, string> = {
   'ins.nonceNote': 'a fresh number per packet',
   'ins.tagNote': 'changes every minute, so it does not tell one family from another',
   'ins.tagPublic': 'the public group’s tag for this minute: anyone can check it',
-  'ins.payloadSealed': 'only a phone with the family’s six words can read it',
+  'ins.payloadSealed': 'only a phone with the family’s words can read it',
   'ins.payloadOpen': 'sent public, so anyone can read it: {what}',
   'ins.payloadDigest': 'sent public, so anyone can read it: ledger digest {digest}',
   'ins.payloadWhat': 'member {member}, code {code}, {place}, value {value}',

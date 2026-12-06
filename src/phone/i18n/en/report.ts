@@ -56,7 +56,7 @@ export default {
   onlyPublic: 'Goes to everyone nearby.',
   onlyFamily: 'Goes to your family only.',
   noFamilyPublic: 'You have no family yet, so this goes to everyone nearby. To send to your family only, create or join a family on the Family tab.',
-  noFamilyNone: 'This message goes to your family only, and you have no family yet. Create a family, or join one with its six words, on the Family tab.',
+  noFamilyNone: 'This message goes to your family only, and you have no family yet. Create a family, or join one with its family words, on the Family tab.',
   count: 'How many people? (optional)',
   callBack: 'Sending plays about 3 s of sound and cannot be called back.',
   volume: 'Turn the volume up. Silent mode, or sound going to Bluetooth earbuds or hearing aids, can keep it from the speaker.',

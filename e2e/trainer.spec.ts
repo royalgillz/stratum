@@ -91,7 +91,7 @@ test.describe('trainer demo, one round', () => {
 
     await next.click(); // 3: write them down
     await next.click(); // 4: join on B
-    await b.getByLabel('Six family words').fill(words);
+    await b.getByLabel('Family words or their numbers').fill(words);
     await b.getByRole('button', { name: 'Join family' }).click();
     await expect(b.getByRole('button', { name: 'Leave family' })).toBeVisible();
 

@@ -57,12 +57,12 @@ try {
   await tab(a, words.family);
   await shot('open', a);
   await a.getByRole('button', { name: words.create }).click();
-  const six = (await a.locator('.words').innerText()).trim().split(/\s+/).join(' ');
+  const familyCode = (await a.locator('.words').innerText()).trim().split(/\s+/).join(' ');
   await shot('create', a);
   await a.getByRole('button', { name: family.hideWords }).click();
   steps.push(['paper', null]);
   await tab(b, words.family);
-  await b.getByLabel(family.joinLabel).fill(six);
+  await b.getByLabel(family.joinLabel).fill(familyCode);
   await shot('join', b);
   await b.getByRole('button', { name: words.join }).click();
   await b.getByRole('button', { name: words.leave }).waitFor();

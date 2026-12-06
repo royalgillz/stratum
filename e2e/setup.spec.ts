@@ -64,7 +64,7 @@ test.describe('first open', () => {
     // The English words (lang="en"), then the same family as numbers, as the Family tab shows them.
     await expect(step(page).locator('.words span[lang=en]')).toHaveText(new RegExp(`^(\\w+ ){${NEW_FAMILY_WORDS - 1}}\\w+$`));
     await expect(step(page).locator('.nums')).toHaveText(new RegExp(`^(\\d+ ){${NEW_FAMILY_WORDS - 1}}\\d+$`));
-    await expect(step(page)).toContainText('Type the same six words, or the numbers, on every other phone in your family now.');
+    await expect(step(page)).toContainText('Type the same words, or the numbers, on every other phone in your family now.');
     await expectSoundLayout(page);
     await next(page);
 

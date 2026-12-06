@@ -89,11 +89,11 @@ test.describe('phone page', () => {
 
   test('rejects a mistyped family word with a readable message', async ({ page }) => {
     await page.getByRole('tab', { name: 'Family' }).click();
-    const input = page.getByLabel('Six family words');
+    const input = page.getByLabel('Family words or their numbers');
     await input.fill('abandon ability able about above xylophonez');
     await page.getByRole('button', { name: 'Join family' }).click();
     await expect(page.getByRole('alert')).toContainText('xylophonez');
-    await expect(input).toHaveValue('abandon ability able about above xylophonez'); // one typo, not six words to retype
+    await expect(input).toHaveValue('abandon ability able about above xylophonez'); // one typo, not every word to retype
     await expect(input).toBeFocused();
     await input.fill('abandon ability able about above absent');
     await input.press('Enter'); // the phone keyboard's Go button submits

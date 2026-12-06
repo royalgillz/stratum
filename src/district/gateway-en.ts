@@ -43,8 +43,8 @@ export const D7_STRINGS: Record<string, string> = {
   repeat: 'Repeat of {what}, heard {n} times: already on the board',
   authenticated: 'Authenticated {what}',
   firstHeard: 'first heard', noChange: 'no change', was: 'was {before}, now {after}', moved: 'moved from {before} to {after}',
-  noKeys: 'Rejected: set six family words first',
-  wordCount: 'Type exactly six words.', unknownWord: '"{word}" is not one of the family words.',
+  noKeys: 'Rejected: set the family words first',
+  wordCount: 'Type all the family words.', unknownWord: '"{word}" is not one of the family words.',
   total: '{what}: {reports} at every place, {unplaced} with no place given',
 };
 

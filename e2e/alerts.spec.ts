@@ -174,7 +174,7 @@ test.describe('alert surface', () => {
 
   test('a family message is said person first with the time it arrived, counted on the Family tab, said once', async ({ page }) => {
     await page.getByRole('tab', { name: 'Family' }).click();
-    await page.getByLabel('Six family words').fill(WORDS);
+    await page.getByLabel('Family words or their numbers').fill(WORDS);
     await page.getByRole('button', { name: 'Join family' }).click();
     await expect(page.getByRole('button', { name: 'Leave family' })).toBeVisible();
     await page.getByRole('tab', { name: 'Listen' }).click();

@@ -97,7 +97,7 @@ test('in a Safari tab Family says to add STRATUM to the Home Screen first, and t
   await expect(sheet.locator('#set-wipe')).toContainText(both);
   const said = new Promise<string>((ok) => page.once('dialog', (d) => { ok(d.message()); void d.dismiss(); }));
   await sheet.getByRole('button', { name: 'Remove everything STRATUM keeps on this phone' }).click();
-  expect(await said).toBe(`Remove everything STRATUM keeps on this phone? You need the six words to join your family again. ${both}`);
+  expect(await said).toBe(`Remove everything STRATUM keeps on this phone? You need your family words to join your family again. ${both}`);
 });
 
 // The Home Screen app is one of the two copies: its wipe names both too, but it is not asked to add itself again.

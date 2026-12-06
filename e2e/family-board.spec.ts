@@ -55,8 +55,8 @@ test.describe('family start and words', () => {
 
   test('starts as a two-choice card, Create or Join, with no member number before a family; arriving from Report lands on Create', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Create a family' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Join with six words' })).toBeVisible();
-    await expect(page.getByLabel('Six family words')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Join with family words or numbers' })).toBeVisible();
+    await expect(page.getByLabel('Family words or their numbers')).toBeVisible();
     await expect(page.locator('#screen-family')).not.toContainText('member 7');
     await expect(page.locator('#board')).toBeHidden();
     await expectSoundLayout(page);
@@ -159,7 +159,7 @@ test.describe('family start and words', () => {
     await expectSoundLayout(page);
     page.once('dialog', (d) => void d.accept());
     await page.getByRole('button', { name: 'Leave family' }).click();
-    const input = page.getByLabel('Six family words or their numbers');
+    const input = page.getByLabel('Family words or their numbers');
     await input.fill(`${numbers.slice(0, 5).join(' ')} 2049`);
     await page.getByRole('button', { name: 'Join family' }).click();
     await expect(page.locator('#joinForm .err')).toHaveText('"2049" is not a family number: they go from 1 to 2048.');
@@ -194,7 +194,7 @@ test.describe('family board', () => {
 
   test('says messages here are authenticated to the family, never "signed", and waits for the first one', async ({ page }) => {
     const board = page.locator('#board');
-    await expect(board).toContainText('Authenticated to the family: only a phone with your six words can send what shows here.');
+    await expect(board).toContainText('Authenticated to the family: only a phone with your family words can send what shows here.');
     await expect(page.locator('#screen-family')).not.toContainText(/signed/i);
     await expect(board).toContainText('Messages arrive while this phone is listening');
     await expectSoundLayout(page);

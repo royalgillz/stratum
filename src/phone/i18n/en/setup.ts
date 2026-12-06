@@ -34,12 +34,12 @@ export default {
   siteError: 'Not joined: {why}',
 
   'family.title': 'Your family',
-  'family.why': 'Family phones share six words. One phone makes them, then every other phone in the family types the same six.',
+  'family.why': 'Family phones share the same family words. One phone makes them, then every other phone in the family types the same words.',
   'family.make': 'Make new family words',
   'family.words': 'Family words',
   'family.join': 'Join with these words',
   'family.in': 'This phone is in a family.',
-  'family.made': 'Type the same six words, or the numbers, on every other phone in your family now.',
+  'family.made': 'Type the same words, or the numbers, on every other phone in your family now.',
   'family.error': 'Not joined: {why}',
 
   'meet.title': 'Where to meet',

@@ -45,7 +45,7 @@ export default {
   'about.trust': 'The first visit and an update still trust whoever serves this site; signed releases and an installable app (planned) cover more.',
   // The first-run card on Listen (its Hollow lines are in shell.hollow.ts).
   'firstRun.title': 'New here?',
-  'firstRun.message': 'To message, two phones type the same six family words on the Family tab.',
+  'firstRun.message': 'To message, two phones type the same family words on the Family tab.',
   'firstRun.alone': 'Alone? Try the Care tab.',
   'firstRun.ok': 'Got it',
 

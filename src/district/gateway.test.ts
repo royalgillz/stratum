@@ -131,8 +131,8 @@ describe('gateway listening loop (createGateway)', () => {
 
   it('needs the family words first, then counts, tallies, injects and tracks each member as the page did', async () => {
     const gw = createGateway(), family = (await deriveKeys(WORDS, 'house')) as KeySet, pub = await publicKeys();
-    expect(await gw.hear(await ok(family), now)).toEqual({ note: 'Rejected: set six family words first', counted: false, reported: false });
-    expect(await gw.useWords('abandon ability', 'house')).toBe('Type exactly six words.');
+    expect(await gw.hear(await ok(family), now)).toEqual({ note: 'Rejected: set the family words first', counted: false, reported: false });
+    expect(await gw.useWords('abandon ability', 'house')).toBe('Type all the family words.');
     expect(await gw.useWords('abandon ability able about above xyzzy', 'house')).toBe('"xyzzy" is not one of the family words.');
     expect(await gw.useWords(WORDS, 'house')).toBe('');
     const first = await gw.hear(await ok(family), now);
