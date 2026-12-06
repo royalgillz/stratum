@@ -79,7 +79,7 @@ export const batteryRows = batteryLog();
 /** Starts the battery log for this page: a row on each Start, Stop, pause and resume, every minute while listening,
  *  on each change of level or charging and of the page's visibility while listening, and when Listen asks (`row`:
  *  Pocket mode on or off, each wake lock answer). Written on a Stop, on each change of visibility and as the page
- *  closes. `now` gives Listen's part of a row; `changed` runs after each row. Resolves to whether the browser gives
+ *  closes. `now` gives Listen's part of a row; `changed` runs after each row. `has` says whether the browser gives
  *  the battery level. */
 export function watchBattery(now: () => { pocket: boolean; wakeLock: string }, changed: () => void) {
   let b: Battery | null = null;
@@ -115,9 +115,11 @@ export function createPocket(line: () => { text: string; warn: string }, exited:
   let on = false, touch = false, timer = 0, mover = 0;
   /** The line's lowest point under the alert banner and the status line (0 while both are hidden). */
   const under = () => Math.max(0, ...[$('#alertBanner'), $('#statusLine')].map((e) => e?.getBoundingClientRect().bottom ?? 0));
+  /** The highest the line may sit: below the banner where it fits, else as low as the screen allows. */
+  const floor = () => Math.min(under(), Math.max(0, root.clientHeight - box.offsetHeight));
   /** A random spot inside the screen, below the banner where it fits. */
   const move = () => {
-    const top = Math.min(under(), Math.max(0, root.clientHeight - box.offsetHeight));
+    const top = floor();
     box.style.left = `${Math.round(Math.random() * Math.max(0, root.clientWidth - box.offsetWidth))}px`;
     box.style.top = `${Math.round(top + Math.random() * Math.max(0, root.clientHeight - top - box.offsetHeight))}px`;
   };
@@ -127,7 +129,9 @@ export function createPocket(line: () => { text: string; warn: string }, exited:
     if ($('#pocketLine').textContent !== text) $('#pocketLine').textContent = text;
     if (w.textContent !== warn) w.textContent = warn;
     w.hidden = !warn;
-    if (box.getBoundingClientRect().top < under()) move(); // an alert came: the banner never hides Exit
+    // An alert came or the line grew: move it back inside the screen, so the banner never hides Exit.
+    const r = box.getBoundingClientRect();
+    if (r.top < floor() - 0.5 || r.bottom > root.clientHeight + 0.5 || r.right > root.clientWidth + 0.5) move();
   };
   const release = () => { clearTimeout(timer); exit.classList.remove('holding'); };
   const leave = () => {

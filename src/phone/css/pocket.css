@@ -5,7 +5,7 @@
 html.pocket :is(.appbar, #updateBar, .tabs, main) { display: none; }
 html.pocket, html.pocket body { background: #000; }
 .pocket { position: fixed; inset: 0; z-index: 1; color: #8a8a8a; background: #000; color-scheme: dark; }
-.pocket-box { position: absolute; top: 0; left: 0; max-width: 100%; padding: var(--space-2); font-size: 14px; line-height: 1.4; }
+.pocket-box { position: absolute; top: 0; left: 0; width: max-content; max-width: 100%; /* the same wrap at any spot */ padding: var(--space-2); font-size: 14px; line-height: 1.4; }
 .pocket-box p { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 #pocketExit { color: #8a8a8a; background: #000; border-color: #8a8a8a; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 #pocketExit.holding { animation: pocket-hold 1s linear forwards; }
