@@ -133,6 +133,8 @@ body:has(#screen-listen:not([hidden])) .banner:is([data-kind=RED], [data-kind=AM
 .sheet .check { display: flex; width: 100%; min-height: 48px; margin: 0; }
 .sheet summary { min-height: 48px; }
 .sheet .feel { margin: var(--space-1) 0; padding-inline-start: 1.2rem; }
+/* Scanning a QR code (qr.ts): the camera's picture across the sheet, short enough to leave Cancel on screen. */
+.scan video { display: block; width: 100%; max-height: 50vh; margin: var(--space-2) 0; background: #000; object-fit: contain; }
 
 /* First-run card on Listen (phone.ts): once, until dismissed. */
 .firstrun { margin: var(--space-3) 0; padding: var(--space-1) var(--space-4) var(--space-3); background: var(--accent-bg); border: 1px solid var(--line); border-radius: var(--radius-lg); }

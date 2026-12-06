@@ -75,4 +75,7 @@ export default {
   legendPlain: 'Every number says where it comes from: measured on this phone, a recording played back, or simulated (not heard).',
   // The retention registry (Settings, About).
   holdsProfile: 'Which mode this phone runs in',
+  // Scanning a QR code with the camera (qr.ts), from Report, Family and setup.
+  'scan.title': 'Scan a code',
+  'scan.cancel': 'Cancel',
 } satisfies Record<string, string>;

@@ -1,7 +1,7 @@
 // Shared phone services: family keys, one audio context, one microphone stream, one decoder.
 // Screens subscribe to events instead of calling each other.
 import { createTracker, type Reading } from '../core/tracker/tracker.ts';
-import { createDecoder, TYPES, type Decoded } from '../core/packet/codec.ts';
+import { createDecoder, STALE_MIN, TYPES, type Decoded, type Reject } from '../core/packet/codec.ts';
 import { deriveKeys, publicKeys, type KeySet } from '../core/packet/keys.ts';
 import { bandDb, decimator, fanBins, openMic, silenceGate } from '../audio/mic.ts';
 import { createFanWatch, type FanReading } from '../core/air/fan.ts';
@@ -69,6 +69,13 @@ export interface SelfHeard { bytes: Uint8Array; result: 'heard' | 'not-heard' | 
 /** A report another screen suggests (a codebook code and its value): Report shows it for the user to check and send,
  *  and never sends it by itself; `why` says where it came from. */
 export interface Prefill { code: number; value?: number; why: string }
+/** A packet typed as a code or scanned (receiveTyped): decoded, with `reply` true for a family member's tapped reply
+ *  (HEARD_YOU or ON_MY_WAY), or why it shows nothing: the decoder's reason, `place` for an impossible place, or
+ *  `profile` for a public alert this profile does not show (D-10). */
+export type Typed = { decoded: Decoded; reply: boolean } | { reject: Reject['reject'] | 'place' | 'profile' };
+
+/** A family member's tapped reply to a message: it answers that message and is never shown as one. */
+const isReply = (r: Decoded) => r.type === TYPES.OK && !r.public && (r.payload.code === HEARD_YOU || r.payload.code === ON_MY_WAY);
 
 /** Events every screen can listen to (`app.on`) and emit (`app.emit`). `arrival`: a message from another member of this
  *  family, heard for the first time. `relaying`: true while this phone plays a message it passes on, false after. */
@@ -285,17 +292,20 @@ class App extends EventTarget {
   }
 
   private keys: KeySet | null = null;
-  /** This phone's family key set; a new one (join, leave, restored by the vault) rebuilds the decoder at the next hearing. */
+  /** This phone's family key set; a new one (join, leave, restored by the vault) rebuilds the decoders at their next use. */
   get family() { return this.keys; }
-  set family(k: KeySet | null) { this.keys = k; this.decode = null; }
+  set family(k: KeySet | null) { this.keys = k; this.decode = this.typedDecode = null; }
   familyWords: string | null = null;
   private siteSet: KeySet | null = null;
   /** The site's key set, id `site` (D-25 (a), SITE-003), beside the family's: joined in setup (site.ts) and kept by
    *  the vault, never sent. A NEED sent with it reaches shelter staff; a phone with none behaves as before. */
   get site() { return this.siteSet; }
-  set site(k: KeySet | null) { this.siteSet = k; this.decode = null; }
+  set site(k: KeySet | null) { this.siteSet = k; this.decode = this.typedDecode = null; }
   member =Number(store.get('stratum.member') ?? (store.set('stratum.member', String(random(1)[0])), store.get('stratum.member') ?? random(1)[0]));
   listening = false;
+  /** Fan-band readings a second while listening (Pocket mode sets 4); read at every reading, so a change while
+   *  listening applies from the next one. */
+  fanHz = 10;
   /** The place chosen on the Report tab, kept here so it works without storage; storage only carries it across reloads. */
   place = { level: store.get('stratum.level') ?? '', sector: store.get('stratum.sector') ?? '' };
   lastReading: Reading | null = null;
@@ -312,6 +322,10 @@ class App extends EventTarget {
   private ctx: AudioContext | null = null;
   private modem: Promise<Awaited<ReturnType<typeof createModem>>> | null = null; // shared, so a second caller waits for the first load
   private decode: ReturnType<typeof createDecoder> | null = null;
+  /** Typed packets' own decoder (receiveTyped): its own seen-set, so a packet typed first is still new when heard. */
+  private typedDecode: ReturnType<typeof createDecoder> | null = null;
+  /** Packets passed on from a typed code (passOn), by packetId, to when their hearings stop being dropped (Unix ms). */
+  private passed = new Map<string, number>();
   private queue?: ReturnType<typeof createSendQueue<OnAir>>; // made at the first send (send.ts imports this module)
   private onAir: OnAir | null = null; // the packet whose turn it is
   private air: Promise<unknown> = Promise.resolve(); // the sound playing now: packets and cues play one at a time
@@ -550,21 +564,24 @@ class App extends EventTarget {
     ctx.onstatechange = () => this.checkPause();
     const visible = () => this.checkPause();
     document.addEventListener('visibilitychange', visible);
-    // Fan watch (problem 1, air): the fan-band level 10 times a second, on the audio clock; it waits while paused, and
-    // for FAN_SETTLE_MS after a planned close.
+    // Fan watch (problem 1, air): the fan-band level fanHz times a second, on the audio clock; it waits while paused,
+    // and for FAN_SETTLE_MS after a planned close. Each reading sets the next, so a new fanHz applies from the next one.
     const bins = fanBins(ctx.sampleRate, analyser.fftSize), spectrum = new Float32Array(analyser.frequencyBinCount);
     let fan = createFanWatch({ label: 'LIVE' });
-    const fanTimer = setInterval(() => {
+    let fanTimer: ReturnType<typeof setTimeout>;
+    const fanTick = () => {
+      fanTimer = setTimeout(fanTick, 1000 / this.fanHz); // first: a reading that throws still leaves the next one set
       if (this.paused || this.closedAt || performance.now() < fanFrom) return;
       if (fanGap) fan = createFanWatch({ label: 'LIVE' }); // a pause breaks the run: learn the fan again
       fanGap = false;
       analyser.getFloatFrequencyData(spectrum);
       const r = fan.push(ctx.currentTime, bandDb(spectrum, bins)); // null on digital silence; 2 s of it pauses listening
       if (r) this.emit('fan', r);
-    }, 100);
+    };
+    fanTimer = setTimeout(fanTick, 1000 / this.fanHz);
     this.unlisten = () => {
       done.abort();
-      clearInterval(fanTimer);
+      clearTimeout(fanTimer);
       document.removeEventListener('visibilitychange', visible);
       ctx.onstatechange = null;
       this.mic?.close();
@@ -751,7 +768,7 @@ class App extends EventTarget {
   /** Every heard packet goes through here (not private: the ?test seam in phone.ts feeds it bytes, as the modem does,
    *  and the bridge with `label` SIMULATED). */
   async receive(bytes: Uint8Array, label?: 'SIMULATED') {
-    this.decode ??= createDecoder([this.family, this.site].filter((k) => k !== null), await publicKeys());
+    this.decode ??= await this.decoder();
     const now = Date.now();
     const r = await this.decode(bytes, now);
     if (this.keepLog) this.logHeard([now, bytes[0] & 15, 'reject' in r ? '' : r.public ? 'public' : r.keySet === 'site' ? 'site' : 'family', bytes[16] ?? 0, 'reject' in r ? r.reject : '']);
@@ -775,22 +792,58 @@ class App extends EventTarget {
     const mine = this.mine.get(packetId(bytes)), how = mine && ownHeard(mine, bytes[16], now);
     if (mine && how === 'self') mine.heard = true;
     if ('reject' in r) return; // not for us, damaged or replayed: say nothing
-    const reply = r.type === TYPES.OK && !r.public && (r.payload.code === HEARD_YOU || r.payload.code === ON_MY_WAY);
+    const why = this.unshown(r);
+    if (why === 'place') return;
+    const heard: Heard = { decoded: r, bytes, at: now, own: Boolean(mine), ...(label && { label }) };
+    if (mine && how === 'echo') this.emit('echo', { heard, hops: mine.hops - bytes[16] });
+    // A packet passed on from a typed code: this phone's own playback, or a neighbour's copy, is heard back; the user
+    // already saw it on Report, so for 24 h it is no message, reply or news here.
+    if ((this.passed.get(packetId(bytes)) ?? 0) > now) return;
+    const others = this.family && r.keySet === this.family.id && r.payload.member !== this.member;
+    // A reply answers a message: it comes only as `reply`, never as a message or news to alert on; a relayed copy of a
+    // reply is not a second answer (it could undo a later one from the same member).
+    if (isReply(r)) return void (others && !r.duplicate && this.emit('reply', { heard, ref: r.payload.value }));
+    if (why) return;
+    this.emit('packet', heard);
+    if (others && !r.duplicate) this.emit('arrival', heard);
+  }
+
+  /** The decoders' one factory: this phone's family and site key sets and the public one. */
+  private async decoder() {
+    return createDecoder([this.family, this.site].filter((k) => k !== null), await publicKeys());
+  }
+
+  /** Why a verified packet shows nothing: an impossible place, or a public alert this profile does not show. */
+  private unshown(r: Decoded): 'place' | 'profile' | null {
     // A valid packet can still carry an impossible place (the codec allows 0..15): show nothing, as the shed ledger does.
     // A ledger digest carries no place: its six payload bytes are all digest. Place 0 (level 0, sector 0) is "place not
     // given" (PKT-012), kept on every type.
     const noPlace = r.payload.level === 0 && r.payload.sector === 0;
-    if (r.type !== TYPES.LEDGER_HEAD && !noPlace && (r.payload.level < 1 || r.payload.level > 6 || r.payload.sector > 3)) return;
-    const heard: Heard = { decoded: r, bytes, at: now, own: Boolean(mine), ...(label && { label }) };
-    if (mine && how === 'echo') this.emit('echo', { heard, hops: mine.hops - bytes[16] });
-    const others = this.family && r.keySet === this.family.id && r.payload.member !== this.member;
-    // A reply answers a message: it comes only as `reply`, never as a message or news to alert on; a relayed copy of a
-    // reply is not a second answer (it could undo a later one from the same member).
-    if (reply) return void (others && !r.duplicate && this.emit('reply', { heard, ref: r.payload.value }));
+    if (r.type !== TYPES.LEDGER_HEAD && !noPlace && (r.payload.level < 1 || r.payload.level > 6 || r.payload.sector > 3)) return 'place';
     // Shelter mode shows no public alert until steward keys exist (D-10), and keeps no ledger: no screen hears them.
-    if (r.public && !this.prof.publicAlerts && (r.type === TYPES.HOLD_WATER || r.type === TYPES.ROUTE || r.type === TYPES.LEDGER_HEAD)) return;
-    this.emit('packet', heard);
-    if (others && !r.duplicate) this.emit('arrival', heard);
+    if (r.public && !this.prof.publicAlerts && (r.type === TYPES.HOLD_WATER || r.type === TYPES.ROUTE || r.type === TYPES.LEDGER_HEAD)) return 'profile';
+    return null;
+  }
+
+  /** A packet typed as a code or scanned (Report), checked as a heard one is (receive's place and profile rules, a
+   *  reply marked), by a decoder of its own: its seen-set is not the live one's, so the same packet heard later by sound
+   *  is still new and still arrives. Never a hearing: not logged, not counted as noise, not passed on, and no event;
+   *  the caller shows the result. */
+  async receiveTyped(bytes: Uint8Array): Promise<Typed> {
+    this.typedDecode ??= await this.decoder();
+    const r = await this.typedDecode(bytes, Date.now());
+    if ('reject' in r) return r;
+    const why = this.unshown(r);
+    return why ? { reject: why } : { decoded: r, reply: isReply(r) };
+  }
+
+  /** Plays a typed packet, as is, as this phone's own send, only from the user's tap ("Pass it on by sound"), so it
+   *  plays whatever Pass on says; resolves as send() does. Hearings of it are then dropped for 24 h (receive). */
+  passOn(bytes: Uint8Array) {
+    const now = Date.now();
+    for (const [id, until] of this.passed) if (until <= now) this.passed.delete(id);
+    this.passed.set(packetId(bytes), now + STALE_MIN * 60_000);
+    return this.send(bytes);
   }
 
   private logHeard(row: LogRow) {

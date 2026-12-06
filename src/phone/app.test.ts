@@ -685,6 +685,87 @@ describe('seams for the wave 4 lanes: quiet, playBuffer, autoSounds, trackerConf
   });
 });
 
+describe('seams for wave 6a: receiveTyped, passOn, fanHz', () => {
+  const WORDS = 'abandon ability able about above absent';
+  let nonce = 900;
+  /** A packet as a phone of this family sends it: `member` another member unless given, at level 2, sector 1. */
+  const pkt = async (o: { type?: number; code?: number; member?: number; level?: number; keys?: KeySet } = {}) =>
+    encode(o.keys ?? (await deriveKeys(WORDS, 'family')) as KeySet, { type: o.type ?? TYPES.OK, minute: Math.floor(Date.now() / 60000), nonce: nonce++, hops: 3,
+      payload: { member: o.member ?? (app.member + 1) & 255, code: o.code ?? 0, level: o.level ?? 2, sector: 1, flags: 0, value: 0 } });
+  const events = () => {
+    const seen: string[] = [];
+    for (const e of ['packet', 'arrival', 'reply', 'echo', 'noise', 'relayed'] as const) app.on(e, () => seen.push(e));
+    return seen;
+  };
+  afterEach(async () => {
+    await app.stop();
+    app.leave();
+    app.keepLog = false;
+    app.setProfile('hollow');
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('a typed packet is decoded and shown to no screen: no event, no log row, no noise; heard later by sound, it still arrives', async () => {
+    expect(await app.join(WORDS)).toBeNull();
+    app.keepLog = true;
+    const seen = events(), bytes = await pkt(), rows = app.exportHeardLog();
+    expect(await app.receiveTyped(bytes)).toEqual({ decoded: expect.objectContaining({ type: TYPES.OK, keySet: 'family', duplicate: false }), reply: false });
+    for (let i = 0; i < NOISE_REJECTS; i++) expect(await app.receiveTyped(new Uint8Array(24))).toEqual({ reject: 'length' });
+    expect(seen).toEqual([]);
+    expect(app.exportHeardLog()).toBe(rows);
+    await app.receive(bytes); // the typed decoder's seen-set is its own: by sound it is new
+    expect(seen).toEqual(['packet', 'arrival']);
+  });
+
+  it('a typed packet meets the heard rules: an impossible place is rejected, a reply is marked, shelter mode hides a public alert', async () => {
+    expect(await app.join(WORDS)).toBeNull();
+    expect(await app.receiveTyped(await pkt({ level: 7 }))).toEqual({ reject: 'place' });
+    expect(await app.receiveTyped(await pkt({ code: HEARD_YOU }))).toMatchObject({ reply: true, decoded: { payload: { code: HEARD_YOU } } });
+    const water = await pkt({ type: TYPES.HOLD_WATER, keys: await publicKeys() });
+    app.setProfile('shelter');
+    expect(await app.receiveTyped(water)).toEqual({ reject: 'profile' });
+    app.setProfile('hollow');
+    expect(await app.receiveTyped(water)).toMatchObject({ reply: false, decoded: { type: TYPES.HOLD_WATER, public: true } });
+    expect(await app.receiveTyped(await pkt({ keys: (await deriveKeys('zoo zoo zoo zoo zoo zoo', 'family')) as KeySet }))).toEqual({ reject: 'unknown-tag' });
+  });
+
+  it('a packet passed on from a typed code plays with Pass on off; hearing it back, or a neighbour relaying it, is no message', async () => {
+    const s = stubPhone({ session: false });
+    expect(await app.join(WORDS)).toBeNull();
+    expect(app.relaying).toBe(false);
+    const bytes = await pkt(), seen = events();
+    const sent = app.passOn(bytes);
+    await vi.waitFor(() => expect(s.log).toEqual(['play']));
+    s.end();
+    await sent;
+    await app.receive(bytes); // its own playback, heard back
+    const relayed = bytes.slice();
+    relayed[16] = 2; // a neighbour passed it on
+    await app.receive(relayed);
+    expect(seen).toEqual(['echo']); // Report may say it was passed on; no screen shows it as a message
+    await app.receive(await pkt()); // another packet from the family still arrives
+    expect(seen).toEqual(['echo', 'packet', 'arrival']);
+  });
+
+  it('the fan watch reads fanHz times a second; a change while listening applies from the next reading', async () => {
+    stubPhone({ session: false });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const read = vi.spyOn(AnalyserNode.prototype, 'getFloatFrequencyData');
+    expect(app.fanHz).toBe(10);
+    await app.listen();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(read).toHaveBeenCalledTimes(10);
+    app.fanHz = 4; // Pocket mode
+    await vi.advanceTimersByTimeAsync(100); // the reading already set at 10 a second
+    read.mockClear();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(read).toHaveBeenCalledTimes(4);
+    app.fanHz = 10;
+  });
+});
+
 describe('an app in memory (?memory) and the SIMULATED bridge (?bridge=), for the trainer', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
