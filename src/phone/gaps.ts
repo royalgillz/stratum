@@ -102,9 +102,11 @@ export interface Second { at: number; state: string; snrDb?: number; hz?: number
 export const READINGS_MS = 10 * 60_000;
 
 /** The readings log, kept in memory only (not a store: gone at a reload, never written to the phone). Seconds in
- *  which nothing arrived have no row. The block columns stay empty until the microphone path counts blocks. */
+ *  which nothing arrived have no row. The block columns stay empty until the microphone path counts blocks. `counts`:
+ *  the audio blocks and readings since the page opened, for the battery log (pocket.ts). */
 export function readingsLog(keepMs = READINGS_MS) {
   const rows: Second[] = [];
+  const counts = { blocks: 0, readings: 0 };
   let now = 'NOT_LISTENING', counted = false;
   const row = (ms: number) => {
     const s = Math.floor(ms / 1000) * 1000;
@@ -116,6 +118,7 @@ export function readingsLog(keepMs = READINGS_MS) {
   return {
     /** A hum reading: its tier, or the tracker's state when it has none. */
     reading(r: Reading, ms = Date.now()) {
+      counts.readings++;
       now = r.tier ?? r.state;
       Object.assign(row(ms), { state: now, snrDb: r.snrDb, hz: r.f });
     },
@@ -124,10 +127,13 @@ export function readingsLog(keepMs = READINGS_MS) {
     /** One audio block from the microphone (the microphone path calls this for every block). */
     block(x: Float32Array, ms = Date.now()) {
       counted = true;
+      counts.blocks++;
       const r = row(ms);
       r.blocks++;
       if (x.every((v) => Math.abs(v) < 2 ** -15)) r.silent++;
     },
+    /** The audio blocks and readings since the page opened. */
+    counts: () => ({ ...counts }),
     /** The rows of the last 10 minutes as CSV (the saving screen puts the `#` head line above). */
     csv(ms = Date.now()) {
       const num = (x: number | undefined, d: number) => (Number.isFinite(x) ? x!.toFixed(d) : '');

@@ -144,6 +144,15 @@ describe('the readings log: second by second, the last 10 minutes, in memory onl
       '2026-12-02T21:04:03.000Z,NO_HUM,3.0,,0,0',
     ]);
   });
+  it('counts every audio block and reading since it started, beyond the 10 minutes it keeps, for the battery log', () => {
+    const log = readingsLog();
+    expect(log.counts()).toEqual({ blocks: 0, readings: 0 });
+    for (let s = 0; s < 900; s++) log.block(tone(2048), S + s * 1000);
+    log.reading({ t: 1, state: 'CALIBRATING', snrDb: 10, label: 'LIVE' }, S);
+    log.reading({ t: 2, state: 'NO_HUM', snrDb: 3, label: 'LIVE' }, S + 900_000);
+    log.state('PAUSED (hidden)', S + 901_000); // a state is not a reading
+    expect(log.counts()).toEqual({ blocks: 900, readings: 2 });
+  });
   it('drops what is older than 10 minutes, and leaves the block columns empty while nothing counts blocks', () => {
     const log = readingsLog();
     for (let s = 0; s <= 700; s += 100) log.reading({ t: s, state: 'CALIBRATING', snrDb: 10, label: 'LIVE' }, S + s * 1000);
