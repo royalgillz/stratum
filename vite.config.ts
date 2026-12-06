@@ -140,16 +140,22 @@ export const FIELD_PUBLIC = ['vendor/ggwave', 'fonts', 'mark.svg', 'apple-touch-
   'manifest-neutral.webmanifest', 'neutral-180.png', 'neutral-192.png', 'neutral-512.png', 'voice'];
 
 // Multi-page: the home page, the phone page, the District 7 page, its coverage matrix, judge mode, the staff board and
-// the trainer demo; npm run build:field (--mode field) builds FIELD_PAGES only, into dist-field.
-// The spike pages are served by npm run dev only and never ship.
+// the trainer demo; npm run build:field (--mode field) builds FIELD_PAGES only, into dist-field. npm run build:ft19
+// (--mode ft19) builds FIELD_PAGES into dist-ft19 with the default profile, so the Hollow and shelter mode both run:
+// FT-19's test build, the only one that sets __SEND_V4__ (packet v4 sending), served at its own address and never
+// linked from the live site (D-38). The spike pages are served by npm run dev only and never ship.
 export default defineConfig(({ mode }) => ({
   plugins: [offline(mode === 'field'), policy()],
   resolve: { alias: mode === 'field' ? [FIELD_ALIAS] : [] },
-  define: { __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version),
+    __SEND_V4__: JSON.stringify(mode === 'ft19'), // false in npm run build and build:field, and in every test run
+  },
   build: {
     ...(mode === 'field' && { outDir: 'dist-field', copyPublicDir: false }),
+    ...(mode === 'ft19' && { outDir: 'dist-ft19' }),
     rolldownOptions: {
-      input: mode === 'field' ? FIELD_PAGES : ['index.html', 'src/district/index.html', 'src/district/judge.html', 'src/district/coverage.html', ...FIELD_PAGES],
+      input: mode === 'field' || mode === 'ft19' ? FIELD_PAGES : ['index.html', 'src/district/index.html', 'src/district/judge.html', 'src/district/coverage.html', ...FIELD_PAGES],
     },
   },
   test: {

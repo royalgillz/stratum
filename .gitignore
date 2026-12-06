@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-field
+dist-ft19
 .wrangler
 .vercel
 docs/audit.md

@@ -8,6 +8,7 @@
     "dev": "vite --host",
     "build": "tsc && vite build",
     "build:field": "tsc && vite build --mode field && node scripts/guard-dist.mjs dist-field && node scripts/fiction-scan.mjs dist-field",
+    "build:ft19": "tsc && vite build --mode ft19 && node scripts/guard-dist.mjs dist-ft19",
     "preview": "vite preview --host",
     "test": "vitest run --passWithNoTests",
     "test:slow": "vitest run --mode slow src/core/scenario/speed.test.ts src/core/adapters/index.test.ts src/district/district.test.ts",
