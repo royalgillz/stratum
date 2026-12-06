@@ -66,6 +66,8 @@ flowchart LR
   SC --> A
   G[district page gateway<br/>outside core: decoded live packets] -->|inject| SC
   M[phone microphone<br/>outside core: fan-band level] --> AW[air watch<br/>fan running, stopped]
+  P4[codec4<br/>packet v4, designed] -->|v3 bytes| P
+  PT[ptext<br/>packet as a typed code] --> P
   FC[family code<br/>words by number or list] --> P
   FC --> ST[site<br/>staff key set]
   ST --> P
@@ -77,6 +79,7 @@ flowchart LR
 | tracker | `src/core/tracker` | TRACK | 1 |
 | packet | `src/core/packet` | PKT | 7, 8, and all reports |
 | packet v4 (designed, not built; v3 stays the format on air until its switch rule is met) | `src/core/codec4` | CODEC4 | 7, 8, and all reports |
+| packet as text (any 25-byte packet as a 41-symbol code to read aloud, type or show as a QR, its last symbol a check that catches one wrong symbol or two neighbours swapped) | `src/core/ptext` | PTEXT | 7, 8 |
 | fairshare | `src/core/fairshare` | FAIR | 2, 3, 5, 6, 10, 11, 12, 14, 15 |
 | witness | `src/core/witness` | WIT | 1, 4, 9, 13 |
 | relay | `src/core/relay` | RELAY | 1 (grid alerts), 7, 8 |
