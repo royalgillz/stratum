@@ -10,6 +10,7 @@ import { isIphoneWeb, isStandalone } from '../../shared/platform.ts';
 import { chip, esc } from '../../shared/tiercard.ts';
 import { $, app, clock, random, store, type Heard, type StoreSpec } from '../app.ts';
 import { CODEBOOK, ON_MY_WAY, refOf, type Entry } from '../codebook.ts';
+import { NEW_FAMILY_WORDS } from '../family-words.ts';
 import { bdi, codeLabel, num, t, time } from '../i18n.ts';
 import { languagePicker } from '../lang-picker.ts';
 import { placeLabel } from '../places.ts';
@@ -181,8 +182,9 @@ export async function joinFamily(typed: string) {
   }
   return app.join(c.words.join(' '));
 }
-/** Starts a new family from six fresh random words, as Create on this screen does; then app.familyWords holds them. */
-export const createFamily = () => joinFamily(generateWords(random(9)).join(' '));
+/** Starts a new family from NEW_FAMILY_WORDS fresh random words (11 random bits a word, in whole bytes), as Create on
+ *  this screen does; then app.familyWords holds them. */
+export const createFamily = () => joinFamily(generateWords(random(Math.ceil((NEW_FAMILY_WORDS * 11) / 8))).join(' '));
 
 export function mountFamily(root: HTMLElement) {
   root.innerHTML = `

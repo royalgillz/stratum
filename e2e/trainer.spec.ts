@@ -1,4 +1,5 @@
 import { expect, type FrameLocator, type Page } from '@playwright/test';
+import { NEW_FAMILY_WORDS } from '../src/phone/family-words.ts';
 import { expectSoundLayout, needs, test } from './layout.ts';
 
 // The trainer demo (src/board/trainer.html): two phone frames in memory on the SIMULATED bridge, a guided script, no
@@ -81,7 +82,7 @@ test.describe('trainer demo, one round', () => {
     await tab(a, 'Family');
     await a.getByRole('button', { name: 'Create a family' }).click();
     const words = (await a.locator('.words').innerText()).trim().split(/\s+/).join(' ');
-    expect(words.split(' ')).toHaveLength(6);
+    expect(words.split(' ')).toHaveLength(NEW_FAMILY_WORDS);
 
     // The frames share no words: B is still empty.
     await tab(b, 'Family');

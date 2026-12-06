@@ -6,6 +6,7 @@ import { encode } from '../src/core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
 import { WORDS } from '../src/core/packet/wordlist.ts';
 import { HEARD_YOU, refOf, replyMessage } from '../src/phone/codebook.ts';
+import { NEW_FAMILY_WORDS } from '../src/phone/family-words.ts';
 import { expectSoundLayout, FIRST_VISIT, needs, test } from './layout.ts';
 
 const SITE = WORDS.slice(300, 306);
@@ -60,9 +61,9 @@ test.describe('first open', () => {
     // The family: new words, shown to type on the other phones.
     await expect(page.getByRole('heading', { name: 'Your family' })).toBeFocused();
     await page.getByRole('button', { name: 'Make new family words' }).click();
-    // The six English words (lang="en"), then the same family as numbers, as the Family tab shows them.
-    await expect(step(page).locator('.words span[lang=en]')).toHaveText(/^(\w+ ){5}\w+$/);
-    await expect(step(page).locator('.nums')).toHaveText(/^(\d+ ){5}\d+$/);
+    // The English words (lang="en"), then the same family as numbers, as the Family tab shows them.
+    await expect(step(page).locator('.words span[lang=en]')).toHaveText(new RegExp(`^(\\w+ ){${NEW_FAMILY_WORDS - 1}}\\w+$`));
+    await expect(step(page).locator('.nums')).toHaveText(new RegExp(`^(\\d+ ){${NEW_FAMILY_WORDS - 1}}\\d+$`));
     await expect(step(page)).toContainText('Type the same six words, or the numbers, on every other phone in your family now.');
     await expectSoundLayout(page);
     await next(page);

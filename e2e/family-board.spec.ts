@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { encode, TYPES } from '../src/core/packet/codec.ts';
 import { deriveKeys, type KeySet } from '../src/core/packet/keys.ts';
+import { NEW_FAMILY_WORDS } from '../src/phone/family-words.ts';
 import { expectSoundLayout, needs, test } from './layout.ts';
 
 // The app object is not on window. This test-only hook keeps a reference to whatever object
@@ -85,7 +86,7 @@ test.describe('family start and words', () => {
     const words = page.locator('.words');
     await expect(words).toBeFocused();
     const text = (await words.textContent())!.trim();
-    expect(text.split(' ')).toHaveLength(6);
+    expect(text.split(' ')).toHaveLength(NEW_FAMILY_WORDS);
     // No aria-label over the words: it would make a screen reader in another language say them in that language's voice.
     await expect(words).not.toHaveAttribute('aria-label');
     await expect(words.locator('span[lang=en]')).toHaveText(text);
@@ -146,13 +147,13 @@ test.describe('family start and words', () => {
     await expectSoundLayout(page);
   });
 
-  test('shows the same family as six numbers beside the words, and joining by those numbers gives the same words', async ({ page }) => {
+  test('shows the same family as numbers beside the words, and joining by those numbers gives the same words', async ({ page }) => {
     await create(page);
     const words = (await page.locator('.words').textContent())!.trim();
     const nums = page.locator('.nums');
     await expect(page.locator('.numslabel')).toHaveText('The same family as numbers, for a phone where typing these words is hard:');
     const numbers = (await nums.textContent())!.trim().split(' ').map(Number);
-    expect(numbers).toHaveLength(6);
+    expect(numbers).toHaveLength(NEW_FAMILY_WORDS);
     for (const n of numbers) expect(n >= 1 && n <= 2048, `${n}`).toBe(true);
     for (const line of [page.locator('.words'), nums]) await expect(line).toHaveAttribute('dir', 'auto'); // typing order on any page
     await expectSoundLayout(page);

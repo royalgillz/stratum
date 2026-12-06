@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { app, clock } from '../app.ts';
 import { t, time } from '../i18n.ts';
 import { digestPayload, TYPES, type Decoded } from '../../core/packet/codec.ts';
+import { NEW_FAMILY_WORDS } from '../family-words.ts';
 import { boardRows, createFamily, heardFrom, inboxLine, joinFamily, keepsFor, ledgerLine, power, replyLine, replyRef, says } from './family.ts';
 
 import { STORES } from '../vault.ts';
@@ -160,10 +161,10 @@ describe('what this phone keeps', () => {
 
 // The setup seam (4A): setup creates or joins a family through the same calls as this screen's Create and Join.
 describe('createFamily and joinFamily', () => {
-  it('create joins a new family of six words; join takes six words, and says what is wrong with others', async () => {
+  it('create joins a new family of NEW_FAMILY_WORDS words; join takes six words, and says what is wrong with others', async () => {
     expect(await createFamily()).toBeNull();
     const words = app.familyWords!;
-    expect(words.split(' ')).toHaveLength(6);
+    expect(words.split(' ')).toHaveLength(NEW_FAMILY_WORDS);
     app.leave();
     expect(await joinFamily(` ${words.toUpperCase()} `)).toBeNull();
     expect([app.family?.id, app.familyWords]).toEqual(['family', words]);

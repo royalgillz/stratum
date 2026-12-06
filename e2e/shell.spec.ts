@@ -1,6 +1,7 @@
 // The phone page's shell (phone.ts, index.html): the tabs and the address, the family basics every screen leans on, the
 // first-run card and the Settings sheet (its focus, night colours and the readable font). Listen is listen.spec.ts.
 import { expect } from '@playwright/test';
+import { NEW_FAMILY_WORDS } from '../src/phone/family-words.ts';
 import { expectFocusNotObscured, expectSoundLayout, expectTabBar, FIRST_VISIT, test } from './layout.ts';
 
 const VISIBLE_TABS = [
@@ -77,11 +78,11 @@ test.describe('phone page', () => {
     await expect(page.getByRole('button', { name: 'Create a family' })).toBeFocused(); // no family yet: focus lands on Create
   });
 
-  test('creates a family and shows six words', async ({ page }) => {
+  test('creates a family and shows its words', async ({ page }) => {
     await page.getByRole('tab', { name: 'Family' }).click();
     await page.getByRole('button', { name: 'Create a family' }).click();
     const words = (await page.locator('.words').textContent())!.trim().split(/\s+/);
-    expect(words).toHaveLength(6);
+    expect(words).toHaveLength(NEW_FAMILY_WORDS);
     await expect(page.getByRole('button', { name: 'Leave family' })).toBeVisible();
     await expectSoundLayout(page);
   });
