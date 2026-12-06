@@ -18,6 +18,7 @@ keeping a log).
 | `idb:stratum-site/keys` | The site's keys, made from the site code (never the code itself) | Until Remove everything | Yes |
 | `stratum.alertsound` | The Alert sound setting (phones that cannot buzz) | Until Remove everything | Yes |
 | `stratum.autosounds` | Whether an alert may be read aloud by itself (your choice in setup) | Until Remove everything | Yes |
+| `stratum.battery` | Battery log while listening: the battery level, charging, Pocket mode, the screen and the screen lock, each minute and at each change | 7 days, then deleted (checked when the app opens and every hour); or Remove everything | No |
 | `stratum.firstrun` | That you closed the first-run card | Until Remove everything | Yes |
 | `stratum.font` | Readable font | Until Remove everything | Yes |
 | `stratum.gaps` | Listening log: when listening stopped and started, when this phone played a sound with the microphone closed, and when the not-listening notice was asked for and posted (latest 20) | 7 days, then deleted (checked when the app opens and every hour); or Remove everything | No |

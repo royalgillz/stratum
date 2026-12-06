@@ -5,6 +5,7 @@ import type { KeySet } from '../core/packet/keys.ts';
 import { app } from './app.ts';
 import './alerts.ts'; // with the language picker and voice.ts, which register their own stores
 import './mains.ts';
+import './pocket.ts';
 import { clearPin, covers, dropLogsFor, hasPin, isLocked, lockNow, pinDelay, setHighRisk, setKeepWords, setPin, STORES, sweep, unlock, young } from './vault.ts';
 
 /** localStorage in Node: items are own properties, so Object.keys lists them as a browser's Storage does. */

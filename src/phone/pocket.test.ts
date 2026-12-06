@@ -98,12 +98,12 @@ describe('the battery log', () => {
   });
 });
 
-// Seams in files other lanes own: each fails until the merge connects it, then it.fails turns red and becomes an it.
+// Seams in files other lanes own, connected at the merge: these keep them connected.
 describe('merge seams', () => {
-  it.fails('vault.test.ts imports ./pocket.ts, so its notice and sweep checks see stratum.battery', () => {
+  it('vault.test.ts imports ./pocket.ts, so its notice and sweep checks see stratum.battery', () => {
     expect(readFileSync('src/phone/vault.test.ts', 'utf8')).toContain("import './pocket.ts';");
   });
-  it.fails('the partner pack\'s retention table lists stratum.battery (retention.test.ts imports pocket.ts, then UPDATE=1)', () => {
+  it('the partner pack\'s retention table lists stratum.battery (retention.test.ts imports pocket.ts, then UPDATE=1)', () => {
     expect(readFileSync('docs/partner-pack/retention.md', 'utf8')).toContain('`stratum.battery`');
   });
 });
