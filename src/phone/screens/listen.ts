@@ -4,7 +4,8 @@
 // gauge, the deviation over time, why the tier began, and the Start or Stop toggle, with what stops when an iPhone
 // locks its screen. Also the Listen section of Settings and the logs a device run saves. In a profile that listens to
 // the power line (shelter mode) the card is the power line monitor instead: heard or not heard, research only, never a
-// tier or a warning (docs/intent/mains/mains-design.md). Outside src/core.
+// tier or a warning (docs/intent/mains/mains-design.md). Pocket mode's button and the line it shows, and the battery
+// log's line and Save (pocket.ts). Outside src/core.
 import type { FanReading, FanState } from '../../core/air/fan.ts';
 import { powerLooksOff } from '../../core/mains/mains.ts';
 import type { MainsConfig, MainsReading } from '../../core/mains/types.ts';
@@ -18,15 +19,13 @@ import { $, app, clock, NOT_ALLOWED_AFTER_OPEN, offlineCopy, store, VERSION, typ
 import { addGap, csvHead, gapCsv, gapLine, gaps, planned, readings, type Gap } from '../gaps.ts';
 import { t, time } from '../i18n.ts';
 import { createMonitor, research } from '../mains.ts';
+import { battery, batteryRows, createPocket, FAN_HZ, POCKET_FAN_HZ, watchBattery } from '../pocket.ts';
 import { listensToMains } from '../profile.ts';
 import { devText, doNow, plainState, replayDetails, replaySummary, replayText, tierWord, type DoState, type HumState } from '../tiers.ts';
 import { shared } from './ledger.ts';
 
 /** The codebook's "Power cut here" (codebook.ts), suggested when the power looks off. */
 const POWER_CUT = 0x10;
-/** The phone's charger, where the browser says (Chrome); no battery API on any iPhone target. */
-type Battery = EventTarget & { charging: boolean };
-const battery = () => (navigator as Navigator & { getBattery?: () => Promise<Battery> }).getBattery?.().catch(() => null) ?? Promise.resolve(null);
 
 /** Writes only on change: #tier is a live region, and rewriting the same text makes screen readers say it again. */
 const put = (el: HTMLElement, s: string) => { if (el.textContent !== s) el.textContent = s; };
@@ -147,6 +146,8 @@ export function mountListen(root: HTMLElement) {
         <div class="row"><button id="powerOffReport">${t('listen.mains.offReport')}</button><button id="powerOffNo">${t('listen.mains.offNo')}</button></div>
       </div>
       <button id="listenBtn">${t('listen.start')}</button>
+      <button id="pocketBtn" hidden>${t('listen.pocket.button')}</button>
+      <p id="pocketTab" class="muted" hidden>${t('listen.pocket.tab')}</p>
       <p id="noBattery" class="muted" hidden></p>
       <p id="lockLine" class="muted" hidden></p>
       <p id="awakeLine" class="awake" role="status" hidden></p>
@@ -168,6 +169,12 @@ export function mountListen(root: HTMLElement) {
     <details id="gapMore"><summary>${t('listen.log.title')}</summary>
       <p class="muted">${t('listen.log.body')}</p>
       <button id="gapSave">${t('listen.log.save')}</button>
+    </details>
+    <p id="batteryLost" class="awake" role="status" hidden>${t('listen.battery.lost')}</p>
+    <details id="batteryMore"><summary>${t('listen.battery.title')}</summary>
+      <p class="muted">${t('listen.battery.body')}</p>
+      <p id="batteryNone" class="muted" hidden></p>
+      <button id="batterySave">${t('listen.battery.save')}</button>
     </details>`;
   const btn = $<HTMLButtonElement>('#listenBtn', root), card = $('#tierCard', root), tierEl = $('#tier', root), dev = $('#dev', root);
   const fanEl = $('#fan', root), gapEl = $<HTMLButtonElement>('#gap', root);
@@ -253,6 +260,38 @@ export function mountListen(root: HTMLElement) {
     else btn.removeAttribute('aria-disabled');
   };
 
+  // Pocket mode: a black page with one dim line, from Listen's own state: listening or why not, the tier in the Hollow
+  // or the power line heard or not in shelter (never a tier, MAINS-003), passing on, the time, and its label.
+  const pocketBtn = $<HTMLButtonElement>('#pocketBtn', root);
+  const pocketText = () => {
+    const p = app.paused, on = app.listening && !p;
+    const heard = !on ? '' : mains ? t(said === 'heard' && heardNow?.heard ? 'listen.pocket.heard' : said === 'not' ? 'listen.pocket.notHeard' : 'listen.mains.looking')
+      : hum === 'IDLE' || hum === 'PAUSED' ? '' : t(`listen.word.${hum === 'STOPPED' ? 'NO_HUM' : hum}`);
+    return [!app.listening ? t('listen.chip.off') : p ? t('listen.pocket.paused', { why: t(`listen.reason.${p.why}`) }) : t('listen.chip.listening'),
+      heard, app.relaying ? t('listen.pocket.relayed', { n: relayed }) : '', time(Date.now()), app.labelText('LIVE')].filter(Boolean).join(' · ');
+  };
+  /** Where the screen may lock and stop listening: a refused or missing wake lock, or the Home Screen app on an iPhone. */
+  const pocketWarn = () => (awake === 'refused' || awake === 'missing' || (iphone && installed) ? t(iphone ? 'listen.pocket.mayLockIphone' : 'listen.pocket.mayLock') : '');
+  const pocket = createPocket(() => ({ text: pocketText(), warn: pocketWarn() }), () => {
+    app.fanHz = FAN_HZ;
+    logRow();
+    pocketBtn.focus();
+    draw();
+  });
+  // The battery log: Listen's part of each row, and a line when the last write was not kept.
+  const { row: logRow, has: hasLevel } = watchBattery(() => ({ pocket: pocket.on, wakeLock: awakeCsv(awake, iphone && installed) }), () => ($('#batteryLost', root).hidden = batteryRows.kept));
+  void hasLevel.then((ok) => {
+    const none = $('#batteryNone', root);
+    none.textContent = ok ? '' : t(iphone ? 'listen.battery.noneIphone' : 'listen.battery.none');
+    none.hidden = ok;
+  });
+  pocketBtn.onclick = () => {
+    pocket.enter();
+    app.fanHz = POCKET_FAN_HZ;
+    logRow();
+    void keepAwake().then(() => { logRow(); draw(); }); // taken again: the screen stays on, black
+  };
+
   const chips = () => {
     const c = $('#chipListen', root);
     c.dataset.on = String(app.listening && !app.paused);
@@ -322,6 +361,9 @@ export function mountListen(root: HTMLElement) {
     const awakeText = awakeKey(iphone, installed, app.listening, awake), line = $('#awakeLine', root);
     put(line, awakeText && t(awakeText));
     line.hidden = !awakeText;
+    pocketBtn.hidden = !app.listening;
+    $('#pocketTab', root).hidden = !app.listening || !iphone || installed;
+    pocket.draw();
     micInfo();
   };
   /** The Hollow's tier card. */
@@ -413,7 +455,7 @@ export function mountListen(root: HTMLElement) {
     if (!on && mains) research.log(Date.now(), 'stopped', { charging }, true);
     draw();
   });
-  app.on('relayed', () => { relayed++; chips(); });
+  app.on('relayed', () => { relayed++; chips(); pocket.draw(); });
   app.on('relaying', chips);
   app.on('noise', (n: Noise) => ($('#chipNoise', root).hidden = !n.noisy));
   app.on('arrival', ({ decoded: d, at }: Heard) => {
@@ -443,7 +485,7 @@ export function mountListen(root: HTMLElement) {
         micKept = s.echoCancellation || s.noiseSuppression || s.autoGainControl ? t('listen.micKept') : '';
         micInfo();
       }
-      if (app.listening) await keepAwake();
+      if (app.listening) { await keepAwake(); logRow(); }
     } catch (e) {
       if (resuming) put(dev, t('listen.stillPaused', { why: micError(e, t('listen.resume')) }));
       else {
@@ -456,7 +498,7 @@ export function mountListen(root: HTMLElement) {
     draw();
   };
   // The browser drops the wake lock when the page is hidden: take it again on return.
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && app.listening) void keepAwake().then(draw); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && app.listening) void keepAwake().then(() => { logRow(); draw(); }); });
 
   const fanLog: string[] = [];
   app.on('fan', (r: FanReading) => {
@@ -467,6 +509,7 @@ export function mountListen(root: HTMLElement) {
     if (fanLog.length > FAN_LOG_MAX) fanLog.shift();
   });
   $('#gapSave', root).onclick = () => save('listening', gapCsv(gaps()));
+  $('#batterySave', root).onclick = () => save('battery', batteryRows.csv());
   const fanCsv = () => ['time,t_s,level_db,baseline_db,floor_db,running_db,steady,state', ...fanLog].join('\n');
 
   // Power looks off: the user checks a "Power cut here" report on the Report tab and sends it, or not; nothing is sent here.

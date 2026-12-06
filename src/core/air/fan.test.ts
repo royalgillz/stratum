@@ -2,27 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { rng } from '../rng.ts';
 import { createFanWatch, type FanReading, type FanWatch } from './fan.ts';
 
-// Synthetic level traces at 10 readings a second, as the phone sends them. Levels in dB.
+// Synthetic level traces at 10 readings a second, as the phone sends them (4 in Pocket mode). Levels in dB.
 const FAN = -80, QUIET = -110;
 const wobble = (seed: number) => { const r = rng(seed, 'fan-test'); return () => (r() + r() + r() - 1.5) * 2; }; // about 1 dB
 const add = (a: number, b: number) => 10 * Math.log10(10 ** (a / 10) + 10 ** (b / 10)); // two sounds add in power
 
-/** Talk: bursts of 1 to 4 s, gaps of 2 to 6 s, each reading 3 to 15 dB over `over`. */
-function talk(seed: number, over: number) {
+/** Talk: bursts of 1 to 4 s, gaps of 2 to 6 s, each reading 3 to 15 dB over `over`; `hz` readings a second. */
+function talk(seed: number, over: number, hz = 10) {
   const r = rng(seed, 'talk');
   const on = new Set<number>();
   for (let t = 2; t < 600; ) {
     const len = 1 + 3 * r();
-    for (let i = Math.round(t * 10); i < Math.round((t + len) * 10); i++) on.add(i);
+    for (let i = Math.round(t * hz); i < Math.round((t + len) * hz); i++) on.add(i);
     t += len + 2 + 4 * r();
   }
-  return (t: number, base: number) => (on.has(Math.round(t * 10)) ? add(base, over + 3 + 12 * r()) : base);
+  return (t: number, base: number) => (on.has(Math.round(t * hz)) ? add(base, over + 3 + 12 * r()) : base);
 }
 
-function play(w: FanWatch, level: (t: number) => number, from: number, to: number): FanReading[] {
+/** `hz` readings a second from `from` to `to` (s). */
+function play(w: FanWatch, level: (t: number) => number, from: number, to: number, hz = 10): FanReading[] {
   const out: FanReading[] = [];
-  for (let i = Math.round(from * 10); i < Math.round(to * 10); i++) {
-    const r = w.push(i / 10, level(i / 10));
+  for (let i = Math.round(from * hz); i < Math.round(to * hz); i++) {
+    const r = w.push(i / hz, level(i / hz));
     if (r) out.push(r);
   }
   return out;
@@ -232,27 +233,27 @@ describe('air watch: fan stop', () => {
   });
 
   // @spec AIR-FAN-010
-  it('AIR-FAN-010 stays quiet through 5 minutes of fan and talk, then notices the stop within 5 s', () => {
+  it.each([10, 4])('AIR-FAN-010 at %i readings a second stays quiet through 5 minutes of fan and talk, then notices the stop within 5 s', (hz) => {
     for (const seed of [21, 22, 23]) {
-      const j = wobble(seed), say = talk(seed, FAN);
+      const j = wobble(seed), say = talk(seed, FAN, hz);
       const fan = (t: number) => say(t, FAN + j());
       const w = createFanWatch({ label: 'LIVE' });
-      const rs = play(w, fan, 0, 300);
+      const rs = play(w, fan, 0, 300, hz);
       expect(first(rs, 'RUNNING'), `seed ${seed}`).toBeLessThan(60);
       expect(states(rs), `seed ${seed}`).not.toContain('STOPPED');
-      const stop = play(w, () => QUIET + j(), 300, 310);
+      const stop = play(w, () => QUIET + j(), 300, 310, hz);
       expect(first(stop, 'STOPPED')! - 300, `seed ${seed}`).toBeLessThanOrEqual(5);
       // The same fan and talk, but the talk goes on after the fan stops.
       const v = createFanWatch({ label: 'LIVE' });
-      play(v, fan, 0, 300);
-      const talking = play(v, (t) => say(t, QUIET + j()), 300, 310);
+      play(v, fan, 0, 300, hz);
+      const talking = play(v, (t) => say(t, QUIET + j()), 300, 310, hz);
       expect(first(talking, 'STOPPED')! - 300, `seed ${seed} with talk`).toBeLessThanOrEqual(5);
     }
     // A spin-down over 10 s (3 dB a second), started at t = 30.
     const j = wobble(24);
-    const rs = play(createFanWatch({ label: 'LIVE' }), (t) => Math.max(QUIET, t < 30 ? FAN : FAN - 3 * (t - 30)) + j(), 0, 40);
+    const rs = play(createFanWatch({ label: 'LIVE' }), (t) => Math.max(QUIET, t < 30 ? FAN : FAN - 3 * (t - 30)) + j(), 0, 40, hz);
     expect(first(rs, 'STOPPED')! - 30).toBeLessThanOrEqual(5);
-  }, 30_000); // 30 min of 10 Hz readings: slow when the machine is busy
+  }, 30_000); // 30 min of readings at 10 Hz: slow when the machine is busy
 
   // @spec AIR-FAN-011
   it('AIR-FAN-011 catches a fan that stopped while the tab was frozen, and needs unbroken readings to call a fan running', () => {

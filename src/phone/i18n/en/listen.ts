@@ -141,4 +141,25 @@ export default {
   'mic.bluetooth': 'A Bluetooth microphone is in use (earbuds or a headset): STRATUM may hear and play through it. Disconnect it to use this device\'s own microphone and speaker.',
   'mic.rate': 'The microphone sends {measured} samples a second · {label}, not the {expected} it reports: readings may be off.',
   'chip.offlineWeekly': 'Ready offline while you open STRATUM and tap in it at least once a week',
+
+  // Pocket mode (pocket.ts): a black screen with one dim line that moves each minute; alerts show as always.
+  'pocket.button': 'Pocket mode (black screen)',
+  'pocket.label': 'Pocket mode',
+  'pocket.tab': "In a Safari tab Pocket mode keeps Safari's bars: open STRATUM from the Home Screen for a fully black screen. Not yet tested on an iPhone.",
+  'pocket.paused': 'Paused ({why})',
+  'pocket.heard': 'Power line heard',
+  'pocket.notHeard': 'Power line not heard',
+  'pocket.relayed': '{n} passed on',
+  'pocket.mayLock': 'The screen may lock: listening stops then.',
+  'pocket.mayLockIphone': 'The screen may lock: listening stops then. Not yet tested on an iPhone.',
+  'pocket.hold': 'By touch: hold the button for 1 second.',
+  'pocket.exit': 'Exit Pocket mode',
+  // The battery log (pocket.ts): what listening costs, for a device run.
+  'battery.title': 'Battery log',
+  'battery.body': 'While listening: the battery level and whether the phone is charging, each minute and at each change, with Pocket mode, whether the screen showed STRATUM and the screen lock. Kept on this phone up to 7 days (in shelter and high-risk mode only until the page closes) and saved as a CSV file. Nothing is uploaded.',
+  'battery.save': 'Save battery log',
+  'battery.none': 'This phone does not tell the browser its battery level.',
+  'battery.noneIphone': 'An iPhone does not tell a web page its battery level: note the battery % at the start and end of a run. Not yet tested on an iPhone.',
+  'battery.lost': 'The battery log could not be kept on this phone (storage may be full): save it before the page closes.',
+  holdsBattery: 'Battery log while listening: the battery level, charging, Pocket mode, the screen and the screen lock, each minute and at each change',
 } satisfies Record<string, string>;
