@@ -36,6 +36,8 @@ jobs:
         run: npx vite build
       - name: Release guard (no keys, .env files, spikes or local-only files in dist)
         run: npm run guard:dist
+      - name: Field build (the release zip's pages; its own guard and fiction scan; never sends packet v4)
+        run: npm run build:field
 
   # Every published evidence file regenerated and compared byte for byte: about 9 min with four jobs (enf-whu skipped).
   evidence:
@@ -51,8 +53,8 @@ jobs:
       - name: "Evidence regenerates unchanged (enf-whu is skipped: its recordings are not committed)"
         run: npm run evidence:check -- --jobs 4
 
-  # Three shards in parallel: the whole suite is about 2,250 tests on ten projects; the seven Chromium projects here take
-  # about 5.5 to 7.3 min a shard.
+  # Three shards in parallel: the whole suite is about 3,160 tests on ten projects (npx playwright test --list); the
+  # seven Chromium projects here hold about 2,180 of them and take about 8.2 to 8.8 min a shard.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -1,7 +1,7 @@
 // stubPlatform (e2e/layout.ts) on every project: a page sees the platform it sets, asked the way src/shared/platform.ts
 // asks, and what the page does with the stubs is recorded. The lanes' iPhone specs stand on this.
 import { expect, type Page } from '@playwright/test';
-import { IPHONE_APP, IPHONE_TAB, stubbed, stubPlatform, test } from './layout.ts';
+import { fakeCamera, fakeMic, IPHONE_APP, IPHONE_TAB, needs, noDetector, stubbed, stubPlatform, test } from './layout.ts';
 
 /** A blank page of this site (a secure origin), so the stubs are seen without the app reacting to them. */
 async function blank(page: Page) {
@@ -52,4 +52,39 @@ test('a phone that buzzes, the native app, no service worker, no file sharing an
   await page.evaluate(() => navigator.vibrate([200, 100, 200]));
   expect(await page.evaluate(() => navigator.wakeLock.request('screen').then(() => 'held', (e: Error) => e.name))).toBe('NotAllowedError');
   expect(await stubbed(page)).toMatchObject({ buzz: [[200, 100, 200]], wakeLocks: 1 });
+});
+
+// The camera stubs the scan specs stand on (src/phone/qr.ts reads them as it reads a real camera and detector).
+type Detector = { getSupportedFormats(): Promise<string[]>; new (o: { formats: string[] }): { detect(source: unknown): Promise<{ rawValue: string }[]> } };
+
+test('fakeCamera: a detector that lists QR codes and finds the given text', async ({ page }) => {
+  await fakeCamera(page, 'P 0123456789');
+  await blank(page);
+  expect(await page.evaluate(async () => {
+    const BarcodeDetector = (window as unknown as { BarcodeDetector: Detector }).BarcodeDetector;
+    return { formats: await BarcodeDetector.getSupportedFormats(), found: (await new BarcodeDetector({ formats: ['qr_code'] }).detect(null)).map((b) => b.rawValue) };
+  })).toEqual({ formats: ['qr_code'], found: ['P 0123456789'] });
+});
+
+test.describe(() => {
+  needs('camera');
+  test('fakeCamera: a back camera that gives a picture, while a microphone request still reaches fakeMic', async ({ page }) => {
+    await fakeMic(page);
+    await fakeCamera(page, 'P 0123456789');
+    await blank(page);
+    expect(await page.evaluate(async () => {
+      const kinds = async (c: MediaStreamConstraints) => {
+        const stream = await navigator.mediaDevices.getUserMedia(c);
+        stream.getTracks().forEach((t) => t.stop());
+        return stream.getTracks().map((t) => t.kind);
+      };
+      return { camera: await kinds({ video: { facingMode: 'environment' } }), mic: await kinds({ audio: true }), opens: (window as unknown as { mic: { opens: number } }).mic.opens };
+    })).toEqual({ camera: ['video'], mic: ['audio'], opens: 1 });
+  });
+});
+
+test('noDetector: no barcode detector, as in Safari and Firefox', async ({ page }) => {
+  await noDetector(page);
+  await blank(page);
+  expect(await page.evaluate(() => 'BarcodeDetector' in window)).toBe(false);
 });

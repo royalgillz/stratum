@@ -22,8 +22,9 @@ const atStart = (url: string, start: Start) => {
 const env = process.env;
 
 /** Browser APIs a spec may need that a browser build can lack: Playwright's WebKit on Windows has no microphone and no
- *  Web Audio, and no Notification at phone sizes. */
-export type Api = 'mediaDevices' | 'AudioContext' | 'Notification';
+ *  Web Audio, no camera stream for fakeCamera (`camera`: media devices and a canvas's captureStream), and no
+ *  Notification at phone sizes. */
+export type Api = 'mediaDevices' | 'AudioContext' | 'Notification' | 'camera';
 
 /** Playwright's `test` with `start` (above) and `apis`: which of those this project's browser has, probed once per
  *  worker on a page of a secure origin with the project's mobile and touch settings (WebKit drops Notification on a
@@ -48,7 +49,10 @@ export const test = base.extend<{ start: Start }, { apis: Record<Api, boolean> }
     const page = await context.newPage();
     await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>probe</title>' }));
     await page.goto('http://localhost/'); // answered above: no server needed, and localhost is a secure context
-    const apis = await page.evaluate(() => ({ mediaDevices: 'mediaDevices' in navigator, AudioContext: typeof AudioContext === 'function', Notification: typeof Notification === 'function' }));
+    const apis = await page.evaluate(() => ({
+      mediaDevices: 'mediaDevices' in navigator, AudioContext: typeof AudioContext === 'function', Notification: typeof Notification === 'function',
+      camera: 'mediaDevices' in navigator && typeof HTMLCanvasElement.prototype.captureStream === 'function',
+    }));
     await context.close();
     await use(apis);
   }, { scope: 'worker' }],
@@ -101,6 +105,29 @@ export const fakeMic = (page: Page, o: { fan?: boolean; hum?: boolean } = {}) =>
 
 /** `window.mic`, the controls of `fakeMic`. */
 export interface FakeMic { opens: number; track: MediaStreamTrack; fan(on: boolean): void; hum(on: boolean): void; silence(on: boolean): void }
+
+/** A camera and a barcode detector for the scan specs (src/phone/qr.ts): `BarcodeDetector` lists `qr_code` and finds
+ *  `value` in every picture; a video `getUserMedia` request gets a canvas's track, and any other request goes on to the
+ *  microphone (fakeMic's, so add this after it). Every scan spec calls this or noDetector, so no result depends on
+ *  whether the browser has a detector of its own. No camera permission is asked: the stub answers first. The camera
+ *  needs `camera` (`needs`): Playwright's WebKit on Windows has no media streams, so there only the detector is set. */
+export const fakeCamera = (page: Page, value: string) => page.addInitScript((value) => {
+  Object.assign(window, { BarcodeDetector: class {
+    static async getSupportedFormats() { return ['qr_code']; }
+    async detect() { return [{ rawValue: value, format: 'qr_code' }]; }
+  } });
+  if (typeof MediaDevices !== 'function' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') return;
+  const own = MediaDevices.prototype.getUserMedia;
+  MediaDevices.prototype.getUserMedia = function (c?: MediaStreamConstraints) {
+    if (!c?.video) return own.call(this, c);
+    const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 240 });
+    canvas.getContext('2d')!.fillRect(0, 0, 320, 240);
+    return Promise.resolve(canvas.captureStream(1));
+  };
+}, value);
+
+/** No barcode detector, as in Safari and Firefox: scanning is not offered. */
+export const noDetector = (page: Page) => page.addInitScript(() => { delete (window as { BarcodeDetector?: unknown }).BarcodeDetector; });
 
 /** What the app reads about the platform (src/shared/platform.ts), set before the page loads, so a WebKit or Chromium
  *  project can stand in for an iPhone, its Home Screen app or the native app. An option left out keeps the browser's own;

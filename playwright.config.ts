@@ -38,7 +38,7 @@ export default defineConfig({
     { name: 'fold6-cover', use: { ...chromium, viewport: { width: 369, height: 905 }, deviceScaleFactor: 2.625, ...touch } },
     { name: 'fold6-open', use: { ...chromium, viewport: { width: 714, height: 831 }, deviceScaleFactor: 2.6, ...touch } },
     // 200% zoom (or 2x text) on a 390 px phone: the phone app's specs, by file name (each name ends at the slash).
-    { name: 'zoom200', testMatch: /[\\/](shell|listen|setup|profile|i18n|mains|voice|iphone|alerts|zoom|care|report|family-board|ledger|relay-phone|robustness|self-hear|wipe|retention|fan|listen-pause)\.spec\.ts$/, use: { ...chromium, viewport: { width: 195, height: 422 }, deviceScaleFactor: 5.25, ...touch } },
+    { name: 'zoom200', testMatch: /[\\/](shell|listen|setup|profile|i18n|mains|voice|iphone|alerts|zoom|care|report|family-board|ledger|relay-phone|robustness|self-hear|wipe|retention|fan|listen-pause|pocket|codes)\.spec\.ts$/, use: { ...chromium, viewport: { width: 195, height: 422 }, deviceScaleFactor: 5.25, ...touch } },
     { name: 'iphone', timeout: 120_000, use: { ...devices['iPhone 17'], ...webkit } }, // 402 x 681
     { name: 'iphone-se', timeout: 120_000, use: { ...devices['iPhone SE (3rd gen)'], ...webkit } }, // 375 x 667, the shortest common screen
     { name: 'ipad', timeout: 120_000, use: { ...devices['iPad Mini'], ...webkit } }, // 768 x 1024
