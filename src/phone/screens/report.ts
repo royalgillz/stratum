@@ -1,16 +1,21 @@
 // Report: "I am OK" first, then where you are (optional), then needs, problems here and, in the Hollow, public alerts
 // as cards. Every send asks in a sheet first, goes through the send path (send.ts) and its status line says only what
-// happened. A phone that joined a site can send a need to shelter staff, or to its family and staff both. This screen
-// also fills the Settings slot "Sending and passing on". Outside src/core.
+// happened. A phone that joined a site can send a need to shelter staff, or to its family and staff both. When sound
+// cannot carry a message, the last send shows as a code or a QR, and a code from another phone is typed or scanned
+// here: shown on this screen only, marked typed, never as a hearing. This screen also fills the Settings slot "Sending
+// and passing on". Outside src/core.
+import { packetText, readPacketText } from '../../core/ptext/ptext.ts';
 import { icon } from '../../shared/icons.ts';
 import { saveCsv } from '../../shared/platform.ts';
-import { esc } from '../../shared/tiercard.ts';
-import { $, app, FIELD, packetId, SELF_HEAR_CHECK, store, type RelayMode } from '../app.ts';
+import { chip, esc } from '../../shared/tiercard.ts';
+import { $, app, clock, FIELD, packetId, SELF_HEAR_CHECK, store, type RelayMode, type Typed } from '../app.ts';
 import { CODEBOOK, message, refOf, type Entry, type KeyChoice } from '../codebook.ts';
-import { bdi, codeLabel, t } from '../i18n.ts';
+import { bdi, codeLabel, t, time } from '../i18n.ts';
 import { addOwnPlace, fromWire, ownPlaces, placeLabel, placeList, removeOwnPlace, toWire } from '../places.ts';
-import { holdToSend, send as play, sendMode, statusText, type SendStatus } from '../send.ts';
+import { canScan, qrSvg, qrText, scanQr } from '../qr.ts';
+import { holdToSend, send as play, sendMode, SPEAK_LEAD_MS, statusText, type SendStatus } from '../send.ts';
 import { setHighRisk } from '../vault.ts';
+import { power, says } from './family.ts';
 
 /** Text for markup: a catalogue string, escaped. */
 const h = (key: string, vars?: Record<string, string | number>) => esc(t(key, vars));
@@ -67,6 +72,18 @@ export function mountReport(root: HTMLElement) {
       <div class="grid" role="group" aria-labelledby="g-${g}">${CODEBOOK.filter((e) => (types as readonly string[]).includes(e.type) && prof.codes.includes(e.code)).map((e) => button(e)).join('')}</div>
     </div>`).join('')}
     <p id="sent" role="status"></p>
+    <div id="share" class="row" hidden><button id="showCode">${h('report.showCode')}</button><button id="showQr">${h('report.showQr')}</button></div>
+    <div id="shown" hidden></div>
+    <section class="card codes" aria-labelledby="g-codes">
+      <h3 id="g-codes">${h('report.codesTitle')}</h3><p class="muted">${h('report.codesNote')}</p>
+      <form id="codeForm">
+        <label for="codeIn">${h('report.codeLabel')}</label>
+        <input type="text" id="codeIn" dir="ltr" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" />
+        <div class="row"><button>${h('report.codeEnter')}</button><button type="button" id="scanCode" hidden>${h('report.scan')}</button></div>
+      </form>
+      <p id="typed" role="status"></p>
+      <div id="typedPass" hidden><button id="passIt">${h('report.passIt')}</button><p id="passSay" class="muted" role="status"></p></div>
+    </section>
     <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="where nofamily callBack">
       <form method="dialog">
         <h3 id="confirm-title" tabindex="-1"></h3>
@@ -192,6 +209,7 @@ export function mountReport(root: HTMLElement) {
     setBusy(true);
     last = null;
     line('');
+    showable(null);
     // "Both" is two packets, one after the other: the family's first (its replies are what the status counts).
     let first: Uint8Array | undefined, m: ReturnType<typeof message> | undefined;
     try {
@@ -208,6 +226,7 @@ export function mountReport(root: HTMLElement) {
       if (e.power !== undefined) power.checked = e.power; // the box shows what this phone last reported
       last = { code: e.code, type: m!.type, keys: m!.keys, both, at: Date.now(), replies: [], id: packetId(first!), ref: refOf(m!.payload.member, first!) };
       show();
+      showable(first!); // "both": the family's packet, the one a family phone can read
     } catch (err) {
       // "Both", the family's packet played and the staff one failed: say the one that went out.
       line(t(first ? 'report.notSentStaff' : 'report.notSent', { ...vars, why: (err as Error).message }), true);
@@ -243,7 +262,96 @@ export function mountReport(root: HTMLElement) {
   $('#prefillOpen', root).onclick = () => { const s = suggested; done(); if (s && !busy) open(s.e, s.value); };
   $('#prefillNo', root).onclick = done;
 
+  const showable = mountCodes(root);
   mountSendSettings(document.querySelector('#set-send'));
+}
+
+/** What a typed code shows instead of a message: the reader's errors, then the decoder's and receive's reasons. */
+const TYPED_NO = {
+  symbol: 'report.codeSymbol', length: 'report.codeLength', check: 'report.codeCheck', version: 'report.typedVersion',
+  future: 'report.typedFuture', stale: 'report.typedStale', 'unknown-tag': 'report.typedTag', mac: 'report.typedMac',
+  type: 'report.typedType', place: 'report.typedPlace', profile: 'report.typedProfile',
+} as const;
+
+/** Codes (6C): the last send as a code or a QR (`showable`, called with its bytes after each send and null as one
+ *  starts; kept in memory only, rule 11), and a code typed or scanned from another phone, checked by app.receiveTyped
+ *  and shown here only, marked typed: never a hearing, so never on Family, Listen or Odds. "Pass it on by sound" plays
+ *  it as it came, only from a tap (rule 10), held in high-risk mode (D-26). */
+function mountCodes(root: HTMLElement) {
+  const share = $('#share', root), shown = $('#shown', root), form = $<HTMLFormElement>('#codeForm', root);
+  const input = $<HTMLInputElement>('#codeIn', root), scan = $<HTMLButtonElement>('#scanCode', root);
+  const typed = $('#typed', root), pass = $('#typedPass', root), passIt = $<HTMLButtonElement>('#passIt', root), passSay = $('#passSay', root);
+  let mine: Uint8Array | null = null, theirs: Uint8Array | null = null, passing = false;
+
+  const reveal = (html: string) => { shown.innerHTML = html; shown.hidden = false; };
+  $('#showCode', root).onclick = () => mine && reveal(`<p class="pcode" dir="ltr">${esc(packetText(mine))}</p><p class="muted">${h('report.codeHow')}</p>`);
+  $('#showQr', root).onclick = () => mine && reveal(`<div class="qr" role="img" aria-label="${h('report.qrLabel')}">${qrSvg(qrText.packet(packetText(mine)))}</div><p class="muted">${h('report.qrHow')}</p>`);
+
+  const say = (text: string) => { typed.className = 'err'; typed.textContent = text; };
+  /** A decoded code as a line: who, what, sent when, where, then "typed, not heard" and its label. */
+  const show = ({ decoded: d, reply }: Extract<Typed, { decoded: unknown }>) => {
+    const vars = { from: esc(t('family.member', { member: d.payload.member })), what: esc(says(d)) };
+    typed.className = '';
+    typed.innerHTML = [
+      t(reply ? 'report.typedReply' : 'report.typedMessage', vars),
+      ...(d.public ? [esc(t('family.unverified'))] : []),
+      t('report.typedSent', { time: bdi(clock(d.minute)) }),
+      esc(placeLabel(d.payload.level, d.payload.sector) + (reply ? '' : power(d))), // a reply's flags carry no power state
+      ...(d.duplicate ? [esc(t('report.typedAgain'))] : []),
+      esc(t('report.typedNotHeard')),
+    ].join(' · ') + ` ${app.profile.fiction ? chip(app.heardLabel) : `· ${esc(app.labelText(app.heardLabel))}`}`;
+  };
+  const hold = holdToSend(passIt, (s) => (passSay.textContent = s));
+  async function enter(text: string) {
+    theirs = null;
+    pass.hidden = true;
+    const b = readPacketText(text);
+    if (!(b instanceof Uint8Array)) return say(t(TYPED_NO[b.error], b.error === 'symbol' ? { symbol: b.symbol } : {}));
+    const r = await app.receiveTyped(b);
+    if ('reject' in r) return say(t(TYPED_NO[r.reject]));
+    show(r);
+    theirs = b;
+    passSay.textContent = '';
+    hold.reset();
+    pass.hidden = false;
+  }
+  form.onsubmit = (ev) => { ev.preventDefault(); void enter(input.value); };
+
+  void canScan().then((yes) => (scan.hidden = !yes));
+  scan.onclick = async () => {
+    try {
+      const r = await scanQr('P');
+      if (r === 'wrong-kind') say(t('report.scanWrong'));
+      else if (r !== null) await enter((input.value = r));
+    } catch {
+      say(t('report.scanNoCamera'));
+    }
+  };
+
+  passIt.onclick = async (ev) => {
+    if (!theirs || passing || !hold.pass(ev)) return;
+    const bytes = theirs, unlock = app.audio(); // inside the tap: iOS starts sound only there
+    unlock.catch(() => {});
+    passing = true;
+    passSay.textContent = t('report.passing');
+    try {
+      await unlock;
+      await new Promise((ok) => setTimeout(ok, SPEAK_LEAD_MS)); // said before the tones, as a send's "Sending" is
+      await app.passOn(bytes);
+      passSay.textContent = t('report.passed', { time: time(Date.now()) });
+    } catch (e) {
+      passSay.textContent = t('report.notPassed', { why: (e as Error).message });
+    } finally {
+      passing = false;
+    }
+  };
+
+  return (bytes: Uint8Array | null) => {
+    mine = bytes;
+    share.hidden = !bytes;
+    shown.hidden = true;
+    shown.replaceChildren();
+  };
 }
 
 /** Shelter mode's place picker: no place, the site's places, then the family's own, which the family adds here. */
